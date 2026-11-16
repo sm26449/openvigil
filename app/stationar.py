@@ -14,6 +14,17 @@ Cine scrie: procesul care ruleaza trackingul (nvr-ai; local in web doar cu
 ai_service oprit). Persistat pe disc (data/stationar.json) ca masina parcata sa nu
 re-alerteze dupa un restart. Track-ID-urile ByteTrack se schimba (ocluzii,
 re-aparitii) — de aceea intrarea se ADOPTA prin suprapunere, nu prin ID.
+
+Pierdut din vedere != plecat. Cand trackerul nu mai vede un vehicul NEVAZUT_MAX secunde,
+intrarea NU se inchide ca plecare:
+  - cu VERIFICATOR setat (ai_track.verifica_parcare, in nvr-ai): cadru HD + model stock,
+    verdict_loc() -> "prezent" (ramane in registru), "absent" (la ABSENTE_PLECARE verificari
+    la rand: parcare_sfarsit confirmat, cu intervalul de plecare), "nesigur" (IR / intuneric:
+    trece in _pierdute, consemnat o data, reverificat la REVERIFICA);
+  - fara VERIFICATOR: trece direct in _pierdute + consemnat (parcare_sfarsit cu pierdut=True,
+    severitate info — rules.severity).
+O intrare din _pierdute e readoptata in tacere daca vehiculul reapare pe acelasi loc
+(PASTRARE_PIERDUTE). Textele se refac la citire: text_eveniment().
 """
 import json
 import os

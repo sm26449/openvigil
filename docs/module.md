@@ -19,6 +19,9 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | migrări de schemă | dicționarul `MIGRARI` din modulul respectiv, aplicat de `aplica()` din `app/db.py` |
 | testele de securitate | `tests/test_authz.py`, `tests/test_auth_2fa.py`, `tests/test_stream_proxy.py`, `tests/test_audit.py`; nu există `tests/test_security.py` |
 | HTML și CSS | o singură pagină, `app/static/index.html`, și un singur `app/static/style.css`; nu există `templates/` sau `css/` |
+| ce devine incident (severitatea) | `rules.severity` din `app/rules.py`, la emiterea evenimentului; `rules.event_severity` o recalculează la citire, deci o regulă schimbată se vede și pe evenimentele vechi; incident = severitate ≥ atenție (`app/incidents.py`) |
+| „noapte” (două sensuri) | orele din Setări (`rules._is_night`, pentru persoane) vs. soarele sub orizont (`rules._e_intuneric` → `vreme.soare` din `app/vreme.py`, pentru alarmele camerelor la amurg) |
+| mașină parcată / plecată | registrul de parcări `app/stationar.py`; verificarea pe imagine înainte de „a plecat” e `verifica_parcare` din `app/ai_track.py` |
 | pachetul Python | `app/` nu e pachet: fără `__init__.py`, importurile sunt plate (`import jobs`) |
 
 ## Pornire, configurare, infrastructură
