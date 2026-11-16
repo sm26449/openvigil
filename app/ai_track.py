@@ -528,10 +528,30 @@ def e_ir(img):
     return float(cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 1].mean()) < 12
 
 
+def _vehicule_gasite(model, img, ox, oy, W, H, imgsz, device):
+    """Vehiculele gasite pe `img` (cadrul intreg sau un decupaj care incepe la ox, oy), cu
+    chenarele normalizate in CADRUL INTREG W x H."""
+    import stationar
+    ids = [i for i, n in model.names.items() if n in stationar.VEHICULE]
+    rez = model.predict(img, imgsz=imgsz, conf=VERIF_CONF, classes=ids, device=device,
+                        verbose=False)[0]
+    out = []
+    for b in rez.boxes:
+        bx1, by1, bx2, by2 = b.xyxy[0].tolist()
+        out.append((model.names[int(b.cls)], float(b.conf),
+                    ((ox + bx1) / W, (oy + by1) / H, (bx2 - bx1) / W, (by2 - by1) / H)))
+    return out
+
+
 def verifica_parcare(cam, box, lbl):
     """Ochii registrului de parcare (stationar.VERIFICATOR): e vehiculul tot pe locul lui?
-    Cadrul HD de acum, decupat in jurul locului si marit, prin detector cu prag mic."""
+
+    Cadrul HD de acum, prin modelul STOCK (COCO, cel din verify.py), pe doua vederi: decupajul
+    marit in jurul locului si cadrul intreg. Nu modelul activ: antrenat pe cadre intregi de
+    curte, el NU gasea pe decupajele de noapte trei masini evidente (2026-11-16, 20:36), pe
+    care modelul stock le gasea cu 0,46–0,89."""
     import stationar
+    import verify
     img = detect._fetch_frame(cam, "_main")
     if img is None:
         img = detect._fetch_frame(cam)
@@ -540,25 +560,22 @@ def verifica_parcare(cam, box, lbl):
     H, W = img.shape[:2]
     x, y, w, h = box
     mx, my = max(w * VERIF_MARGINE, VERIF_MIN_PX / W / 2), max(h * VERIF_MARGINE, VERIF_MIN_PX / H / 2)
-    x1, y1 = max(0.0, x - mx), max(0.0, y - my)
-    x2, y2 = min(1.0, x + w + mx), min(1.0, y + h + my)
-    px1, py1, px2, py2 = int(x1 * W), int(y1 * H), int(x2 * W), int(y2 * H)
+    px1, py1 = int(max(0.0, x - mx) * W), int(max(0.0, y - my) * H)
+    px2, py2 = int(min(1.0, x + w + mx) * W), int(min(1.0, y + h + my) * H)
     crop = img[py1:py2, px1:px2]
     if crop.size == 0:
         return "nesigur", "decupaj gol"
-    model = _get_model()
-    vehicule = [i for i, n in (_clase or {}).items() if n in stationar.VEHICULE]
-    with _predict_lock:
-        rez = model.predict(crop, imgsz=640, conf=VERIF_CONF, classes=vehicule or None,
-                            verbose=False)[0]
-    cw, ch = px2 - px1, py2 - py1
+    model = verify._get_model()
+    # Mai multe scari, pana la prima care o gaseste: o masina mare in cadru se pierde cand e
+    # marita (cam15: 0,91 la 640 pe cadrul intreg, nimic la 1280), una mica si departe cere
+    # decupajul marit. Masurat pe trei masini reale, noaptea, pe IR (2026-11-16).
+    treceri = ((crop, px1, py1, 320), (crop, px1, py1, 640), (img, 0, 0, 640), (img, 0, 0, 1280))
     gasite = []
-    for b in rez.boxes:
-        n = (_clase or {}).get(int(b.cls))
-        if not n:
-            continue
-        bx1, by1, bx2, by2 = b.xyxy[0].tolist()
-        gasite.append((n, float(b.conf), ((px1 + bx1) / W, (py1 + by1) / H, (bx2 - bx1) / W, (by2 - by1) / H)))
+    with verify._lock:
+        for imagine, ox, oy, sz in treceri:
+            gasite += _vehicule_gasite(model, imagine, ox, oy, W, H, sz, verify._device)
+            if stationar.verdict_loc(gasite, box) == "prezent":
+                break
     ir = e_ir(crop)
     try:
         import rules
