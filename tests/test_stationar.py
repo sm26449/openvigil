@@ -239,3 +239,152 @@ def test_textul_parcarii_in_engleza(monkeypatch):
          "vazut_ultima": "17:10:37"}
     assert stationar.text_eveniment(e) == \
         "a car no longer visible since 17:10, after 10 h 20 min in place (departure not confirmed)"
+
+
+# ---- F1 (2026-11-16): verificarea activa a locului, inainte de orice „a plecat” ----
+
+class _Ochi:
+    """VERIFICATOR fals: raspunsurile date pe rand, plus apelurile primite."""
+    def __init__(self, *raspunsuri):
+        self.raspunsuri, self.apeluri = list(raspunsuri), []
+
+    def __call__(self, cam, box, lbl):
+        self.apeluri.append((cam, tuple(box), lbl))
+        r = self.raspunsuri.pop(0) if len(self.raspunsuri) > 1 else self.raspunsuri[0]
+        return r, "test"
+
+
+@pytest.fixture
+def ochi(curat, monkeypatch):
+    """Verificare sincrona (fara fir) si ceas controlat pentru raspunsul ei."""
+    ceas = {"t": 0.0}
+    monkeypatch.setattr(stationar, "_porneste", lambda fn, *a: fn(*a))
+    monkeypatch.setattr(stationar.time, "time", lambda: ceas["t"])
+
+    def pune(*raspunsuri):
+        o = _Ochi(*raspunsuri)
+        monkeypatch.setattr(stationar, "VERIFICATOR", o)
+        return o
+    return pune, ceas
+
+
+def _parcata(tr):
+    _sta(tr, 1, 1000.0)
+    _sta(tr, 1, 1000.0 + stationar.STATIONAR_MIN + 1)
+    return 1000.0 + stationar.STATIONAR_MIN + 1               # ultima vedere
+
+
+def _tick(ceas, t):
+    ceas["t"] = t
+    stationar.tick(t)
+
+
+def test_verificarea_o_gaseste_pe_loc_fara_niciun_eveniment(curat, ochi):
+    pune, ceas = ochi
+    o = pune("prezent")
+    ultima = _parcata(_tracker())
+    _tick(ceas, ultima + stationar.NEVAZUT_MAX + 20)
+    assert o.apeluri and o.apeluri[0][0] == 7
+    assert [e[0] for e in curat] == ["parcare_inceput"]           # nici macar consemnare
+    assert stationar.suprapune(7, BOX) == "car"
+
+
+def test_doua_lipsuri_pe_imagine_clara_confirma_plecarea(curat, ochi):
+    import rules
+    pune, ceas = ochi
+    pune("absent")
+    ultima = _parcata(_tracker())
+    t1 = ultima + stationar.NEVAZUT_MAX + 20
+    _tick(ceas, t1)
+    assert [e[0] for e in curat] == ["parcare_inceput"]           # o singura lipsa: inca nimic
+    _tick(ceas, t1 + 30)                                          # prea repede: nu reverifica
+    assert [e[0] for e in curat] == ["parcare_inceput"]
+    _tick(ceas, t1 + stationar.PAUZA_ABSENT + 10)
+    tip, _, d = curat[-1]
+    assert tip == "parcare_sfarsit" and d["verificat"] is True and d["confirmat_la"]
+    assert rules.severity(tip, d, is_night=False) == "atentie"   # plecare reala: incident
+    assert "verificat pe imagine" in d["text"] and "între" in d["text"]
+    assert stationar.suprapune(7, BOX) is None
+
+
+def test_o_lipsa_apoi_prezenta_nu_e_plecare(curat, ochi):
+    pune, ceas = ochi
+    pune("absent", "prezent")
+    ultima = _parcata(_tracker())
+    t1 = ultima + stationar.NEVAZUT_MAX + 20
+    _tick(ceas, t1)
+    _tick(ceas, t1 + stationar.PAUZA_ABSENT + 10)
+    assert [e[0] for e in curat] == ["parcare_inceput"]
+
+
+def test_noaptea_nesigur_consemnat_o_data_apoi_regasita(curat, ochi):
+    pune, ceas = ochi
+    o = pune("nesigur", "nesigur", "prezent")
+    ultima = _parcata(_tracker())
+    t1 = ultima + stationar.NEVAZUT_MAX + 20
+    _tick(ceas, t1)
+    assert [e[0] for e in curat] == ["parcare_inceput", "parcare_sfarsit"]
+    assert curat[-1][2]["pierdut"] is True                        # doar consemnat (info)
+    _tick(ceas, t1 + stationar.REVERIFICA + 10)                   # tot nesigur: nimic nou
+    assert len(curat) == 2
+    _tick(ceas, t1 + 2 * stationar.REVERIFICA + 20)               # dimineata: e acolo
+    assert len(curat) == 2 and len(o.apeluri) == 3
+    assert stationar.suprapune(7, BOX) == "car"                   # parcarea continua
+
+
+def test_noaptea_nesigur_dimineata_lipsa_confirmata(curat, ochi):
+    pune, ceas = ochi
+    pune("nesigur", "absent", "absent")
+    ultima = _parcata(_tracker())
+    t1 = ultima + stationar.NEVAZUT_MAX + 20
+    _tick(ceas, t1)
+    _tick(ceas, t1 + stationar.REVERIFICA + 10)
+    _tick(ceas, t1 + 2 * stationar.REVERIFICA + 20)
+    tipuri = [e[0] for e in curat]
+    assert tipuri == ["parcare_inceput", "parcare_sfarsit", "parcare_sfarsit"]
+    assert curat[-1][2].get("confirmat_la") and not curat[1][2].get("confirmat_la")
+
+
+def test_urmarirea_care_o_revede_bate_verificarea(curat, ochi, monkeypatch):
+    """Verificarea a pornit, dar intre timp urmarirea a revazut masina: verdictul vechi se ignora."""
+    pune, ceas = ochi
+    ultima = _parcata(_tracker())
+    t1 = ultima + stationar.NEVAZUT_MAX + 20
+
+    def ochi_lent(cam, box, lbl):
+        stationar.vazut(7, 1, BOX, now=t1)                        # tracker-ul o vede chiar acum
+        return "nesigur", "test"
+    monkeypatch.setattr(stationar, "VERIFICATOR", ochi_lent)
+    _tick(ceas, t1)
+    assert [e[0] for e in curat] == ["parcare_inceput"]
+    assert stationar.suprapune(7, BOX) == "car"
+
+
+def test_verdictul_locului():
+    loc = (0.40, 0.40, 0.10, 0.08)
+    pe_loc = [("car", 0.31, (0.41, 0.405, 0.09, 0.07))]
+    alaturi = [("car", 0.8, (0.70, 0.40, 0.10, 0.08))]
+    om = [("person", 0.9, (0.42, 0.40, 0.03, 0.08))]
+    assert stationar.verdict_loc(pe_loc, loc) == "prezent"
+    assert stationar.verdict_loc(pe_loc, loc, ir=True) == "prezent"   # o vede si pe IR: e acolo
+    assert stationar.verdict_loc(alaturi, loc) == "absent"
+    assert stationar.verdict_loc(om, loc) == "absent"
+    assert stationar.verdict_loc([], loc, ir=True) == "nesigur"
+    assert stationar.verdict_loc([], loc, intuneric=True) == "nesigur"
+    assert stationar.verdict_loc([], loc) == "absent"
+
+
+def test_cadrul_ir_se_recunoaste():
+    import numpy as np
+    import ai_track
+    gri = np.full((40, 40, 3), 90, np.uint8)
+    color = np.zeros((40, 40, 3), np.uint8)
+    color[..., 2] = 200                                           # rosu saturat (BGR)
+    assert ai_track.e_ir(gri) is True and ai_track.e_ir(color) is False
+
+
+def test_textul_plecarii_confirmate():
+    e = {"tip": "parcare_sfarsit", "eticheta": "car", "durata_min": 615, "vazut_ultima": "23:40:05",
+         "confirmat_la": "07:31:10"}
+    assert stationar.text_eveniment(e) == \
+        "o mașină plecată între 23:40 și 07:31 (verificat pe imagine), după 10 h 15 min pe loc"

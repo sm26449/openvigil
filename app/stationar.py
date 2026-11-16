@@ -63,6 +63,10 @@ def text_eveniment(e):
     if tip != "parcare_sfarsit" or e.get("durata_min") is None:
         return e.get("text")
     durata = durata_text(e["durata_min"])
+    if e.get("confirmat_la"):
+        return t("{vehicul} {plecat} între {de_la} și {pana_la} (verificat pe imagine), după {durata} pe loc",
+                 vehicul=vehicul, plecat=t(_forma(lbl)[1]), de_la=str(e.get("vazut_ultima") or "")[:5],
+                 pana_la=str(e["confirmat_la"])[:5], durata=durata)
     if e.get("pierdut") or e.get("vazut_ultima") or e.get("nota"):
         ora = str(e.get("vazut_ultima") or "")[:5]
         if ora:
@@ -112,9 +116,12 @@ def _load():
         return
     now = time.time()
     for c, entries in (raw.pop("pierdute", None) or {}).items():
+        for e in entries.values():
+            e.pop("verif_in_curs", None)       # firul de verificare n-a supravietuit repornirii
         _pierdute.setdefault(int(c), {}).update(entries)
     for c, entries in raw.items():
         for sid, e in entries.items():
+            e.pop("verif_in_curs", None)
             e["last"] = now        # gratie dupa restart; tick() decide mai tarziu
             _reg.setdefault(int(c), {})[sid] = e
     n = sum(len(v) for v in _reg.values())
@@ -198,43 +205,155 @@ def plecare(cam, track_id, now=None):
 
 
 def tick(now=None):
-    """Curatenie periodica: o parcare nevazuta de mult (obiectul a disparut fara
-    faza de miscare — ocluzie lunga, plecare in bezna) se inchide cu nota."""
+    """Curatenie periodica: o parcare nevazuta de NEVAZUT_MAX nu se declara plecata pe
+    ghicite. Cu un VERIFICATOR (serviciul AI) ne uitam activ la locul ei pe cadrul de acum;
+    fara el (web, teste) sau cand imaginea nu lamureste (intuneric, IR), pierderea e doar
+    consemnata, iar locul se reverifica pana se lamureste (de regula la lumina zilei)."""
     global _tick_last
     now = now or time.time()
     if now - _tick_last < 10:
         return
     _tick_last = now
-    disparute = []
+    disparute, de_verificat = [], []
     with _lock:
         _load()
         expirate = False
         for cam, entries in _pierdute.items():
             for sid in list(entries):
-                if now - entries[sid]["last"] > PASTRARE_PIERDUTE:
+                e = entries[sid]
+                if now - e["last"] > PASTRARE_PIERDUTE:
                     del entries[sid]
                     expirate = True
+                elif VERIFICATOR and _de_verificat(e, now, REVERIFICA):
+                    e.update(verif_t=now, verif_in_curs=True)
+                    de_verificat.append((cam, sid))
         for cam, entries in _reg.items():
             for sid in list(entries):
                 e = entries[sid]
-                if now - e["last"] > NEVAZUT_MAX:
-                    entries.pop(sid)
-                    _pierdute.setdefault(cam, {})[sid] = e
-                    disparute.append((cam, e))
+                if now - e["last"] <= NEVAZUT_MAX:
+                    continue
+                if VERIFICATOR:
+                    if _de_verificat(e, now, PAUZA_ABSENT if e.get("absente") else 0):
+                        e.update(verif_t=now, verif_in_curs=True)
+                        de_verificat.append((cam, sid))
+                    continue
+                entries.pop(sid)
+                _pierdute.setdefault(cam, {})[sid] = e
+                disparute.append((cam, e))
         if disparute:
             _bind.clear()      # legaturile spre intrari disparute nu mai au sens
         if disparute or expirate:
             _save()
     for cam, e in disparute:
-        # durata pana la ULTIMA vedere, nu pana acum: gratia de NEVAZUT_MAX nu e
-        # timp parcat (prima inchidere reala raporta 12 min pentru o oprire de ~2)
-        durata = round((e["last"] - e["t0"]) / 60, 1)
-        ev = dict(tip="parcare_sfarsit", eticheta=e["lbl"], eticheta_ro=RO.get(e["lbl"], e["lbl"]),
-                  durata_min=durata, pierdut=True, nota=t("pierdut din vedere"),
-                  # clipul tinteste ULTIMA vedere, nu inchiderea (+10 min de gratie)
-                  vazut_ultima=time.strftime("%H:%M:%S", time.localtime(e["last"])))
-        # doar consemnat (rules.severity -> info): nevazut nu inseamna plecat
-        _emit("parcare_sfarsit", cam, text=text_eveniment(ev),
+        _consemneaza(cam, e)
+    for cam, sid in de_verificat:
+        _porneste(_verifica, cam, sid)
+
+
+VERIFICATOR = None     # fn(cam, box, lbl) -> ("prezent" | "absent" | "nesigur", detaliu); din ai_track
+REVERIFICA = 600       # o parcare nelamurita se reverifica la 10 min (noaptea, pana se lumineaza)
+PAUZA_ABSENT = 120     # intre doua verificari „absent”: o singura lipsa nu e o plecare
+ABSENTE_PLECARE = 2    # cate verificari „absent” la rand (pe imagine clara) confirma plecarea
+
+
+def verdict_loc(gasite, box, ir=False, intuneric=False):
+    """Decizia verificarii, din ce a gasit detectorul pe decupajul locului (logica pura).
+
+    gasite: [(eticheta, incredere, (x, y, w, h) normalizat in CADRUL INTREG)].
+    Un vehicul care acopera locul -> „prezent” (si unul care l-ar ascunde: mai bine taci decat
+    sa anunti o plecare falsa). Nimic, pe imagine color de zi -> „absent”. Nimic pe IR sau
+    in intuneric -> „nesigur”: noaptea detectorul rateaza masini care sunt acolo."""
+    cx, cy = box[0] + box[2] / 2, box[1] + box[3] / 2
+    for lbl, _conf, b in gasite:
+        if lbl not in VEHICULE:
+            continue
+        mx, my = b[2] * 0.2, b[3] * 0.2
+        acopera = b[0] - mx <= cx <= b[0] + b[2] + mx and b[1] - my <= cy <= b[1] + b[3] + my
+        if acopera or _iou(b, box) >= ADOPT_IOU:
+            return "prezent"
+    return "nesigur" if (ir or intuneric) else "absent"
+
+
+def _de_verificat(e, now, pauza):
+    """Nu e deja o verificare in curs si a trecut pauza de la ultima."""
+    return not e.get("verif_in_curs") and now - e.get("verif_t", 0) >= pauza
+
+
+def _porneste(fn, *args):
+    """Verificarea cere un cadru HD + o inferenta (~1 s): pe un fir separat, ca bucla de
+    urmarire sa nu stea. Testele o inlocuiesc cu un apel direct."""
+    threading.Thread(target=fn, args=args, daemon=True, name="stationar-verifica").start()
+
+
+def _consemneaza(cam, e):
+    """Pierduta din vedere, nelamurit: doar consemnat (rules.severity -> info), o data."""
+    if e.get("consemnat"):
+        return
+    e["consemnat"] = True
+    # durata pana la ULTIMA vedere, nu pana acum: gratia de NEVAZUT_MAX nu e
+    # timp parcat (prima inchidere reala raporta 12 min pentru o oprire de ~2)
+    durata = round((e["last"] - e["t0"]) / 60, 1)
+    ev = dict(tip="parcare_sfarsit", eticheta=e["lbl"], eticheta_ro=RO.get(e["lbl"], e["lbl"]),
+              durata_min=durata, pierdut=True, nota=t("pierdut din vedere"),
+              # clipul tinteste ULTIMA vedere, nu inchiderea (+10 min de gratie)
+              vazut_ultima=time.strftime("%H:%M:%S", time.localtime(e["last"])))
+    _emit("parcare_sfarsit", cam, text=text_eveniment(ev),
+          **{k: v for k, v in ev.items() if k != "tip"})
+
+
+def _verifica(cam, sid):
+    """Se uita la locul parcarii pe cadrul de acum si aplica raspunsul:
+    prezent -> parcarea continua, tacut; absent de ABSENTE_PLECARE ori pe imagine clara ->
+    plecare CONFIRMATA (incident); nesigur -> consemnata o data, reverificata mai tarziu."""
+    with _lock:
+        e = _reg.get(cam, {}).get(sid) or _pierdute.get(cam, {}).get(sid)
+        if not e:
+            return
+        box, lbl = list(e["box"]), e["lbl"]
+    try:
+        verdict, detaliu = VERIFICATOR(cam, box, lbl)
+    except Exception as ex:
+        verdict, detaliu = "nesigur", str(ex)[:60]
+    now = time.time()
+    de_consemnat = plecata = None
+    with _lock:
+        activa = sid in _reg.get(cam, {})
+        e = _reg.get(cam, {}).get(sid) or _pierdute.get(cam, {}).get(sid)
+        if not e:
+            return
+        e.pop("verif_in_curs", None)
+        if activa and verdict != "prezent" and now - e["last"] <= NEVAZUT_MAX:
+            verdict = "ignorat"          # urmarirea a revazut-o intre timp: ea are dreptate
+        if verdict == "ignorat":
+            pass
+        elif verdict == "prezent":
+            e.update(last=now, absente=0)
+            e.pop("consemnat", None)
+            if not activa:
+                _reg.setdefault(cam, {})[sid] = _pierdute[cam].pop(sid)
+            logare.info(f"[stationar] cam{cam}: {lbl} verificat, e tot pe loc ({detaliu})")
+        elif verdict == "absent":
+            e["absente"] = e.get("absente", 0) + 1
+            if e["absente"] >= ABSENTE_PLECARE:
+                (_reg if activa else _pierdute)[cam].pop(sid, None)
+                plecata = e
+            logare.info(f"[stationar] cam{cam}: {lbl} lipsa la verificare ({e['absente']}/{ABSENTE_PLECARE})")
+        else:
+            e["absente"] = 0
+            if activa:
+                _pierdute.setdefault(cam, {})[sid] = _reg[cam].pop(sid)
+                _bind.clear()
+            de_consemnat = e
+        _save()
+    if de_consemnat is not None:
+        _consemneaza(cam, de_consemnat)
+    if plecata is not None:
+        durata = round((plecata["last"] - plecata["t0"]) / 60, 1)
+        ev = dict(tip="parcare_sfarsit", eticheta=plecata["lbl"], durata_min=durata,
+                  vazut_ultima=time.strftime("%H:%M:%S", time.localtime(plecata["last"])),
+                  confirmat_la=time.strftime("%H:%M:%S", time.localtime(now)))
+        _emit("parcare_sfarsit", cam, eticheta_ro=RO.get(plecata["lbl"], plecata["lbl"]),
+              text=text_eveniment(ev), verificat=True,
               **{k: v for k, v in ev.items() if k != "tip"})
 
 

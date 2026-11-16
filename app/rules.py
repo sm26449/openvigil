@@ -256,7 +256,9 @@ def severity(tip, date, is_night, intuneric=None):
         # „Pierdut din vedere” NU e o plecare: la amurg camera trece pe IR si masina parcata
         # nu se mai vede; 62 din 85 de „plecari” intr-o saptamana erau asa (2026-11-16).
         # Ramane doar consemnata in jurnal.
-        if tip == "parcare_sfarsit" and (d.get("pierdut") or d.get("vazut_ultima")):
+        # Plecarea CONFIRMATA pe imagine (verificarea activa a locului, `confirmat_la`) e incident.
+        if tip == "parcare_sfarsit" and (d.get("pierdut") or d.get("vazut_ultima")) \
+                and not d.get("confirmat_la"):
             return "info"
         return "atentie"
     if tip == "episod":
@@ -287,7 +289,8 @@ def event_severity(e):
     date = {}
     if e.get("subtip"):
         date["tip"] = e["subtip"]
-    for k in ("eticheta", "nume", "numar", "durata_sec", "comportament", "pierdut", "vazut_ultima"):
+    for k in ("eticheta", "nume", "numar", "durata_sec", "comportament", "pierdut", "vazut_ultima",
+              "confirmat_la"):
         if e.get(k) is not None:
             date[k] = e[k]
     hhmm = (e.get("t") or "")[11:16] or None

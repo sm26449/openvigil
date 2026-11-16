@@ -515,8 +515,65 @@ BatchLoop._schimbare = _scena_schimbare
 _loop = None
 
 
+VERIF_CONF = 0.15        # pragul detectorului pe decupajul locului: cautam ceva anume, intr-un loc anume
+VERIF_MARGINE = 0.5      # cat largim locul parcarii la decupaj (din latura lui, pe fiecare parte)
+VERIF_MIN_PX = 160       # decupajul cel putin atat (o masina departe are 60 px pe HD)
+
+
+def e_ir(img):
+    """Cadru pe infrarosu (sau alb-negru): saturatia medie aproape zero."""
+    import cv2
+    if img is None or img.ndim < 3:
+        return True
+    return float(cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 1].mean()) < 12
+
+
+def verifica_parcare(cam, box, lbl):
+    """Ochii registrului de parcare (stationar.VERIFICATOR): e vehiculul tot pe locul lui?
+    Cadrul HD de acum, decupat in jurul locului si marit, prin detector cu prag mic."""
+    import stationar
+    img = detect._fetch_frame(cam, "_main")
+    if img is None:
+        img = detect._fetch_frame(cam)
+    if img is None:
+        return "nesigur", "fara cadru"
+    H, W = img.shape[:2]
+    x, y, w, h = box
+    mx, my = max(w * VERIF_MARGINE, VERIF_MIN_PX / W / 2), max(h * VERIF_MARGINE, VERIF_MIN_PX / H / 2)
+    x1, y1 = max(0.0, x - mx), max(0.0, y - my)
+    x2, y2 = min(1.0, x + w + mx), min(1.0, y + h + my)
+    px1, py1, px2, py2 = int(x1 * W), int(y1 * H), int(x2 * W), int(y2 * H)
+    crop = img[py1:py2, px1:px2]
+    if crop.size == 0:
+        return "nesigur", "decupaj gol"
+    model = _get_model()
+    vehicule = [i for i, n in (_clase or {}).items() if n in stationar.VEHICULE]
+    with _predict_lock:
+        rez = model.predict(crop, imgsz=640, conf=VERIF_CONF, classes=vehicule or None,
+                            verbose=False)[0]
+    cw, ch = px2 - px1, py2 - py1
+    gasite = []
+    for b in rez.boxes:
+        n = (_clase or {}).get(int(b.cls))
+        if not n:
+            continue
+        bx1, by1, bx2, by2 = b.xyxy[0].tolist()
+        gasite.append((n, float(b.conf), ((px1 + bx1) / W, (py1 + by1) / H, (bx2 - bx1) / W, (by2 - by1) / H)))
+    ir = e_ir(crop)
+    try:
+        import rules
+        intuneric = bool(rules._e_intuneric())
+    except Exception:
+        intuneric = False
+    verdict = stationar.verdict_loc(gasite, box, ir=ir, intuneric=intuneric)
+    detaliu = ", ".join(f"{n} {c:.2f}" for n, c, _ in gasite) or ("IR" if ir else "nimic")
+    return verdict, detaliu
+
+
 def sync(emit_fn):
     """Porneste bucla batch daca nu ruleaza; ea urmareste singura track_cams."""
+    import stationar
+    stationar.VERIFICATOR = verifica_parcare   # registrul de parcare se uita activ la loc
     global _loop
     if _loop is None or not _loop.is_alive():
         _loop = BatchLoop(emit_fn)
