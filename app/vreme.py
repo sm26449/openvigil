@@ -15,6 +15,7 @@ Starile scurte: senin, innorat, ploaie, ninsoare, ceata, furtuna, necunoscut; se
 `vant` (rafale) si `noapte`.
 """
 import json
+import math
 import os
 import threading
 import time
@@ -247,6 +248,41 @@ def citeste(maxim_vechi=INTERVAL * 3):
         d = {}
     _citit.update(t=now, d=d)
     return d
+
+
+def rasarit_apus(an, luna, zi, lat, lon, gmtoff_sec):
+    """Rasaritul si apusul (ora locala „HH:MM”) pentru o zi si un loc, din formula NOAA
+    (precizie ~2 min, fara retea). None la noaptea/ziua polara (soarele nu trece orizontul)."""
+    n = time.strptime(f"{an:04d}-{luna:02d}-{zi:02d}", "%Y-%m-%d").tm_yday
+    g = 2 * math.pi / 365 * (n - 1)
+    eqtime = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
+                       - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    la = math.radians(lat)
+    x = math.cos(math.radians(90.833)) / (math.cos(la) * math.cos(decl)) - math.tan(la) * math.tan(decl)
+    if not -1 <= x <= 1:
+        return None
+    ha = math.degrees(math.acos(x))
+
+    def ora(minute_utc):
+        m = int(round(minute_utc + gmtoff_sec / 60)) % 1440
+        return f"{m // 60:02d}:{m % 60:02d}"
+    return ora(720 - 4 * (lon + ha) - eqtime), ora(720 - 4 * (lon - ha) - eqtime)
+
+
+def soare(zi=None):
+    """(rasarit, apus) azi sau in ziua „YYYY-MM-DD”, pentru locatia din Setari; None fara locatie.
+    Ora locala tine cont de ora de vara a acelei zile (offset-ul fusului la pranz)."""
+    loc = locatie()
+    if not loc:
+        return None
+    try:
+        a, l, z = (int(x) for x in (zi or time.strftime("%Y-%m-%d"))[:10].split("-"))
+        pranz = time.localtime(time.mktime((a, l, z, 12, 0, 0, 0, 0, -1)))
+        return rasarit_apus(a, l, z, loc["lat"], loc["lon"], pranz.tm_gmtoff)
+    except (ValueError, OverflowError):
+        return None
 
 
 def acum():

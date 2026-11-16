@@ -2761,5 +2761,8 @@
   "autentificarea în doi pași e deja activă; dezactiveaz-o întâi (cu parola)": "two-step verification is already on; turn it off first (with your password)",
   "Celelalte dispozitive ale contului se deconectează și cer apoi și codul.": "The account's other devices are signed out and will then ask for the code too.",
   "parola contului": "account password",
-  "Parola contului (confirmare)": "Account password (confirmation)"
+  "Parola contului (confirmare)": "Account password (confirmation)",
+  "plecată": "left",
+  "{vehicul} nu se mai vede din {ora}, după {durata} pe loc (plecare neconfirmată)": "{vehicul} no longer visible since {ora}, after {durata} in place (departure not confirmed)",
+  "{vehicul} nu se mai vede, după {durata} pe loc (plecare neconfirmată)": "{vehicul} no longer visible, after {durata} in place (departure not confirmed)"
 }

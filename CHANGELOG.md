@@ -171,6 +171,13 @@ Din auditul de cod și securitate al candidatului 2.2.0, pentru expunerea public
   pentru controalele native și contur de focus în modul „contrast ridicat” din Windows.
 
 ### Reparat
+- **Incidente false la amurg:** o mașină parcată pe care camera nu o mai vede (trecerea pe infraroșu,
+  întuneric) nu mai apare ca „plecată”: e doar consemnată în jurnal („nu se mai vede din 17:10,
+  plecare neconfirmată”), iar dacă reapare pe același loc parcarea continuă, fără un nou „a parcat”.
+  Alarmele de sabotaj și de schimbare a scenei date de trecerea pe infraroșu se judecă după apusul și
+  răsăritul din ziua lor (calculate din locația din Setări, fără internet), nu după orele de noapte;
+  gravitatea unui om la perimetru rămâne pe orele de noapte din Setări. Textul parcărilor apare în
+  limba interfeței, cu diacritice și cu durata în ore și minute.
 - **Triaj:** incidentele camerelor unui operator nu mai sunt ascunse de traficul altor camere
   (restricția se aplică înainte de limită), iar un incident afișat rămâne tratabil oricâte
   evenimente informative vin după el; „Cât ai lipsit” merge și pentru operator și arată și camerele

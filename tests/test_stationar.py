@@ -26,6 +26,7 @@ def curat(monkeypatch, tmp_path):
                         lambda tip, cam=None, **d: emise.append((tip, cam, d)))
     monkeypatch.setattr(stationar, "FILE", str(tmp_path / "stationar.json"))
     monkeypatch.setattr(stationar, "_reg", {})
+    monkeypatch.setattr(stationar, "_pierdute", {})
     monkeypatch.setattr(stationar, "_bind", {})
     monkeypatch.setattr(stationar, "_loaded", True)
     monkeypatch.setattr(stationar, "_tick_last", 0.0)
@@ -142,3 +143,99 @@ def test_expire_nu_numara_parcarea_ca_obiect(curat):
     _sta(tr, 1, 1000.0 + stationar.STATIONAR_MIN + 1)
     gata = tr.expire(1000.0 + stationar.STATIONAR_MIN + 100)
     assert gata == []                                     # episodul il acopera
+
+
+# ---- 2026-11-16: „pierdut din vedere” nu e plecare (amurg, IR) ----
+
+def _parcata_apoi_pierduta(tr, curat):
+    _sta(tr, 1, 1000.0)
+    _sta(tr, 1, 1000.0 + stationar.STATIONAR_MIN + 1)
+    stationar.tick(1000.0 + stationar.STATIONAR_MIN + stationar.NEVAZUT_MAX + 20)
+    return curat[-1]
+
+
+def test_pierduta_e_doar_consemnata(curat):
+    """REGRESIE 2026-11-16 17:10: la amurg doua camere au „pierdut” masinile parcate si
+    triajul a primit „o mașină plecata după ~620.1 min”. Nevazut nu inseamna plecat."""
+    import rules
+    tip, _, d = _parcata_apoi_pierduta(_tracker(), curat)
+    assert tip == "parcare_sfarsit" and d["pierdut"] is True
+    assert rules.severity(tip, d, is_night=False) == "info"         # nu intra in triaj
+    assert "plecare neconfirmată" in d["text"] and "plecat" not in d["text"].split("(")[0]
+
+
+def test_plecarea_vazuta_ramane_incident(curat):
+    import rules
+    tr = _tracker()
+    _sta(tr, 1, 1000.0)
+    _sta(tr, 1, 1000.0 + stationar.STATIONAR_MIN + 1)
+    _sta(tr, 1, 1000.0 + 600, box=(BOX[0] + 0.2, BOX[1], BOX[2], BOX[3]))
+    tip, _, d = curat[-1]
+    assert rules.severity(tip, d, is_night=False) == "atentie"
+    assert d["text"] == "o mașină plecată după 10 min"
+
+
+def test_regasita_pe_loc_continua_fara_fals_a_parcat(curat):
+    """Seara se pierde pe IR, dimineata reapare in acelasi loc: aceeasi parcare, fara un
+    al doilea „a parcat”; plecarea de dupa masoara de la sosirea reala."""
+    tr = _tracker()
+    _parcata_apoi_pierduta(tr, curat)
+    dimineata = 1000.0 + 14 * 3600
+    _sta(tr, 2, dimineata)
+    _sta(tr, 2, dimineata + stationar.STATIONAR_MIN + 1)
+    assert [e[0] for e in curat] == ["parcare_inceput", "parcare_sfarsit"]   # niciun „a parcat” nou
+    assert stationar.suprapune(7, BOX) == "car"
+    _sta(tr, 2, dimineata + 600, box=(BOX[0] + 0.2, BOX[1], BOX[2], BOX[3]))
+    assert curat[-1][2]["durata_min"] == pytest.approx((dimineata + 600 - 1000.0) / 60, abs=0.1)
+
+
+def test_pierduta_prea_demult_e_parcare_noua(curat):
+    tr = _tracker()
+    _parcata_apoi_pierduta(tr, curat)
+    tarziu = 1000.0 + stationar.PASTRARE_PIERDUTE + 3600
+    stationar.tick(tarziu)                                       # uitata
+    _sta(tr, 2, tarziu)
+    _sta(tr, 2, tarziu + stationar.STATIONAR_MIN + 1)
+    assert [e[0] for e in curat][-1] == "parcare_inceput"
+
+
+def test_alt_vehicul_pe_locul_pierdut_e_parcare_noua(curat):
+    tr = _tracker()
+    _parcata_apoi_pierduta(tr, curat)
+    t0 = 1000.0 + 3600
+    tr.update([(3, "truck", CX, CY, BOX)], t0)
+    tr.update([(3, "truck", CX, CY, BOX)], t0 + stationar.STATIONAR_MIN + 1)
+    assert curat[-1][0] == "parcare_inceput" and curat[-1][2]["eticheta"] == "truck"
+
+
+def test_pierdutele_supravietuiesc_repornirii(curat, monkeypatch):
+    _parcata_apoi_pierduta(_tracker(), curat)
+    monkeypatch.setattr(stationar, "_reg", {})
+    monkeypatch.setattr(stationar, "_pierdute", {})
+    monkeypatch.setattr(stationar, "_loaded", False)
+    stationar._load()
+    assert list(stationar._pierdute[7].values())[0]["lbl"] == "car"
+    assert stationar._reg == {}                                   # nu redevine parcare activa
+
+
+def test_textul_parcarii_se_reface_din_campuri():
+    """Durata in ore si minute (nu „620.1 min”), diacritice, si evenimentele vechi (doar `nota`)
+    primesc forma noua la citire."""
+    assert stationar.durata_text(620.1) == "10 h 20 min"
+    assert stationar.durata_text(120) == "2 h"
+    assert stationar.durata_text(9.7) == "10 min"
+    vechi = {"tip": "parcare_sfarsit", "eticheta": "car", "durata_min": 620.1,
+             "nota": "pierdut din vedere", "vazut_ultima": "17:10:37",
+             "text": "o mașină plecata după ~620.1 min (pierdut din vedere)"}
+    assert stationar.text_eveniment(vechi) == \
+        "o mașină nu se mai vede din 17:10, după 10 h 20 min pe loc (plecare neconfirmată)"
+    assert stationar.text_eveniment({"tip": "parcare_inceput", "eticheta": "truck"}) == "un camion a parcat"
+
+
+def test_textul_parcarii_in_engleza(monkeypatch):
+    import i18n
+    monkeypatch.setattr(stationar, "t", lambda k, **p: i18n.t(k, "en", **p))
+    e = {"tip": "parcare_sfarsit", "eticheta": "car", "durata_min": 620.1, "pierdut": True,
+         "vazut_ultima": "17:10:37"}
+    assert stationar.text_eveniment(e) == \
+        "a car no longer visible since 17:10, after 10 h 20 min in place (departure not confirmed)"

@@ -29,19 +29,52 @@ FILE = os.path.join(ROOT, "data", "stationar.json")
 VEHICULE = {"car", "truck", "bus", "motorcycle"}
 MOVE_EPS = 0.03        # deplasare normalizata (|dx|+|dy|) sub care obiectul e "pe loc"
 STATIONAR_MIN = 120    # secunde pe loc pana devine parcare
-NEVAZUT_MAX = 600      # pierdut din vedere atatea secunde -> episodul se inchide
+NEVAZUT_MAX = 600      # pierdut din vedere atatea secunde -> episodul se inchide (doar consemnat)
+PASTRARE_PIERDUTE = 18 * 3600   # cat tinem minte o parcare pierduta din vedere: o noapte de iarna
 ADOPT_IOU = 0.30       # suprapunere peste care un track nou E aceeasi parcare
 RO = {"car": "masina", "truck": "camion", "bus": "autobuz", "motorcycle": "motocicleta"}
 # acordul in texte: (articol+nume, participiu) — primul camion parcat a iesit
 # "o camion a parcat" (2026-09-10 19:38, cam14)
-FORME = {"car": ("o mașină", "plecata"), "truck": ("un camion", "plecat"),
-         "bus": ("un autobuz", "plecat"), "motorcycle": ("o motocicletă", "plecata")}
+FORME = {"car": ("o mașină", "plecată"), "truck": ("un camion", "plecat"),
+         "bus": ("un autobuz", "plecat"), "motorcycle": ("o motocicletă", "plecată")}
 
 
 def _forma(lbl):
     return FORME.get(lbl, (t("un {lbl}", lbl=lbl), "plecat"))
 
+
+def durata_text(minute):
+    """„45 min”, „10 h 20 min” — nu „620.1 min”."""
+    m = int(round(float(minute or 0)))
+    if m < 60:
+        return t("{n} min", n=m)
+    h, m = divmod(m, 60)
+    return t("{h} h {m} min", h=h, m=m) if m else t("{h} h", h=h)
+
+
+def text_eveniment(e):
+    """Textul unui eveniment de parcare, compus din campurile lui, in limba curenta.
+    Chemat la emitere si la citire (rules.journal), ca interfata engleza sa nu ramana cu
+    textul romanesc din momentul emiterii, iar evenimentele vechi sa primeasca forma noua."""
+    tip, lbl = e.get("tip"), e.get("eticheta") or "car"
+    vehicul = t(_forma(lbl)[0])
+    if tip == "parcare_inceput":
+        return t("{vehicul} a parcat", vehicul=vehicul)
+    if tip != "parcare_sfarsit" or e.get("durata_min") is None:
+        return e.get("text")
+    durata = durata_text(e["durata_min"])
+    if e.get("pierdut") or e.get("vazut_ultima") or e.get("nota"):
+        ora = str(e.get("vazut_ultima") or "")[:5]
+        if ora:
+            return t("{vehicul} nu se mai vede din {ora}, după {durata} pe loc (plecare neconfirmată)",
+                     vehicul=vehicul, ora=ora, durata=durata)
+        return t("{vehicul} nu se mai vede, după {durata} pe loc (plecare neconfirmată)",
+                 vehicul=vehicul, durata=durata)
+    return t("{vehicul} {plecat} după {durata}", vehicul=vehicul, plecat=t(_forma(lbl)[1]),
+             durata=durata)
+
 _reg = {}              # cam -> {sid: {lbl, box(x,y,w,h normalizat), t0, last}}
+_pierdute = {}         # cam -> {sid: aceeasi intrare} — nevazute, dar poate inca acolo (noaptea)
 _bind = {}             # (cam, track_id) -> sid
 _lock = threading.Lock()
 _tick_last = 0.0
@@ -59,7 +92,9 @@ def _emit(tip, cam, **date):
 def _save():
     try:
         import store
-        store.atomic_write_json(FILE, {str(c): e for c, e in _reg.items()}, indent=2)
+        date = {str(c): e for c, e in _reg.items()}
+        date["pierdute"] = {str(c): e for c, e in _pierdute.items() if e}
+        store.atomic_write_json(FILE, date, indent=2)
     except Exception as e:
         logare.error(f"[stationar] salvare esuata: {str(e)[:60]}")
 
@@ -76,6 +111,8 @@ def _load():
     except (FileNotFoundError, ValueError):
         return
     now = time.time()
+    for c, entries in (raw.pop("pierdute", None) or {}).items():
+        _pierdute.setdefault(int(c), {}).update(entries)
     for c, entries in raw.items():
         for sid, e in entries.items():
             e["last"] = now        # gratie dupa restart; tick() decide mai tarziu
@@ -107,6 +144,19 @@ def sosire(cam, track_id, lbl, box, now=None, since=None):
             if _iou(e["box"], box) >= ADOPT_IOU:
                 _bind[(cam, track_id)] = sid
                 e.update(box=list(box), last=now)
+                return False
+        # Pierduta din vedere (amurg, IR) si regasita pe acelasi loc = aceeasi parcare:
+        # se reia tacut, cu inceputul ei vechi. Altfel fiecare noapte dadea un fals
+        # „a plecat” seara si un fals „a parcat” dimineata.
+        for sid, e in list(_pierdute.get(cam, {}).items()):
+            if e["lbl"] == lbl and _iou(e["box"], box) >= ADOPT_IOU \
+                    and now - e["last"] <= PASTRARE_PIERDUTE:
+                del _pierdute[cam][sid]
+                e.update(box=list(box), last=now)
+                _reg.setdefault(cam, {})[sid] = e
+                _bind[(cam, track_id)] = sid
+                _save()
+                logare.info(f"[stationar] cam{cam}: {lbl} regasit pe loc, parcarea continua")
                 return False
         sid = uuid.uuid4().hex[:8]
         _reg.setdefault(cam, {})[sid] = {"lbl": lbl, "box": list(box),
@@ -140,11 +190,10 @@ def plecare(cam, track_id, now=None):
             _save()
     if e:
         durata = round((now - e["t0"]) / 60, 1)
+        ev = dict(tip="parcare_sfarsit", eticheta=e["lbl"], durata_min=durata)
         _emit("parcare_sfarsit", cam, eticheta=e["lbl"],
               eticheta_ro=RO.get(e["lbl"], e["lbl"]), durata_min=durata,
-              text=t("{vehicul} {plecat} după {durata}", vehicul=t(_forma(e['lbl'])[0]),
-                     plecat=t(_forma(e['lbl'])[1]),
-                     durata=(t("{n} min", n=durata) if durata < 90 else t("{n} ore", n=round(durata / 60, 1)))))
+              text=text_eveniment(ev))
     return e
 
 
@@ -159,25 +208,34 @@ def tick(now=None):
     disparute = []
     with _lock:
         _load()
+        expirate = False
+        for cam, entries in _pierdute.items():
+            for sid in list(entries):
+                if now - entries[sid]["last"] > PASTRARE_PIERDUTE:
+                    del entries[sid]
+                    expirate = True
         for cam, entries in _reg.items():
             for sid in list(entries):
                 e = entries[sid]
                 if now - e["last"] > NEVAZUT_MAX:
-                    disparute.append((cam, entries.pop(sid)))
+                    entries.pop(sid)
+                    _pierdute.setdefault(cam, {})[sid] = e
+                    disparute.append((cam, e))
         if disparute:
             _bind.clear()      # legaturile spre intrari disparute nu mai au sens
+        if disparute or expirate:
             _save()
     for cam, e in disparute:
         # durata pana la ULTIMA vedere, nu pana acum: gratia de NEVAZUT_MAX nu e
         # timp parcat (prima inchidere reala raporta 12 min pentru o oprire de ~2)
         durata = round((e["last"] - e["t0"]) / 60, 1)
-        _emit("parcare_sfarsit", cam, eticheta=e["lbl"],
-              eticheta_ro=RO.get(e["lbl"], e["lbl"]), durata_min=durata,
-              nota=t("pierdut din vedere"),
-              # clipul tinteste ULTIMA vedere, nu inchiderea (+10 min de gratie)
-              vazut_ultima=time.strftime("%H:%M:%S", time.localtime(e["last"])),
-              text=t("{vehicul} {plecat} după ~{n} min (pierdut din vedere)", vehicul=t(_forma(e['lbl'])[0]),
-                     plecat=t(_forma(e['lbl'])[1]), n=durata))
+        ev = dict(tip="parcare_sfarsit", eticheta=e["lbl"], eticheta_ro=RO.get(e["lbl"], e["lbl"]),
+                  durata_min=durata, pierdut=True, nota=t("pierdut din vedere"),
+                  # clipul tinteste ULTIMA vedere, nu inchiderea (+10 min de gratie)
+                  vazut_ultima=time.strftime("%H:%M:%S", time.localtime(e["last"])))
+        # doar consemnat (rules.severity -> info): nevazut nu inseamna plecat
+        _emit("parcare_sfarsit", cam, text=text_eveniment(ev),
+              **{k: v for k, v in ev.items() if k != "tip"})
 
 
 def suprapune(cam, box, refresh=False):

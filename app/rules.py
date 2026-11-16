@@ -205,9 +205,15 @@ SEV_RANK = {"info": 0, "atentie": 1, "critic": 2}
 VEHICULE = {"car", "truck", "bus", "motorcycle"}
 
 
-def severity(tip, date, is_night):
-    """info / atentie / critic, dupa tip + context + zi/noapte. Fara efecte."""
+def severity(tip, date, is_night, intuneric=None):
+    """info / atentie / critic, dupa tip + context + zi/noapte. Fara efecte.
+
+    Doua „nopti” diferite: `is_night` = orele de noapte din Setari (cat de grav e un om la
+    perimetru); `intuneric` = soarele e sub orizont (camera e pe IR, lumina se schimba) — explica
+    artefactele camerei. Fara `intuneric`, se ia `is_night` (apelurile vechi)."""
     d = date or {}
+    if intuneric is None:
+        intuneric = is_night
     if tip == "cadere":
         return "critic"                                  # om cazut, confirmat (pose + VLM)
     if tip == "fata_falsa":
@@ -234,8 +240,10 @@ def severity(tip, date, is_night):
         # sabotajul (obiectiv acoperit, sabotaj, scena schimbata) e de triat ziua; noaptea
         # IR-ul si insectele dau „obiectiv acoperit" pe banda (cam3/cam4: ~30 pe noapte,
         # 2026-10-24), deci ramane info — regulile il pot urmari oricum, cu cooldown
+        # Intunericul se ia de la apus/rasarit, nu din orele fixe: iarna, la 17:05, trecerea pe
+        # IR dadea „schimbare de scena” pe trei camere deodata, ca incident (2026-11-16).
         if d.get("tip") in SABOTAJ:
-            return "info" if is_night else "atentie"
+            return "info" if intuneric else "atentie"
         # alarmele BRUTE ale camerei raman info: VMD e zgomot, iar linie/intrare sunt
         # confirmate separat de AI (evenimentul 'intrus'). Asa incidentele raman curate,
         # fara cele ~90% fals-pozitive de la pomi/vant.
@@ -244,7 +252,12 @@ def severity(tip, date, is_night):
         return "atentie"
     if tip in ("parcare_inceput", "parcare_sfarsit"):
         # tranzitiile parcarii sunt exact incidentele cerute: cine a venit/plecat
-        # si cat a stat — starea insasi (masina pe loc) nu mai alerteaza deloc
+        # si cat a stat — starea insasi (masina pe loc) nu mai alerteaza deloc.
+        # „Pierdut din vedere” NU e o plecare: la amurg camera trece pe IR si masina parcata
+        # nu se mai vede; 62 din 85 de „plecari” intr-o saptamana erau asa (2026-11-16).
+        # Ramane doar consemnata in jurnal.
+        if tip == "parcare_sfarsit" and (d.get("pierdut") or d.get("vazut_ultima")):
+            return "info"
         return "atentie"
     if tip == "episod":
         # rezumatul unei prezente umane: cineva CUNOSCUT = doar consemnare;
@@ -274,11 +287,26 @@ def event_severity(e):
     date = {}
     if e.get("subtip"):
         date["tip"] = e["subtip"]
-    for k in ("eticheta", "nume", "numar", "durata_sec", "comportament"):
+    for k in ("eticheta", "nume", "numar", "durata_sec", "comportament", "pierdut", "vazut_ultima"):
         if e.get(k) is not None:
             date[k] = e[k]
     hhmm = (e.get("t") or "")[11:16] or None
-    return severity(e.get("tip"), date, _is_night(hhmm))
+    zi = (e.get("t") or "")[:10] or None
+    return severity(e.get("tip"), date, _is_night(hhmm), _e_intuneric(hhmm, zi))
+
+
+def _e_intuneric(hhmm=None, zi=None):
+    """Soarele e sub orizont la ora data (sau acum), in ziua aceea, pentru locatia din Setari.
+    Fara locatie (sau la noaptea/ziua polara), cade pe orele de noapte din Setari."""
+    try:
+        import vreme
+        sr = vreme.soare(zi)
+    except Exception:
+        sr = None
+    if not sr:
+        return _is_night(hhmm)
+    h = hhmm or time.strftime("%H:%M")
+    return h < sr[0] or h >= sr[1]
 
 
 def _is_night(now_hhmm=None):
@@ -310,7 +338,8 @@ def _journal(tip, cam_id, date):
     ora = time.strftime("%H:%M", time.localtime(now))
     entry = {"id": date.get("_eid") or uuid.uuid4().hex[:12],   # id stabil la sursa (C1)
              "t": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)), "tip": tip,
-             "sev": severity(tip, date, _is_night(ora))}
+             "sev": severity(tip, date, _is_night(ora),
+                             _e_intuneric(ora, time.strftime("%Y-%m-%d", time.localtime(now))))}
     if cam_id is not None:
         entry["cam"] = cam_id
     try:
@@ -419,9 +448,16 @@ def journal(limit=200, tip=None, cam=None, day=None, min_sev=None, text=None, si
     # rezumatul episoadelor e compus la creare, in romana: il refacem in limba cererii
     # (interfata engleza il arata acum tradus, iar cele vechi primesc diacriticele) — audit UX-D
     import episoade
+    import stationar
     for e in evs:
         if e.get("tip") == "episod":
             e["text"] = episoade.text_local(e)
+        elif e.get("tip") in ("parcare_inceput", "parcare_sfarsit"):
+            # la fel parcarile: in limba cererii, cu durata in ore si minute (2026-11-16)
+            try:
+                e["text"] = stationar.text_eveniment(e) or e.get("text")
+            except Exception:
+                pass
     return evs
 
 
