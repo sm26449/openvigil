@@ -5,6 +5,13 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+### Reparat
+- **Episoade false de la urmăritorul de obiecte.** Filtrul învățat din verdictele tale (locurile
+  unde un „om” s-a dovedit fals, pe cameră și zi/noapte) se aplica doar detecției; urmăritorul îl
+  ocolea și făcea episoade „a zăbovit pe loc” noaptea, pe ploaie (pe o cameră: 253 de incidente
+  false în patru nopți). Acum un om urmărit care stă nemișcat într-un astfel de loc nu intră în
+  episod; dacă se mișcă, e om de atunci încolo. Doar pe camerele cu filtrul pornit.
+
 ## [2.2.0] — în pregătire (candidat: 2.2.0-rc7)
 
 **Highlights (English)** — Faster triage, a calmer and more accessible interface, a persistent

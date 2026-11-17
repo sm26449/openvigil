@@ -31,9 +31,30 @@ LOST_TTL = 2.5          # secunde fara ID -> obiectul a iesit din cadru
 TRAIL_PAS = 2.0         # secunde intre punctele de traiectorie (episoade E3)
 TRAIL_MAX = 150         # puncte pastrate; la umplere se injumatateste rezolutia
 MIN_MOVE = 40           # px de deplasare neta sub care obiectul e "stationar"
+# Un „om” urmarit care sta nemiscat intr-un loc invatat ca fals (scorer_fp, aceeasi memorie a
+# verdictelor ca la detectie) nu intra in episoade. Pana acum vetoul era doar pe drumul detectiei:
+# pe cam6, urmaritorul a facut 253 de episoade false noaptea (2-4 si 13 nov 2026), „a zabovit pe
+# loc”, in timp ce detectia le taia. Un om care se misca peste OM_MISCARE (deplasare neta, in
+# fractiuni din cadru) e real de atunci incolo, oricat ar zice memoria.
+OM_MISCARE = 0.05
+OM_REVERIFICA = 30.0    # secunde intre doua intrebari la scorer pentru acelasi track
 RTSP = C.GO2RTC_RTSP + "/cam{cam_id}"
 
 workers = {}
+
+
+def _loc_invatat_fals(cam_id, nbox, now):
+    """Memoria verdictelor (scorer_fp) zice ca un om in `nbox` [x, y, w, h normalizat] e fals pe
+    camera asta, la ora asta? Doar pe camerele cu `scorer_fp` pornit (ca la detectie)."""
+    try:
+        import detect
+        if not detect.cam_cfg(cam_id).get("scorer_fp"):
+            return False
+        import scorer_fp
+        regim = scorer_fp.regim_din_ora(time.localtime(now).tm_hour)
+        return bool(scorer_fp.scor(cam_id, "person", regim, list(nbox))["suprima"])
+    except Exception:
+        return False
 
 
 def enabled_cams():
@@ -81,12 +102,33 @@ class Tracker(threading.Thread):
                 t["nbox"] = nbox          # ultimul box: re-ID (persoane) + cautarea pe regiune
                 if lbl == "person":
                     centru = (nbox[0] + nbox[2] / 2, nbox[1] + nbox[3] / 2)
-                    if t["n"] >= MIN_FRAMES:
+                    if t["n"] >= MIN_FRAMES and not self._om_invatat_fals(t, centru, nbox, now):
                         persoane.append(centru)
                     self._traseu(t, centru, now, nbox[3] / 2)
         if persoane:
             import episoade
             episoade.cadru(self.cam_id, persoane, now)
+
+    def _om_invatat_fals(self, t, centru, nbox, now):
+        """True cat timp omul urmarit sta pe loc intr-un patratel invatat ca fals pentru camera
+        si regimul (zi/noapte) de acum. FAIL-SAFE ca la detectie: scorer oprit pe camera, eroare,
+        PostgreSQL indisponibil -> False (omul intra in episod)."""
+        if t.get("om_real"):
+            return False
+        if "om_ax" not in t:
+            t["om_ax"], t["om_ay"] = centru
+        elif abs(centru[0] - t["om_ax"]) + abs(centru[1] - t["om_ay"]) > OM_MISCARE:
+            t["om_real"] = True                       # s-a miscat: de acum e om, definitiv
+            t.pop("om_fals", None)
+            return False
+        if now - t.get("om_intrebat", -1e9) >= OM_REVERIFICA:
+            t["om_intrebat"] = now
+            t["om_fals"] = _loc_invatat_fals(self.cam_id, nbox, now)
+            if t["om_fals"] and not t.get("om_anuntat"):
+                t["om_anuntat"] = True
+                logare.info(f"[track] cam{self.cam_id}: om nemiscat intr-un loc invatat ca fals "
+                            f"— nu intra in episod cat sta pe loc")
+        return bool(t.get("om_fals"))
 
     def _traseu(self, t, centru, now, jumatate=None):
         """Traiectoria esantionata a unui om (episoade E3: "ce a facut" + mini-harta).
