@@ -692,6 +692,12 @@ Telegram remains the fallback channel, it does not depend on any phone.
   a rule. "Night automatically" (Settings) switches home → night at `night_start` and back at
   `night_end`; "away" is never touched automatically. Every change goes into the log (event
   `mod`) and into the audit, with who and from where.
+  The mode also changes **severity**: in "Home", an unknown person (episode, perimeter intruder,
+  unrecognised face) drops one level — by day it stays in the log only, at night it is
+  "attention", not "critical" — because on high-mounted cameras even the household is not
+  recognised. In "Away" and "Night" severity is full. Falls, spoofed faces, vehicles and cameras do
+  not depend on the mode. The mode is written into each event, so triage judges it by the mode at
+  the time.
 - **Schedule & automation** ("Schedule" tab, admin only; `app/mod.py`, `data/mod_program.json`):
   a weekly mode timeline. For each day you add changes "at time X → mode Y"; at each change time
   the system switches on its own (including "away", if you place it explicitly), and between

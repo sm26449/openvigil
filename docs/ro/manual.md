@@ -688,6 +688,11 @@ Telegram ramane canalul de rezerva, nu depinde de niciun telefon.
   o regula. „Noaptea automat" (Setari) trece acasa → noapte la `night_start` si inapoi la
   `night_end`; „plecat" nu se atinge automat. Orice schimbare intra in jurnal (eveniment
   `mod`) si in audit, cu cine si de unde.
+  Modul schimbă și **gravitatea**: pe „Acasă”, un om necunoscut (episod, intrus la perimetru,
+  față nerecunoscută) coboară o treaptă — ziua rămâne doar în jurnal, noaptea e „atenție”, nu
+  „critic” —, pentru că pe camerele de sus nici cei din casă nu sunt recunoscuți. Pe „Plecat” și
+  „Noapte” gravitatea e întreagă. Căderea, fața falsă, mașinile și camerele nu depind de mod.
+  Modul se scrie în fiecare eveniment, deci triajul îl judecă după modul de atunci.
 - **Program & automatizare** (tab „Program", doar admin; `app/mod.py`, `data/mod_program.json`):
   un orar saptamanal de moduri (timeline). Pe fiecare zi pui schimbari „la ora X → modul Y";
   la ora fiecareia, sistemul comuta singur (inclusiv „plecat", daca il pui explicit), iar intre

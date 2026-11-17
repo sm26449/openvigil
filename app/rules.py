@@ -205,12 +205,34 @@ SEV_RANK = {"info": 0, "atentie": 1, "critic": 2}
 VEHICULE = {"car", "truck", "bus", "motorcycle"}
 
 
-def severity(tip, date, is_night, intuneric=None):
-    """info / atentie / critic, dupa tip + context + zi/noapte. Fara efecte.
+_O_TREAPTA_MAI_JOS = {"critic": "atentie", "atentie": "info", "info": "info"}
+
+
+def e_despre_om(tip, date):
+    """Evenimentul e prezenta unui om necunoscut (cel pe care modul „acasa” il imblanzeste)."""
+    return tip in ("episod", "persoana_necunoscuta") or \
+        (tip == "intrus" and (date or {}).get("eticheta") == "person")
+
+
+def severity(tip, date, is_night, intuneric=None, mod=None):
+    """info / atentie / critic, dupa tip + context + zi/noapte + modul sistemului. Fara efecte.
 
     Doua „nopti” diferite: `is_night` = orele de noapte din Setari (cat de grav e un om la
     perimetru); `intuneric` = soarele e sub orizont (camera e pe IR, lumina se schimba) — explica
-    artefactele camerei. Fara `intuneric`, se ia `is_night` (apelurile vechi)."""
+    artefactele camerei. Fara `intuneric`, se ia `is_night` (apelurile vechi).
+
+    `mod` = modul sistemului cand s-a intamplat. Pe „acasa”, un om necunoscut coboara o treapta:
+    pe camerele de sus fetele nu se vad, deci ai casei sunt „necunoscuti” — 382 de incidente
+    intr-o saptamana, 24 critice (venirile acasa la 22–23), toate pe „acasa” (2026-11-17).
+    Pe „plecat” si „noapte” gravitatea ramane intreaga. Caderea si fata falsa nu se ating."""
+    s = _gravitate(tip, date, is_night, intuneric)
+    if mod == "acasa" and e_despre_om(tip, date):
+        s = _O_TREAPTA_MAI_JOS[s]
+    return s
+
+
+def _gravitate(tip, date, is_night, intuneric=None):
+    """Gravitatea fara modul sistemului (vezi severity)."""
     d = date or {}
     if intuneric is None:
         intuneric = is_night
@@ -295,7 +317,31 @@ def event_severity(e):
             date[k] = e[k]
     hhmm = (e.get("t") or "")[11:16] or None
     zi = (e.get("t") or "")[:10] or None
-    return severity(e.get("tip"), date, _is_night(hhmm), _e_intuneric(hhmm, zi))
+    return severity(e.get("tip"), date, _is_night(hhmm), _e_intuneric(hhmm, zi), _mod_la(e))
+
+
+def _mod_la(e):
+    """Modul sistemului la ora evenimentului: cel scris in eveniment (din 2026-11-17); pentru
+    cele mai vechi, modul de acum daca era deja activ atunci; altfel necunoscut (None)."""
+    if e.get("mod"):
+        return e["mod"]
+    try:
+        import mod
+        m = mod.get()
+    except Exception:
+        return None
+    de_cand, ts = m.get("de_cand"), e.get("ts")
+    if de_cand and ts and float(ts) >= float(de_cand):
+        return m.get("mod")
+    return None
+
+
+def _mod_acum():
+    try:
+        import mod
+        return mod.curent()
+    except Exception:
+        return None
 
 
 def _e_intuneric(hhmm=None, zi=None):
@@ -339,10 +385,14 @@ def _journal(tip, cam_id, date):
     origine = date.get("_origine")
     now = float(origine) if origine else time.time()   # ora ORIGINII (C2), nu a receptiei
     ora = time.strftime("%H:%M", time.localtime(now))
+    mod_acum = _mod_acum()
     entry = {"id": date.get("_eid") or uuid.uuid4().hex[:12],   # id stabil la sursa (C1)
              "t": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)), "tip": tip,
              "sev": severity(tip, date, _is_night(ora),
-                             _e_intuneric(ora, time.strftime("%Y-%m-%d", time.localtime(now))))}
+                             _e_intuneric(ora, time.strftime("%Y-%m-%d", time.localtime(now))),
+                             mod_acum)}
+    if mod_acum:
+        entry["mod"] = mod_acum          # gravitatea se recalculeaza la citire cu modul de ATUNCI
     if cam_id is not None:
         entry["cam"] = cam_id
     try:

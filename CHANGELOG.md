@@ -185,6 +185,11 @@ Din auditul de cod și securitate al candidatului 2.2.0, pentru expunerea public
   răsăritul din ziua lor (calculate din locația din Setări, fără internet), nu după orele de noapte;
   gravitatea unui om la perimetru rămâne pe orele de noapte din Setări. Textul parcărilor apare în
   limba interfeței, cu diacritice și cu durata în ore și minute.
+- **Prea multe incidente pe „Acasă”:** omul necunoscut (episod, intrus la perimetru, față
+  nerecunoscută) coboară o treaptă cât sistemul e pe „Acasă”: ziua rămâne în jurnal, noaptea e
+  „atenție”, nu „critic”. Pe camerele de sus nici cei din casă nu sunt recunoscuți, așa că venirile
+  acasă la 22–23 deveneau alarme critice. Pe „Plecat” și „Noapte” nu se schimbă nimic. Modul se
+  scrie în fiecare eveniment; cele vechi îl iau pe cel activ atunci, dacă se știe.
 - **Triaj:** incidentele camerelor unui operator nu mai sunt ascunse de traficul altor camere
   (restricția se aplică înainte de limită), iar un incident afișat rămâne tratabil oricâte
   evenimente informative vin după el; „Cât ai lipsit” merge și pentru operator și arată și camerele
