@@ -39,12 +39,26 @@ cale, cu versiunea veche; imaginile publicate sunt pe
 
 ## Date și copii
 
-Înregistrările pot sta pe alt disc decât restul datelor: `RECORDINGS_DIR=/cale/pe/discul/mare`
-în `.env` (apoi `docker compose up -d`). Mutarea de pe discul vechi: copiezi din mers cu
-`rsync -a`, oprești stack-ul, mai rulezi o dată rsync pentru diferență, pui variabila și
-pornești; lanțul de custodie ține căi relative, deci nu se pierde nimic. La fel `ARHIVA_DIR`
-(nivelul de arhivă; în Setări → Înregistrare pui `arhiva_dir = /opt/openvigil/data/arhiva`, calea
-din container) și `BACKUP_DIR` (copiile nocturne, fără altă setare).
+Fiecare director mare poate sta pe alt disc decât restul datelor, cu variabila lui din `.env`.
+Nesetată, directorul rămâne în `DATA_DIR`, ca înainte. Lista completă, cu sfaturi, e în `.env.example`:
+
+| Variabila | Ce ține | Unde se potrivește |
+|---|---|---|
+| `RECORDINGS_DIR` | înregistrarea continuă (TB) | disc mare, lent e în regulă |
+| `ARHIVA_DIR` | nivelul de arhivă (în Setări → Înregistrare: `arhiva_dir = /opt/openvigil/data/arhiva`) | disc mare |
+| `BACKUP_DIR` | copiile nocturne | alt disc decât datele |
+| `SNAPSHOTS_DIR` | pozele de alarmă (sute de MB pe zi, păstrate `retention_snapshots_days`) | disc mare |
+| `DATASET_DIR`, `FINETUNE_DIR` | exemplele pentru antrenare, rulările de antrenament | disc mare |
+| `SCENA_DIR`, `SEMANTIC_DIR`, `FACES_DIR` | „Învață scena”, indexul căutării vizuale, fețele | disc rapid (citite des) |
+| `PG_DIR` | datadir-ul PostgreSQL | disc rapid |
+| `MODELS_DIR` | modelele descărcate | oricare |
+
+Mutarea unui director: copiezi din mers cu `rsync -a`, oprești stack-ul, mai rulezi o dată rsync
+pentru diferență, pui variabila și pornești (`docker compose up -d`). Directorul nou trebuie să fie
+al lui `PUID:PGID` (`install.sh` le creează singur pe cele lipsă; la pornire, un director pe care
+aplicația nu-l poate scrie apare ca avertisment în jurnalul serviciului). Lanțul de custodie ține
+căi relative, deci nu se pierde nimic. Un director mutat în afara lui `DATA_DIR` nu mai e sub
+criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
 
 - `data/` (sau `DATA_DIR` din `.env`) conține tot: înregistrări, datadir-ul PostgreSQL (`data/pg/`), setări,
   camere cu parole, conturi, modele AI locale. Backup-ul lui `data/` fără `recordings/` e mic
@@ -67,7 +81,7 @@ Stack-ul e complet descris de depozit + `.env`; tot ce e al instalației stă î
 | codul | `git clone` (aceeași versiune: `OPENVIGIL_VERSION` din `.env`) |
 | `.env` | copiat ca atare (0600); conține porturile, `DATA_DIR`, `RECORDINGS_DIR` etc. |
 | `DATA_DIR` | copiat cu `rsync -a` **cu stack-ul oprit** (datadir-ul PostgreSQL din `data/pg/` nu se copiază la cald); dacă directorul e criptat pe gazdă (fscrypt), copiezi conținutul descuiat sau duci și cheia |
-| `RECORDINGS_DIR`, `ARHIVA_DIR`, `BACKUP_DIR` | copiate dacă vrei istoricul; altfel directoare goale, ale lui `PUID:PGID` |
+| directoarele mutate (`RECORDINGS_DIR`, `SNAPSHOTS_DIR`, … — tabelul de mai sus) | copiate dacă vrei istoricul; altfel directoare goale, ale lui `PUID:PGID` (`PG_DIR` și `SCENA_DIR`/`SEMANTIC_DIR`/`FACES_DIR` țin starea: copiază-le) |
 | `MODELS_DIR` | opțional; se descarcă din nou la prima pornire (~15 GB) |
 | Docker + Compose, `nvidia-container-toolkit` pe GPU | `install.sh` le pune |
 | accesul din afară | regula din reverse proxy-ul tău (nu e în depozit): `/api/ws` și `/api/frame.jpeg` → `STREAM_PORT`, restul → `WEB_PORT` |

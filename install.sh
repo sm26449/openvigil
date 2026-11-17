@@ -146,6 +146,17 @@ PUID="$(env_val PUID)"; PGID="$(env_val PGID)"; WEB_PORT="$(env_val WEB_PORT)"
 DATA_DIR="${DATA_DIR:-./data}"; MODELS_DIR="${MODELS_DIR:-./models}"
 mkdir -p "$DATA_DIR" "$MODELS_DIR"
 chown "${PUID:-$PUID_IMPLICIT}:${PGID:-$PGID_IMPLICIT}" "$DATA_DIR" "$MODELS_DIR"
+# Directoarele montate separat (docker-compose.yml): daca lipsesc, Docker le creeaza ca root si
+# aplicatia nu mai poate scrie in ele. Le facem noi, ale lui PUID:PGID — si cele implicite din
+# DATA_DIR, si cele mutate pe alt disc prin variabila lor din .env. Doar directorul insusi, nu
+# continutul (un director existent, plin, nu se re-chown-uieste recursiv).
+for var_sub in RECORDINGS_DIR:recordings ARHIVA_DIR:arhiva BACKUP_DIR:backup SNAPSHOTS_DIR:snapshots \
+               SCENA_DIR:scena SEMANTIC_DIR:semantic DATASET_DIR:dataset FINETUNE_DIR:finetune FACES_DIR:faces; do
+  d="$(env_val "${var_sub%%:*}")"; d="${d:-$DATA_DIR/${var_sub#*:}}"
+  if [ ! -d "$d" ]; then
+    mkdir -p "$d" && chown "${PUID:-$PUID_IMPLICIT}:${PGID:-$PGID_IMPLICIT}" "$d"
+  fi
+done
 chown "$UTILIZATOR" .env; chmod 600 .env
 gata "date in $DATA_DIR, modele in $MODELS_DIR (ale lui uid ${PUID:-$PUID_IMPLICIT})"
 
