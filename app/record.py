@@ -80,6 +80,46 @@ def revenire_la_preferata(idx, ruleaza_de, acum, segment=SEGMENT, prag=REVENIRE_
     return idx != 0 and acum - ruleaza_de > prag and int(acum) % segment < 10
 
 
+# Camera cazuta de-a binelea (scoasa din priza, retea picata): fara pauza, bucla de mai jos
+# porneste un ffmpeg la 10 s pe fiecare sursa, iar go2rtc formeaza si el camera la fiecare
+# incercare — 2026-11-17, o singura camera offline de 2 zile facea 85% din jurnalul `record`
+# si jumatate din cel al go2rtc. Dupa fiecare tura completa de surse picate, pauza se dubleaza
+# (10 s -> 5 min); in pauza, o sonda TCP tacuta pe portul camerei o scurteaza imediat ce
+# camera raspunde din nou, ca reluarea sa nu astepte pauza intreaga.
+PAUZA_MIN = 10
+PAUZA_MAX = 300
+SONDA_SEC = 10
+
+
+def pauza_dupa(caderi, n_surse):
+    """Secundele de asteptat dupa `caderi` rulari scurte la rand, cu `n_surse` surse in rotatie.
+    Prima tura prin toate sursele ramane la PAUZA_MIN; fiecare tura picata in plus o dubleaza."""
+    ture = max(0, caderi - 1) // max(1, n_surse)
+    return min(PAUZA_MAX, PAUZA_MIN * 2 ** ture)
+
+
+def tinta_sonda(urls):
+    """(gazda, port) pentru sonda TCP: prima sursa care NU e go2rtc (camera sau NVR-ul).
+    None pentru fluxurile care exista doar in go2rtc (sintetice) — acolo doar asteptam."""
+    for url, _ in urls:
+        if url.startswith(GO2RTC_RTSP):
+            continue
+        u = urllib.parse.urlsplit(url)
+        if u.hostname:
+            return u.hostname, u.port or 554
+    return None
+
+
+def raspunde(tinta, timeout=2):
+    """Portul accepta o conexiune TCP (fara RTSP, fara jurnal la camera)."""
+    import socket
+    try:
+        with socket.create_connection(tinta, timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 def _sources(cam):
     """Sursele de inregistrare, perechi (url, eticheta), in ordinea preferintei:
     1. go2rtc local (`camN_main`, vezi gen_go2rtc.py): parola camerei ramane in go2rtc.yaml,
@@ -110,6 +150,27 @@ class Recorder(threading.Thread):
         self.stalls = 0          # de cate ori l-am gasit blocat si l-am repornit
         self.started_at = 0
         self.rec_fails = 0       # caderi rapide consecutive (pt. alerta la fail-loop)
+        self.in_pauza = False    # a anuntat deja pauza lunga (o singura linie de jurnal pe episod)
+
+    def _asteapta(self, pauza, tinta):
+        """Pauza dintre incercari. Peste PAUZA_MIN o anunta o data si sondeaza portul camerei la
+        SONDA_SEC: cand camera raspunde din nou, pauza se termina pe loc."""
+        if pauza <= PAUZA_MIN:
+            time.sleep(pauza)
+            return
+        cam = self.cam["id"]
+        if not self.in_pauza:
+            logare.warning(f"[record] cam{cam}: indisponibila ({self.rec_fails} incercari picate); "
+                           f"reincerc tot mai rar, pana la {PAUZA_MAX // 60} min"
+                           + (f", si sondez {tinta[0]}:{tinta[1]} la {SONDA_SEC} s" if tinta else ""))
+            self.in_pauza = True
+        sfarsit = time.time() + pauza
+        while not self.stop_flag and time.time() < sfarsit:
+            time.sleep(min(SONDA_SEC, max(0, sfarsit - time.time())))
+            if tinta and not self.stop_flag and time.time() < sfarsit and raspunde(tinta):
+                logare.info(f"[record] cam{cam}: raspunde din nou pe retea, reiau inregistrarea")
+                self.rec_fails = 0
+                return
 
     def run(self):
         d = os.path.join(REC_DIR, f"cam{self.cam['id']}")
@@ -121,7 +182,7 @@ class Recorder(threading.Thread):
             urls = _sources(self.cam)
             idx = attempt % len(urls)
             url, eticheta = urls[idx]
-            if attempt and len(urls) > 1:
+            if attempt and len(urls) > 1 and self.rec_fails < len(urls):
                 logare.info(f"[record] cam{self.cam['id']}: sursa {eticheta}")
             attempt += 1
             revenire = False
@@ -198,13 +259,17 @@ class Recorder(threading.Thread):
                     except Exception as e:
                         logare.info(f"[record] cam{self.cam['id']} alerta fail: {str(e)[:60]}")
             else:
+                if self.in_pauza:
+                    logare.info(f"[record] cam{self.cam['id']}: inregistreaza din nou ({eticheta})")
                 self.rec_fails = 0
+                self.in_pauza = False
             # daca sursa curenta a mers bine mult timp, la urmatoarea cadere reincepem
             # tot cu cea directa (preferata), nu continuam alternarea
             if lifetime > 300 or revenire:
                 attempt = 0
             if not self.stop_flag and not revenire:
-                time.sleep(10)  # camera picata / eroare -> reincearca
+                self._asteapta(pauza_dupa(self.rec_fails, len(urls)) if lifetime < 60 else PAUZA_MIN,
+                               tinta_sonda(urls))
 
 
 recorders = {}

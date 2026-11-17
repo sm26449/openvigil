@@ -5,6 +5,14 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+### Reparat
+- **O cameră căzută nu mai umple jurnalul.** Înregistrarea reîncerca la 10 s, la nesfârșit, pe
+  fiecare sursă (iar go2rtc forma și el camera la fiecare încercare): o singură cameră scoasă din
+  rețea făcea 85% din jurnalul înregistrării. Acum, după fiecare tură de încercări picate, pauza se
+  dublează (până la 5 minute), cu o singură linie în jurnal. O verificare tăcută a portului camerei,
+  la 10 s, încheie pauza imediat ce camera răspunde din nou, deci reluarea nu așteaptă pauza întreagă.
+  Alerta „înregistrarea pică în buclă” rămâne neschimbată.
+
 ## [2.2.0] — în pregătire (candidat: 2.2.0-rc7)
 
 **Highlights (English)** — Faster triage, a calmer and more accessible interface, a persistent
