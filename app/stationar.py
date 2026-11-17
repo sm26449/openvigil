@@ -338,8 +338,9 @@ def _verifica(cam, sid):
         if verdict == "ignorat":
             pass
         elif verdict == "prezent":
+            # "consemnat" ramane: noaptea verdictul oscileaza prezent/nesigur pe aceeasi masina,
+            # iar nota "nu se mai vede" se scrie o singura data pe episod (2026-11-17: 4 note/noapte).
             e.update(last=now, absente=0)
-            e.pop("consemnat", None)
             if not activa:
                 _reg.setdefault(cam, {})[sid] = _pierdute[cam].pop(sid)
             logare.info(f"[stationar] cam{cam}: {lbl} verificat, e tot pe loc ({detaliu})")

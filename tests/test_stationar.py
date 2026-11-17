@@ -332,6 +332,23 @@ def test_noaptea_nesigur_consemnat_o_data_apoi_regasita(curat, ochi):
     assert stationar.suprapune(7, BOX) == "car"                   # parcarea continua
 
 
+def test_noaptea_prezent_nesigur_alternant_o_singura_nota(curat, ochi):
+    """2026-11-17: aceeasi masina, noaptea, verificata alternativ prezent/nesigur -> 4 note
+    „nu se mai vede” in jurnal. Nota se scrie o data pe episod."""
+    pune, ceas = ochi
+    o = pune("nesigur", "prezent", "nesigur", "prezent", "nesigur")
+    ultima = _parcata(_tracker())
+    t = ultima + stationar.NEVAZUT_MAX + 20
+    _tick(ceas, t)                                                # nesigur: consemnata
+    for _ in range(2):
+        t += stationar.REVERIFICA + 10
+        _tick(ceas, t)                                            # prezent: inapoi in registru
+        t += stationar.NEVAZUT_MAX + 20
+        _tick(ceas, t)                                            # nesigur din nou
+    assert len(o.apeluri) == 5
+    assert [e[0] for e in curat] == ["parcare_inceput", "parcare_sfarsit"]
+
+
 def test_noaptea_nesigur_dimineata_lipsa_confirmata(curat, ochi):
     pune, ceas = ochi
     pune("nesigur", "absent", "absent")
