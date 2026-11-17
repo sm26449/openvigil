@@ -5,6 +5,14 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+### Adăugat
+- **Cât de des au dreptate incidentele.** Evenimente → ⋯ → 🎯 Precizie arată, pe 7, 14 sau 30 de zile,
+  câte incidente au fost confirmate, câte false și câte n-au primit verdict, pe tip și pe cameră.
+- **Verdictele de pe Telegram tratează și triajul.** ✓ / ✕ sub o notificare de detecție marchează
+  acum și incidentul de la acel moment (episodul de prezență, intrusul, fața necunoscută de pe aceeași
+  cameră): orice ✓ îl face confirmat, doar ✕ îl fac fals. O decizie luată în triaj nu se suprascrie.
+  Verdictele din ultimele 30 de zile se aplică la pornire, deci raportul are date din prima zi.
+
 ## [2.2.0] — în pregătire (candidat: 2.2.0-rc7)
 
 **Highlights (English)** — Faster triage, a calmer and more accessible interface, a persistent

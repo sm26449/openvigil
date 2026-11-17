@@ -42,6 +42,14 @@ def api_incidents():
         "counts": incidents_mod.counts(visible=vis, toate=toate)})
 
 
+@bp.route("/api/incidents/precizie")
+def api_incidents_precizie():
+    """?zile=30 — cat de des are dreptate un incident, pe tip si pe camera, din verdictele omului
+    (triaj + ✓/✕ de pe Telegram). Pe camerele vizibile ale contului."""
+    zile = request.args.get("zile", 30, type=int)
+    return jsonify(incidents_mod.precizie(zile=zile, visible=_visible_ids()))
+
+
 @bp.route("/api/rezumat/absenta")
 def api_rezumat_absenta():
     """?de_la=<epoch> — „Cât ai lipsit”: incidentele grupate, cine a venit, camerele cazute

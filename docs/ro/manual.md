@@ -608,6 +608,11 @@ doar cu GPU, 8x masurat 0.995x realtime pe HEVC 2688x1520), **Link** copiaza adr
 CSV, clip/MP4/raport) si *Poze* (snapshot-urile cu filtre, cautarea semantica si intrebarile);
 adresele `#ev/inc`, `#ev/jurnal`, `#ev/poze` (`#inc` si `#al` raman ca aliasuri). Setari →
 Audit ramane separat: e istoricul modificarilor de configurare, nu evenimente.
+Verdictele date pe Telegram (✓ / ✕ sub notificarile de detectie) trateaza si incidentul din *De tratat*
+de la acel moment (episodul de prezenta, intrusul, fata necunoscuta de pe aceeasi camera): orice ✓ il
+face confirmat, doar ✕ il fac fals, iar o decizie luata in triaj nu se suprascrie. *⋯ → 🎯 Precizie*
+arata, pe 7/14/30 de zile, cat de des au avut dreptate incidentele, pe tip si pe camera (incidentele
+fara verdict nu intra in procent).
 Adresa paginii spune mereu unde esti (`#live`, `#ev/...`, `#pb/...`, `#hd/<cam>`): un link
 primit pe Telegram deschide direct momentul (cu `web_url` din Setari → Notificari,
 notificarile primesc legatura), iar Inapoi pe telefon inchide overlay-ul HD.

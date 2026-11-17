@@ -1226,6 +1226,15 @@ def main():
     # tine dtype-ul implicit global pe bfloat16 cat dureaza incarcarea, iar un
     # SigLIP incarcat in acea fereastra iese cu greutati bf16 si toate cautarile
     # pica. Ordinea stricta inchide fereastra; guard-ul din describe o si repara.
+    def _reaplica_verdicte():
+        try:
+            import incidents
+            n = incidents.reaplica_verdicte()
+            if n:
+                logare.info(f"[incidente] {n} verdicte de pe Telegram aplicate in triaj")
+        except Exception as e:
+            logare.info(f"[incidente] verdictele de pe Telegram: {str(e)[:80]}")
+
     def _describe_dupa_semantic():
         try:
             if semantic.enabled() and not _ai_remote:
@@ -1247,6 +1256,9 @@ def main():
     telegram_bot.start()      # /acasa /plecat /noapte /stare (daca e pornit din Setari)
     import vreme
     vreme.start()             # vremea (Open-Meteo + camere) -> data/vreme.json, campul `vreme` din jurnal
+    # verdictele date pe Telegram ajung si in triaj (idempotent; cele noi trec direct, din
+    # detectie_feedback.verdict — asta recupereaza ce s-a apasat cand webul era oprit)
+    __import__("threading").Thread(target=_reaplica_verdicte, daemon=True, name="verdicte-triaj").start()
     backup_nocturn.start()    # copia criptata zilnica la backup_ora (+ trimitere externa)
     import digest
     digest.start()            # rezumatul zilei pe Telegram, la digest_ora (daca e pornit)

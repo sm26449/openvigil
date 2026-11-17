@@ -15,6 +15,7 @@
 //   UG  „Cât ai lipsit” la intoarcere + glisarea in triaj pe telefon, cu „Anulează”
 //   FL  HD: „Flux mic” = doar substream-ul, „HD 720p” = doar fluxul HD (un singur strat)
 //   GR  triaj: incidentele repetate de pe aceeasi camera devin un grup cu actiuni pe toate
+//   PR  precizia incidentelor (din verdicte): tabel pe tip si camera, perioada, Esc
 //   AX  accesibilitate (axe-core, WCAG 2.1 AA): zero incalcari critice/serioase pe ecranele
 //       principale + reper <main>, titlu de pagina pe ecran, tinte >= 24 px (audit UX 2026-11-14)
 // Ruleaza: node tests/ui-regresie.js   (are nevoie de Chromium — npx playwright install chromium)
@@ -418,6 +419,43 @@ async function scenOV(browser) {
   } finally { await app.close(); }
 }
 
+// ---- PR: precizia incidentelor (Evenimente → ⋯ → Precizie) ----
+async function scenPR(browser) {
+  console.log('\n== PR. Precizia incidentelor: tabel pe tip si camera, din verdicte ==');
+  const r = (cheie, incidente, confirmate, fals, precizie) => ({ cheie, incidente, confirmate, false: fals, fara_verdict: incidente - confirmate - fals, precizie });
+  const date = (zile) => ({ zile, total: r('total', 40, 6, 9, 0.4),
+    pe_tip: [r('episod', 30, 1, 9, 0.1), r('intrus:person', 6, 5, 0, 1), r('parcare_inceput', 4, 0, 0, null)],
+    pe_camera: [r(1, 31, 1, 9, 0.1), r(2, 9, 5, 0, 1)] });
+  const app = await openApp(browser, { viewport: { width: 390, height: 844 }, mobile: true,
+    api: { '/api/incidents/precizie': ({ url }) => date(+url.searchParams.get('zile')) } });
+  const { page, calls, errors } = app;
+  try {
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
+    await page.waitForSelector('#inc-more', { state: 'visible', timeout: 6000 });
+    await page.click('#inc-more');
+    await page.click('#inc-prec');
+    await page.waitForSelector('#prec-body .prec-tab', { timeout: 5000 });
+    const v = await page.evaluate(() => {
+      const tab = [...document.querySelectorAll('#prec-body .prec-tab')];
+      const rand = (i, j) => [...([...tab[i].querySelectorAll('tbody tr')][j]?.cells || [])].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join('|');
+      return { n: tab.length, tip0: rand(0, 0), tip1: rand(0, 1), tip2: rand(0, 2), cam1: rand(1, 1),
+        slab: !!tab[0].querySelector('tbody tr .prec-bar.slab'),
+        total: [...document.querySelectorAll('#prec-body .dig-num b')].map((b) => b.textContent).join('|') };
+    });
+    (v.n === 2 && v.tip0 === 'Episod de prezență|30|1|9|20|10%' && /^INTRUS confirmat · Om\|6\|5\|0\|1\|100% \(5\)$/.test(v.tip1) && /\|—$/.test(v.tip2))
+      ? ok('tabelul pe tip: nume citibile, procentul pe randurile judecate, „—” fara verdicte') : bad('PR', JSON.stringify(v));
+    (v.slab && v.total === '40|6|9|40%') ? ok('sus: totalul; sub 50% bara e marcata slaba') : bad('PR', JSON.stringify(v));
+    (v.cam1 === 'Terasă|9|5|0|4|100% (5)') ? ok('pe camera: numele camerei, iar sub 10 verdicte procentul arata cate sunt') : bad('PR', 'randul camerei: ' + v.cam1);
+    await page.selectOption('#prec-zile', '7');
+    await page.waitForTimeout(200);
+    calls.some((c) => c.path === '/api/incidents/precizie' && c.method === 'GET') ? ok('perioada aleasa reincarca raportul') : bad('PR', 'nicio cerere');
+    await page.keyboard.press('Escape');
+    const inchis = await page.evaluate(() => document.querySelector('#prec-modal').classList.contains('hidden'));
+    inchis ? ok('Esc inchide fereastra') : bad('PR', 'Esc nu a inchis');
+    errors.length ? bad('PR', 'erori in consola: ' + errors.join(' | ')) : ok('fara erori in consola');
+  } finally { await app.close(); }
+}
+
 // ---- BF: <select multiple> -> bife (audit UX-E) ----
 async function scenBF(browser) {
   console.log('\n== BF. Selectiile multiple sunt bife, pe telefon ==');
@@ -593,7 +631,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenBF, scenFL, scenGR, scenUG, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenBF, scenFL, scenGR, scenUG, scenPR, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

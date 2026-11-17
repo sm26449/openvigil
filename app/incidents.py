@@ -11,6 +11,7 @@ Fluxul operatorului: un incident nou apare -> il vede in panou (cu clip) -> apas
 operatori nu trateaza acelasi lucru de doua ori si nimic nu se pierde.
 """
 import os
+import re
 import threading
 import time
 
@@ -55,6 +56,153 @@ def set_state(event_id, stare, who=None):
                 if v.get("cand", "9999")[:10] >= taiere or k == event_id}
         _write(data)
     return data.get(event_id, {"stare": "nou"})
+
+
+# --- verdictele de pe Telegram ajung in triaj (F3) ---------------------------------------
+# Omul raspunde la notificarile de detectie (✓ / ✕ / ∅ sub poza, detectie_feedback.py), nu in
+# triaj: 619 verdicte pe Telegram fata de unul singur dat in triaj (2026-11-17). Verdictul se
+# leaga de incidentul de prezenta umana al camerei care cuprinde momentul pozei: episodul (de la
+# inceput la sfarsit), alarma de perimetru confirmata (intrus) sau fata necunoscuta, +-FEREASTRA.
+# Un ✓ face incidentul „confirmat”; doar ✕ il fac „fals”. O decizie luata de om IN TRIAJ nu se
+# suprascrie. Fiecare verdict se tine sub id-ul lui, deci reaplicarea e idempotenta.
+TIPURI_VERDICT = ("episod", "intrus", "persoana_necunoscuta")
+FEREASTRA = 60
+_DIN_VERDICT = "verdict:"          # prefixul lui `cine` pentru starile venite din verdicte
+# id-ul verdictului de detectie (detectie_feedback.verdict): d-<zi fara liniute>-<HHMMSS>-<cam>-<eticheta>
+_ID_VERDICT = re.compile(r"^d-(\d{8})-(\d{6})-(\d+)-([\w-]+)$")
+
+
+def _interval(e):
+    """[inceput, sfarsit] in epoch pentru un eveniment de prezenta."""
+    ts = float(e.get("ts") or 0)
+    if e.get("tip") == "episod" and e.get("inceput") and e.get("durata_sec") is not None:
+        return ts - float(e["durata_sec"]), ts
+    return ts, ts
+
+
+def potriveste(e, t, eticheta):
+    """Evenimentul `e` e incidentul la care se refera un verdict dat pozei de la `t`?"""
+    if e.get("tip") not in TIPURI_VERDICT:
+        return False
+    if e.get("tip") == "intrus" and e.get("eticheta") and eticheta and e["eticheta"] != eticheta:
+        return False
+    if e.get("tip") in ("episod", "persoana_necunoscuta") and eticheta not in (None, "person"):
+        return False
+    a, b = _interval(e)
+    return a - FEREASTRA <= t <= b + FEREASTRA
+
+
+def stare_din_verdicte(verdicte):
+    """Orice ✓ = confirmat (a fost cineva); doar ✕ = fals; altfel nimic de spus."""
+    v = set(verdicte.values())
+    if "ok" in v:
+        return "confirmat"
+    if "gresit" in v:
+        return "fals"
+    return None
+
+
+def din_verdict(cam, t, eticheta, verdict, vid, cine=None, evenimente=None):
+    """Aplica verdictul `vid` (ok / gresit / necunoscut) incidentelor potrivite. Intoarce id-urile
+    atinse. `evenimente` = lista deja citita din jurnal (reaplicarea in bloc), altfel se citeste."""
+    if verdict not in ("ok", "gresit"):
+        return []
+    if evenimente is None:
+        import jurnal
+        evenimente = jurnal.query(limit=200, cam=int(cam), since=t - 6 * 3600, until=t + 2 * 3600)
+    ids = [e["id"] for e in evenimente
+           if e.get("id") and int(e.get("cam") or -1) == int(cam) and potriveste(e, t, eticheta)]
+    if not ids:
+        return []
+    acum = time.strftime("%Y-%m-%d %H:%M:%S")
+    with _lock:
+        data = _load()
+        for eid in ids:
+            st = data.get(eid) or {}
+            cine_vechi = st.get("cine") or ""
+            if st and not cine_vechi.startswith(_DIN_VERDICT) and cine_vechi != "auto":
+                continue                       # omul a decis in triaj: ramane decizia lui
+            verdicte = dict(st.get("verdicte") or {})
+            verdicte[vid] = verdict
+            stare = stare_din_verdicte(verdicte)
+            data[eid] = {"stare": stare, "cine": _DIN_VERDICT + (cine or "telegram"),
+                         "cand": st.get("cand") if st.get("verdicte") else acum, "verdicte": verdicte}
+        _write(data)
+    return ids
+
+
+def e_verdict_uman(st):
+    """Starea vine de la un om (triaj sau verdict pe Telegram), nu din auto-rezolvare."""
+    return bool(st) and st.get("stare") in ("confirmat", "fals") and st.get("cine") != "auto"
+
+
+def precizie(zile=30, visible=None):
+    """Cat de des are dreptate un incident, pe tip si pe camera, din verdictele omului.
+    {zile, total: {...}, pe_tip: [{cheie, incidente, confirmate, false, fara_verdict, precizie}],
+    pe_camera: [...]}. precizie = confirmate / (confirmate + false), None fara verdicte."""
+    import rules
+    zile = max(1, min(int(zile), ACK_KEEP_DAYS))
+    de_la = time.time() - zile * 86400
+    ack = _load()
+    grup = {"tip": {}, "cam": {}}
+    total = {"incidente": 0, "confirmate": 0, "false": 0, "fara_verdict": 0}
+    # interogare proprie pe toata fereastra: feed() vede doar cele mai noi 800 de evenimente
+    # (cat ii trebuie triajului), iar aici conteaza si cele de acum trei saptamani
+    import jurnal
+    cams = sorted(visible) if visible is not None else None
+    for e in jurnal.query(limit=100000, min_sev="atentie", since=de_la, cams=cams):
+        e["sev"] = rules.event_severity(e)
+        if rules.SEV_RANK.get(e["sev"], 0) < rules.SEV_RANK["atentie"]:
+            continue
+        st = ack.get(e.get("id"))
+        fel = (("confirmate" if st["stare"] == "confirmat" else "false")
+               if e_verdict_uman(st) else "fara_verdict")
+        tip = e.get("tip") or "?"
+        if tip == "intrus" and e.get("eticheta"):
+            tip = f"intrus:{e['eticheta']}"
+        for cheie, val in (("tip", tip), ("cam", e.get("cam"))):
+            r = grup[cheie].setdefault(val, {"incidente": 0, "confirmate": 0, "false": 0, "fara_verdict": 0})
+            r["incidente"] += 1
+            r[fel] += 1
+        total["incidente"] += 1
+        total[fel] += 1
+
+    def rand(cheie, r):
+        judecate = r["confirmate"] + r["false"]
+        return {"cheie": cheie, **r, "precizie": round(r["confirmate"] / judecate, 3) if judecate else None}
+
+    def lista(g):
+        return sorted((rand(k, r) for k, r in g.items()), key=lambda x: -x["incidente"])
+    return {"zile": zile, "total": rand("total", total),
+            "pe_tip": lista(grup["tip"]), "pe_camera": lista(grup["cam"])}
+
+
+def reaplica_verdicte(zile=ACK_KEEP_DAYS):
+    """Verdictele de pe Telegram din ultimele `zile` (feedback.jsonl) aplicate incidentelor.
+    Idempotent (fiecare verdict sub id-ul lui). Intoarce cate verdicte au atins un incident."""
+    import datetime as dt
+    import jurnal
+    import scena_web
+    de_la = time.time() - zile * 86400
+    randuri = []
+    for r in scena_web.feedback_citeste().values():
+        m = _ID_VERDICT.match(str(r.get("id") or ""))
+        if not m or r.get("verdict") not in ("ok", "gresit"):
+            continue
+        zi, hms, cam, et = m.groups()
+        try:
+            t = time.mktime(dt.datetime.strptime(zi + hms, "%Y%m%d%H%M%S").timetuple())
+        except ValueError:
+            continue
+        if t >= de_la:
+            randuri.append((int(cam), t, et, r["verdict"], r["id"], r.get("cine")))
+    if not randuri:
+        return 0
+    cams = sorted({c for c, *_ in randuri})
+    evs = [e for tip in TIPURI_VERDICT
+           for e in jurnal.query(limit=20000, tip=tip, since=de_la - 86400, cams=cams)]
+    return sum(1 for cam, t, et, v, vid, cine in randuri
+               if din_verdict(cam, t, et, v, vid, cine=cine, evenimente=evs))
 
 
 def cam_incident(event_id):
