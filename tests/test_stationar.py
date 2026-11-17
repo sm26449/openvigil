@@ -248,8 +248,9 @@ class _Ochi:
     def __init__(self, *raspunsuri):
         self.raspunsuri, self.apeluri = list(raspunsuri), []
 
-    def __call__(self, cam, box, lbl):
+    def __call__(self, cam, box, lbl, ref_t=None):
         self.apeluri.append((cam, tuple(box), lbl))
+        self.ref_t = ref_t
         r = self.raspunsuri.pop(0) if len(self.raspunsuri) > 1 else self.raspunsuri[0]
         return r, "test"
 
@@ -368,7 +369,7 @@ def test_urmarirea_care_o_revede_bate_verificarea(curat, ochi, monkeypatch):
     ultima = _parcata(_tracker())
     t1 = ultima + stationar.NEVAZUT_MAX + 20
 
-    def ochi_lent(cam, box, lbl):
+    def ochi_lent(cam, box, lbl, ref_t=None):
         stationar.vazut(7, 1, BOX, now=t1)                        # tracker-ul o vede chiar acum
         return "nesigur", "test"
     monkeypatch.setattr(stationar, "VERIFICATOR", ochi_lent)
@@ -405,3 +406,82 @@ def test_textul_plecarii_confirmate():
          "confirmat_la": "07:31:10"}
     assert stationar.text_eveniment(e) == \
         "o mașină plecată între 23:40 și 07:31 (verificat pe imagine), după 10 h 15 min pe loc"
+
+
+# --- „Absent” cere si un loc schimbat (2026-11-17: soarele in obiectiv orbea modelul) ---------
+
+LOC = [0.4, 0.4, 0.2, 0.2]
+
+
+def _scena(masina=True, soare=False, ir=False, seed=0):
+    """Curte sintetica 300x400: asfalt cu textura, o masina (dreptunghi cu geamuri) pe LOC.
+    soare = voal alb peste tot (negrul ridicat, contrastul scazut), ca la 07:47 pe cam15."""
+    import cv2
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    g = cv2.GaussianBlur(rng.integers(70, 130, (300, 400)).astype(np.float32), (0, 0), 2)
+    if masina:
+        g[125:175, 165:235] = 40                                  # caroseria
+        g[130:145, 175:200] = 160                                 # geamuri
+        g[130:145, 205:228] = 160
+        g[165:178, 172:186] = 15                                  # roti
+        g[165:178, 214:228] = 15
+    if soare:
+        g = g * 0.35 + 150
+    img = np.clip(np.dstack([g, g, g]), 0, 255).astype(np.uint8)
+    if not ir:
+        img[..., 2] = np.clip(img[..., 2].astype(int) + 40, 0, 255)   # culoare: ziua
+    return img
+
+
+def test_forma_recunoaste_masina_orbita_si_locul_gol():
+    import ai_track
+    clar, orbit, gol = _scena(), _scena(soare=True, seed=1), _scena(masina=False, seed=2)
+    f = lambda img: ai_track.forma(ai_track._loc(img, LOC))
+    assert ai_track.asemanare(f(clar), f(orbit)) >= ai_track.VERIF_ASEMANARE
+    assert ai_track.asemanare(f(clar), f(gol)) < ai_track.VERIF_ASEMANARE
+
+
+def test_locul_s_a_schimbat():
+    import ai_track
+    ref = _scena()
+    assert ai_track.locul_s_a_schimbat(_scena(masina=False, seed=3), ref, LOC)[0] is True
+    assert ai_track.locul_s_a_schimbat(_scena(soare=True, seed=4), ref, LOC)[0] is False
+    assert ai_track.locul_s_a_schimbat(_scena(masina=False), None, LOC)[0] is False   # fara referinta
+    # referinta de noapte (IR), acum zi: nu se pot compara
+    assert ai_track.locul_s_a_schimbat(_scena(masina=False), _scena(ir=True), LOC)[0] is False
+
+
+def _model_orb(monkeypatch, acum, ref):
+    """verifica_parcare cu modelul care nu vede nimic, cadrul `acum` si referinta `ref`."""
+    import ai_track
+    import detect
+    import rules
+    import verify
+    monkeypatch.setattr(detect, "_fetch_frame", lambda cam, suf="": acum)
+    monkeypatch.setattr(verify, "_get_model", lambda: None)
+    monkeypatch.setattr(ai_track, "_vehicule_gasite", lambda *a: [])
+    monkeypatch.setattr(rules, "_e_intuneric", lambda *a: False)
+    cereri = []
+    monkeypatch.setattr(ai_track, "_referinta", lambda cam, ts: cereri.append(ts) or ref)
+    return ai_track, cereri
+
+
+def test_soarele_in_obiectiv_nu_inseamna_plecare(monkeypatch):
+    ai_track, cereri = _model_orb(monkeypatch, _scena(soare=True, seed=5), _scena())
+    verdict, detaliu = ai_track.verifica_parcare(15, LOC, "car", ref_t=1000.0)
+    assert verdict == "nesigur" and "arata la fel" in detaliu
+    assert cereri == [1000.0]
+
+
+def test_locul_gol_ramane_absent(monkeypatch):
+    ai_track, _ = _model_orb(monkeypatch, _scena(masina=False, seed=6), _scena())
+    assert ai_track.verifica_parcare(15, LOC, "car", ref_t=1000.0)[0] == "absent"
+
+
+def test_verificarea_primeste_ultima_vedere(curat, ochi):
+    pune, ceas = ochi
+    o = pune("prezent")
+    ultima = _parcata(_tracker())
+    _tick(ceas, ultima + stationar.NEVAZUT_MAX + 20)
+    assert o.ref_t == ultima

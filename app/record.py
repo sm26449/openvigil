@@ -441,6 +441,23 @@ def harvest_frames(out_dir, interval=60):
     return made
 
 
+def cadru_jpeg(cam_id, ts, timeout=20):
+    """Cadrul inregistrat al camerei la momentul `ts` (epoch), ca JPEG, sau None daca nu e
+    inregistrare atunci. Folosit de verificarea parcarii: „cum arata locul cand masina era
+    sigur acolo”, comparat cu acum (2026-11-17: soarele de dimineata orbea modelul)."""
+    sel = [(t, p) for t, p, _ in _files(cam_id) if t <= ts < t + SEGMENT + 5]
+    if not sel:
+        return None
+    t0, p = sel[-1]
+    try:
+        r = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-ss", f"{max(0.0, ts - t0):.1f}",
+                            "-i", p, "-frames:v", "1", "-q:v", "3", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
+                           capture_output=True, timeout=timeout)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    return r.stdout if r.returncode == 0 and r.stdout else None
+
+
 def _prune_arhiva(now=None, prot=None):
     """Retentia nivelului de arhiva: `arhiva_zile` dupa inregistrare, plus garda de spatiu
     `arhiva_min_free_gb` (cele mai vechi primele). Intoarce cate a sters. `prot` = protectiile

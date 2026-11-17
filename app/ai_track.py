@@ -518,6 +518,10 @@ _loop = None
 VERIF_CONF = 0.15        # pragul detectorului pe decupajul locului: cautam ceva anume, intr-un loc anume
 VERIF_MARGINE = 0.5      # cat largim locul parcarii la decupaj (din latura lui, pe fiecare parte)
 VERIF_MIN_PX = 160       # decupajul cel putin atat (o masina departe are 60 px pe HD)
+# „Absent” cere si ca LOCUL sa se fi schimbat fata de cadrul inregistrat cand masina era sigur
+# acolo. Masurat pe cam15, 2026-11-17, soare in obiectiv 07:46–08:15 (modelul nu vedea
+# masina): asemanarea formei cu referinta 0,58–0,97; 80 de zone martor (alt continut): <= 0,04.
+VERIF_ASEMANARE = 0.40
 
 
 def e_ir(img):
@@ -543,7 +547,58 @@ def _vehicule_gasite(model, img, ox, oy, W, H, imgsz, device):
     return out
 
 
-def verifica_parcare(cam, box, lbl):
+def forma(img):
+    """Contururile unei imagini (BGR sau gri), fara luminozitate si contrast: 128x96, trece-sus.
+    Soarele sau ceata schimba nivelul si contrastul; contururile raman in aceleasi locuri."""
+    import cv2
+    import numpy as np
+    g = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    g = cv2.resize(g, (128, 96), interpolation=cv2.INTER_AREA).astype(np.float32)
+    return g - cv2.GaussianBlur(g, (0, 0), 3)
+
+
+def asemanare(a, b):
+    """Corelatia normalizata a doua forme (-1..1): ~1 acelasi lucru, ~0 altceva."""
+    import numpy as np
+    a, b = a - a.mean(), b - b.mean()
+    return float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-6))
+
+
+def _loc(img, box):
+    """Decupajul strict al locului (fara margine), pe orice rezolutie."""
+    H, W = img.shape[:2]
+    x, y, w, h = box
+    return img[int(y * H):int((y + h) * H), int(x * W):int((x + w) * W)]
+
+
+def _referinta(cam, ts):
+    """Cadrul inregistrat la `ts` (cand masina era sigur pe loc), decodat; None daca lipseste."""
+    import cv2
+    import numpy as np
+    import record
+    jpg = record.cadru_jpeg(cam, ts)
+    if not jpg:
+        return None
+    return cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
+
+
+def locul_s_a_schimbat(acum, ref, box):
+    """Pentru un „absent” al modelului: s-a schimbat locul fata de referinta?
+    -> (True, detaliu) da, plecarea e plauzibila; (False, detaliu) nu se poate spune / arata la fel."""
+    if ref is None:
+        return False, "fara cadru de referinta"
+    a, r = _loc(acum, box), _loc(ref, box)
+    if a.size == 0 or r.size == 0:
+        return False, "decupaj gol"
+    if e_ir(a) != e_ir(r):
+        return False, "referinta din alt regim de lumina (IR / zi)"
+    s = asemanare(forma(a), forma(r))
+    if s >= VERIF_ASEMANARE:
+        return False, f"locul arata la fel ca atunci ({s:.2f}): modelul nu vede, nu lipseste"
+    return True, f"locul s-a schimbat ({s:.2f})"
+
+
+def verifica_parcare(cam, box, lbl, ref_t=None):
     """Ochii registrului de parcare (stationar.VERIFICATOR): e vehiculul tot pe locul lui?
 
     Cadrul HD de acum, prin modelul STOCK (COCO, cel din verify.py), pe doua vederi: decupajul
@@ -584,6 +639,14 @@ def verifica_parcare(cam, box, lbl):
         intuneric = False
     verdict = stationar.verdict_loc(gasite, box, ir=ir, intuneric=intuneric)
     detaliu = ", ".join(f"{n} {c:.2f}" for n, c, _ in gasite) or ("IR" if ir else "nimic")
+    if verdict == "absent":
+        # Modelul nu o vede. Inainte sa spunem „a plecat”: arata locul altfel decat atunci cand
+        # era sigur acolo? Soarele in obiectiv orbeste modelul, dar masina ramane in imagine.
+        ref = _referinta(cam, ref_t) if ref_t else None
+        schimbat, cum = locul_s_a_schimbat(img, ref, box)
+        detaliu = f"{detaliu}; {cum}"
+        if not schimbat:
+            verdict = "nesigur"
     return verdict, detaliu
 
 

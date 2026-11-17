@@ -177,7 +177,10 @@ Din auditul de cod și securitate al candidatului 2.2.0, pentru expunerea public
   dacă lipsește de două ori la rând pe o imagine clară de zi, plecarea e confirmată („plecată între
   23:40 și 07:31, verificat pe imagine”); noaptea, pe infraroșu, unde imaginea nu lămurește, pierderea
   e doar consemnată („plecare neconfirmată”) și locul se reverifică la 10 minute, până se luminează.
-  Dacă reapare pe același loc, parcarea continuă, fără un nou „a parcat”.
+  Dacă reapare pe același loc, parcarea continuă, fără un nou „a parcat”. Când detectorul nu o mai
+  găsește, locul se compară și cu cadrul înregistrat când mașina era sigur acolo: dacă arată la fel
+  (soarele în obiectiv, ceață), răspunsul e „nesigur”, nu „plecată”; nota „nu se mai vede” se scrie
+  o singură dată pe parcare.
   Alarmele de sabotaj și de schimbare a scenei date de trecerea pe infraroșu se judecă după apusul și
   răsăritul din ziua lor (calculate din locația din Setări, fără internet), nu după orele de noapte;
   gravitatea unui om la perimetru rămâne pe orele de noapte din Setări. Textul parcărilor apare în

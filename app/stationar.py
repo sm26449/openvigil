@@ -320,9 +320,9 @@ def _verifica(cam, sid):
         e = _reg.get(cam, {}).get(sid) or _pierdute.get(cam, {}).get(sid)
         if not e:
             return
-        box, lbl = list(e["box"]), e["lbl"]
+        box, lbl, vazuta = list(e["box"]), e["lbl"], e["last"]
     try:
-        verdict, detaliu = VERIFICATOR(cam, box, lbl)
+        verdict, detaliu = VERIFICATOR(cam, box, lbl, ref_t=vazuta)
     except Exception as ex:
         verdict, detaliu = "nesigur", str(ex)[:60]
     now = time.time()
