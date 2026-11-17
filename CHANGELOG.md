@@ -5,6 +5,16 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+### Reparat
+- **Telefonul culcat (iPhone):** antetul, bara de jos, vizualizarea HD, foaia „Mai mult” și ferestrele
+  pe tot ecranul nu mai intră sub notch / Dynamic Island când telefonul e ținut orizontal, nici în
+  aplicația instalată pe ecranul de start, nici în Safari. Pe desktop și în picioare nu se schimbă nimic.
+
+### Teste
+- Regresia de interfață rulează și ca **aplicație instalată pe telefon**: ecran complet, cu marginile
+  unui iPhone emulate, în picioare și culcat (scenariul PI). Problemele de felul ăsta le găsea până acum
+  doar omul, pe telefon.
+
 ## [2.2.0] — în pregătire (candidat: 2.2.0-rc7)
 
 **Highlights (English)** — Faster triage, a calmer and more accessible interface, a persistent

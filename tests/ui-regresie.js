@@ -11,6 +11,8 @@
 //   T1  „Contul meu" e buton real, focusabil de la tastatura
 //   P0  PWA instalabil cu push: meta iOS, manifest (standalone/maskable/scurtaturi), icon-uri
 //   M0  mobil (390px): fara debordare pe 6 ecrane; Inregistrari cu unelte export/analiza pliate
+//   PI  aplicatia instalata (standalone + notch emulat): niciun control sub marginile nesigure,
+//       in picioare si culcat, pe ecrane, foaia „Mai mult”, HD si un modal pe tot ecranul
 //   BF  selectiile multiple (Ctrl+clic) sunt bife, sincronizate in ambele sensuri cu select-ul
 //   UG  „Cât ai lipsit” la intoarcere + glisarea in triaj pe telefon, cu „Anulează”
 //   FL  HD: „Flux mic” = doar substream-ul, „HD 720p” = doar fluxul HD (un singur strat)
@@ -31,7 +33,7 @@ const eStream = (t) => /:8076|go2rtc|videortc|video-stream|ws(e)?\b|websocket/i.
 
 // deschide aplicatia cu un set de raspunsuri /api si asteapta boot-ul complet (app.js pune
 // data-gata='2' dupa loadCameras().then(routeHash)). Intoarce { page, calls, errors, close }.
-async function openApp(browser, { api = {}, viewport, mobile = false, init = null } = {}) {
+async function openApp(browser, { api = {}, viewport, mobile = false, init = null, instalat = null } = {}) {
   const dev = mobile ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {};   // declanseaza pointer:coarse
   const ctx = await browser.newContext({ locale: 'ro-RO', viewport: viewport || { width: 1280, height: 900 }, bypassCSP: true, ...dev });
   const page = await ctx.newPage();
@@ -40,6 +42,7 @@ async function openApp(browser, { api = {}, viewport, mobile = false, init = nul
   page.on('pageerror', (e) => { if (!eStream(String(e))) errors.push('EXCEPTIE: ' + String(e).slice(0, 160)); });
   const calls = await installApi(page, api);
   if (init) await page.addInitScript(init);
+  if (instalat) await caAplicatieInstalata(ctx, page, instalat);
   const origin = globalThis.__ORIGIN;
   await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 20000 });
   await page.waitForSelector('html[data-gata="2"]', { timeout: 15000 });
@@ -418,6 +421,127 @@ async function scenOV(browser) {
   } finally { await app.close(); }
 }
 
+// Aplicatia instalata pe ecranul de start (PWA): fara bara browserului, cu `viewport-fit=cover`,
+// deci pagina ajunge sub bara de stare / notch si sub bara „home" de jos. Chromium emuleaza
+// marginile sigure (env(safe-area-inset-*)) prin CDP; `display-mode: standalone` nu se poate
+// emula, asa ca il raspundem din matchMedia (doar JS-ul il citeste, CSS-ul nu).
+async function caAplicatieInstalata(ctx, page, insets) {
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  await page.addInitScript(() => {
+    const mm = window.matchMedia.bind(window);
+    window.matchMedia = (q) => {
+      if (!/display-mode:\s*standalone/.test(q)) return mm(q);
+      const r = mm('all'); Object.defineProperty(r, 'matches', { value: true }); Object.defineProperty(r, 'media', { value: q }); return r;
+    };
+    Object.defineProperty(navigator, 'standalone', { get: () => true });
+  });
+}
+
+// Controalele care intra sub marginile nesigure (notch, bara de stare, bara „home", notch-ul
+// lateral cand telefonul e culcat). Sus si lateral: orice control vizibil (la derulare 0 nimic nu
+// are voie acolo). Jos: doar ce e fix/lipicios (continutul derulabil trece legitim pe sub bara).
+// Dreptunghiul se taie cu stramosii care taie (overflow), ca filele derulate in afara sa nu conteze.
+function controaleSubMargini(page, ins) {
+  return page.evaluate((ins) => {
+    const W = innerWidth, H = innerHeight, out = [];
+    // fix = are un stramos fix/lipicios INAINTE de orice derulare: ce sta intr-un panou care se
+    // deruleaza (corpul unui modal) poate trece pe sub bara „home"; acolo conteaza capatul derularii
+    const fixa = (el) => { for (let e = el.parentElement ? el : null; e && e !== document.body; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (e !== el && /auto|scroll/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 1) return false;
+      if (cs.position === 'fixed' || cs.position === 'sticky') return true; } return false; };
+    const vizibil = (el) => {
+      let r = el.getBoundingClientRect(), t = r.top, b = r.bottom, l = r.left, d = r.right;
+      for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+          const q = e.getBoundingClientRect();
+          if (cs.overflowY !== 'visible') { t = Math.max(t, q.top); b = Math.min(b, q.bottom); }
+          if (cs.overflowX !== 'visible') { l = Math.max(l, q.left); d = Math.min(d, q.right); }
+        }
+      }
+      return { t, b, l, d };
+    };
+    for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab]')) {
+      if (el.closest('[inert], .hidden, [aria-hidden="true"]')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) continue;
+      const r = vizibil(el);
+      if (r.d - r.l < 4 || r.b - r.t < 4 || r.b <= 0 || r.t >= H || r.d <= 0 || r.l >= W) continue;
+      const unde = [];
+      if (r.t < ins.top - 1) unde.push('sus');
+      if (fixa(el) && r.b > H - ins.bottom + 1) unde.push('jos');
+      if (r.l < ins.left - 1) unde.push('stanga');
+      if (r.d > W - ins.right + 1) unde.push('dreapta');
+      if (unde.length) out.push(`${el.id ? '#' + el.id : el.tagName.toLowerCase()}${el.id ? '' : '「' + (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 18) + '」'} ${unde.join('+')}`);
+    }
+    return [...new Set(out)];
+  }, ins);
+}
+
+// ---- PI: aplicatia instalata pe telefon (ecran complet + notch), in picioare si culcat ----
+// Problemele de pe telefon le-a gasit pana acum omul, pe aplicatia instalata: „✕" din HD sub
+// notch, bara modalelor taiata, antetul sub bara de stare. Testele vechi rulau in browser, unde
+// marginile sigure sunt 0. Aici le punem ca pe un iPhone cu Dynamic Island.
+async function scenPI(browser) {
+  console.log('\n== PI. Aplicatia instalata pe telefon: nimic sub notch / bara de stare / bara „home" ==');
+  for (const [forma, viewport, ins] of [
+    ['in picioare', { width: 393, height: 852 }, { top: 59, bottom: 34, left: 0, right: 0 }],
+    ['culcat', { width: 852, height: 393 }, { top: 0, bottom: 21, left: 59, right: 59 }],
+  ]) {
+    const app = await openApp(browser, { viewport, mobile: true, instalat: ins });
+    const { page } = app;
+    const verifica = async (unde) => {
+      const sub = await controaleSubMargini(page, ins);
+      sub.length ? bad(`PI ${forma}`, `${unde}: ${sub.slice(0, 6).join(' | ')}`) : ok(`${forma}, ${unde}: niciun control sub marginile nesigure`);
+    };
+    try {
+      if (forma === 'in picioare') {
+        const inst = await page.evaluate(() => matchMedia('(display-mode: standalone)').matches);
+        inst ? ok('ruleaza ca aplicatie instalata (display-mode: standalone)') : bad('PI', 'emularea standalone nu s-a aplicat');
+      }
+      for (const [nume, tab] of [['Live', null], ['Harta', '#tab-harta'], ['Evenimente', '#tab-ev'], ['Inregistrari', '#tab-pb'], ['Camere', '#tab-cams'], ['Setari', '#tab-set']]) {
+        if (tab) { await page.evaluate((s) => document.querySelector(s)?.click(), tab); await page.waitForTimeout(250); }
+        await page.evaluate(() => scrollTo(0, 0));
+        await verifica(nume);
+      }
+      // in Setari, aplicatia deja instalata nu mai ofera „instaleaza"
+      if (forma === 'in picioare') {
+        const ascuns = await page.evaluate(() => document.querySelector('#instalare-app')?.classList.contains('hidden'));
+        ascuns ? ok('Setari: blocul „instaleaza aplicatia" ascuns cand e deja instalata') : bad('PI', 'blocul de instalare apare in aplicatia instalata');
+      }
+      // foaia „Mai mult" (doar unde bara de jos are butonul)
+      if (await page.evaluate(() => { const b = document.querySelector('#nav-more'); return !!b && getComputedStyle(b).display !== 'none'; })) {
+        await page.evaluate(() => document.querySelector('#nav-more').click());
+        await page.waitForSelector('#sheet:not(.hidden)', { timeout: 3000 });
+        await verifica('foaia „Mai mult”');
+        await page.keyboard.press('Escape');
+      }
+      // HD peste grila
+      await page.evaluate(() => document.querySelector('#tab-live')?.click());
+      await page.waitForTimeout(200);
+      await page.evaluate(() => document.querySelector('#grid .tile')?.click());
+      await page.waitForSelector('#hd-overlay:not(.hidden)', { timeout: 5000 });
+      await page.waitForTimeout(200);
+      await verifica('HD');
+      await page.evaluate(() => document.querySelector('#hd-close').click());
+      await page.waitForSelector('#hd-overlay.hidden', { state: 'attached', timeout: 3000 });
+      // un modal pe tot ecranul (Program)
+      await page.evaluate(() => document.querySelector('#tab-program')?.click());
+      await page.waitForSelector('#program-overlay:not(.hidden)', { timeout: 5000 });
+      await verifica('modalul Program');
+      // derulat pana la capat, ultimul control iese deasupra barei „home"
+      const jos = await page.evaluate((ins) => {
+        const b = document.querySelector('#program-overlay .ov-body'); b.scrollTop = b.scrollHeight;
+        const c = [...b.querySelectorAll('button, input, select, a[href]')].filter((e) => e.getClientRects().length).pop();
+        return c ? { ok: c.getBoundingClientRect().bottom <= innerHeight - ins.bottom + 1, txt: (c.id || c.textContent).trim().slice(0, 20) } : { ok: true };
+      }, ins);
+      jos.ok ? ok(`${forma}, modalul Program derulat la capat: ultimul control deasupra barei „home”`) : bad(`PI ${forma}`, `la capatul derularii, „${jos.txt}” ramane sub bara „home”`);
+    } finally { await app.close(); }
+  }
+}
+
 // ---- BF: <select multiple> -> bife (audit UX-E) ----
 async function scenBF(browser) {
   console.log('\n== BF. Selectiile multiple sunt bife, pe telefon ==');
@@ -593,7 +717,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenBF, scenFL, scenGR, scenUG, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenUG, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }
