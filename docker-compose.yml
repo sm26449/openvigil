@@ -117,7 +117,9 @@ services:
   # scorerul de falsuri). Asculta DOAR pe 127.0.0.1 (listen_addresses), pe PG_PORT (implicit
   # 5433, ca sa nu loveasca un Postgres de sistem). Datadir sub DATA_DIR => criptat fscrypt.
   db:
-    image: pgvector/pgvector:pg16
+    # fixata pe digest: o reconstruire a etichetei pg16 nu schimba baza pe sub instalare;
+    # se actualizeaza deliberat (aceeasi valoare si in .github/workflows/ci.yml + release.yml)
+    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     network_mode: host
     command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
     environment:

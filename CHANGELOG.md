@@ -41,6 +41,10 @@ where things happen. **Where to find each feature and how to use it, with screen
 ### Notă de actualizare (instalări existente)
 - Nu e nevoie de schimbări în Compose: baza folosește deja imaginea `pgvector/pgvector:pg16`, iar
   extensia `vector` se creează singură la pornire.
+- Imaginea bazei e acum fixată pe digest (`pgvector/pgvector:pg16@sha256:484e…579f`), aceeași în
+  Compose și în CI: o reconstruire a etichetei `pg16` nu mai schimbă baza pe sub instalare. Dacă
+  aveai altă construcție de `pg16`, la actualizare se descarcă aceasta (tot PostgreSQL 16, datele
+  rămân compatibile).
 - Căutarea semantică rămâne pe fișierele pe zile (`data/semantic/*.npz`) până o muți explicit:
   `scripts/semantic_migrate.py` (prepare → import → verify → activate). Importul se reia la
   întrerupere, verifică fiecare vector, iar `export`/`rollback` te întorc la fișiere fără
