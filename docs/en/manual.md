@@ -980,7 +980,10 @@ check is that GetStreamUri returns an RTSP reachable from the server.
   on hover) and, as a safety net, any successful POST/PUT/PATCH/DELETE that the route did not
   audit explicitly ("POST request /api/..." with the body, no secrets). 20,000 entries.
 - **Detection zones**: the ▣ button (in the camera's HD bar) opens the editor — you draw the
-  polygon on a live frame; only detections with their centre in the zone count.
+  polygon on a live frame; only detections with their centre in the zone count. The zone also
+  decides **intruder alarms**: a person or vehicle confirmed after a camera perimeter alarm counts
+  only if it *stands* inside the zone (the middle of the box's bottom edge: feet, wheels). Draw the
+  yard, not the road beyond the fence, and passing cars stop being intruders.
 - **PWA**: on a phone "Add to Home Screen" -> standalone app with an icon.
 - **Statistics**: a mini-histogram by hour in the Alarms tab (respects the active filters).
 - **⛏ Extract frames from recordings** (Settings): 1 frame/min from all local

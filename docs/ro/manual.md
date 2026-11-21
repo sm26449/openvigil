@@ -975,7 +975,10 @@ verificat e ca GetStreamUri intoarce un RTSP accesibil de pe server.
   la hover) si, ca plasa de siguranta, orice POST/PUT/PATCH/DELETE reusit pe care ruta nu
   l-a auditat explicit („cerere POST /api/..." cu corpul, fara secrete). 20.000 de intrari.
 - **Zone de detectie**: butonul ▣ (in bara HD a camerei) deschide editorul — desenezi
-  poligonul pe un cadru live; doar detectiile cu centrul in zona conteaza.
+  poligonul pe un cadru live; doar detectiile cu centrul in zona conteaza. Zona hotărăște și
+  **alarmele de intrus**: un om sau un vehicul confirmat după o alarmă de perimetru a camerei
+  contează doar dacă *calcă* în zonă (mijlocul laturii de jos a chenarului: picioare, roți).
+  Desenează curtea, nu și drumul de dincolo de gard, și mașinile care trec nu mai sunt intruși.
 - **PWA**: pe telefon "Add to Home Screen" -> aplicatie standalone cu iconita.
 - **Statistici**: mini-histograma pe ore in tabul Alarme (respecta filtrele active).
 - **⛏ Extrage cadre din inregistrari** (Setari): 1 cadru/min din toate inregistrarile

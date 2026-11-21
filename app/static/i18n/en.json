@@ -564,7 +564,7 @@
   "Citiri: {azi} azi, {total} în ultimele 7 zile ({nec} fără nume)": "Reads: {azi} today, {total} in the last 7 days ({nec} without a name)",
   "Clic = capăt · o linie are 2 capete, apoi „Adaugă”": "Click = endpoint · a line has 2 endpoints, then \"Add\"",
   "Clic = colț · minimum 3 colțuri, apoi „Adaugă”": "Click = corner · at least 3 corners, then \"Add\"",
-  "Click pe imagine = adaugi colț · minim 3 colțuri": "Click on the image = add a corner · at least 3 corners",
+  "Click pe imagine = adaugi colț · minim 3 colțuri · și alarma de intrus ține cont doar de ce pășește în zonă": "Click on the image = add a corner · at least 3 corners · intruder alarms also count only what steps inside the zone",
   "Clic pe o cameră o pune în mijlocul planului; apoi trage-o la loc.": "Click a camera to place it in the middle of the plan; then drag it into position.",
   "Clic pentru HD": "Click for HD",
   "Click pentru imagine mare": "Click for a large image",

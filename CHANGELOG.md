@@ -43,6 +43,10 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Urmărirea lentă se anunță.** Dacă o tură a urmăririi durează peste 1,2 s cinci minute la rând,
   pleacă o alertă de sistem (`nvr_urmarire_lenta`, apoi `nvr_urmarire_revenita`); cadența se vede
   și în Stare → AI („Ture urmărire”).
+- **O mașină pe drumul de dincolo de gard nu mai e „intrus”.** Confirmarea unei alarme de perimetru
+  ține cont acum de zona de detecție a camerei: contează doar omul sau vehiculul care *calcă* în
+  zonă (mijlocul laturii de jos a chenarului). Până acum, dacă zona setată în cameră acoperea tot
+  cadrul, orice mașină care trecea pe drum devenea intrus. Fără zonă desenată, nu se schimbă nimic.
 - **Instalare nouă: directoarele montate separat erau ale lui root.** Docker crea singur
   directoarele lipsă (de exemplu `data/recordings`) ca root, iar aplicația nu putea scrie în ele.
   `install.sh` le creează acum ale utilizatorului din `.env`, iar la pornire un director pe care

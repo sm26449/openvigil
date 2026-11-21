@@ -225,9 +225,16 @@ def _run_confirm(img, imgsz, cam_id=None):
             verify.refine(img, boxes)
         except Exception as e:
             logare.info(f"[detect] verify: {str(e)[:70]}")
+    # zona de detectie a camerei (desenata in fisa ei) hotaraste si intrusul: conteaza unde
+    # CALCA obiectul (mijlocul laturii de jos: picioare / roti), nu doar ce e. Fara asta, o masina
+    # pe drumul de dincolo de gard era „intrus masina” (13 incidente false, 14–21 nov 2026), fiindca
+    # zona din camera acoperea tot cadrul. Fara zona desenata: tot cadrul, ca inainte.
+    zona = cam_cfg(cam_id).get("zone") if cam_id is not None else None
     found = {}
     for bx in boxes:
         if bx["lbl"] not in INTRUS_CLASE:
+            continue
+        if zona and not _in_zone(zona, bx["x"] + bx["w"] / 2, bx["y"] + bx["h"]):
             continue
         # vehiculul PARCAT (registrul de stationare) nu e un intrus nou — el a
         # declansat "intrus masina" la fiecare miscare din cadru, toata noaptea
