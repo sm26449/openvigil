@@ -289,6 +289,7 @@
     <button type="button" id="inc-more" class="more-btn" aria-expanded="false" title="Mai multe controale">⋯</button>
     <button id="inc-digest" class="link-btn inc-sec" title="Rezumatul zilei: ce s-a întâmplat, dintr-o privire">📋 Rezumat</button>
     <button id="inc-cases" class="link-btn inc-sec" title="Dosare de caz — probe adunate pentru un incident">🗂 Dosare</button>
+    <button id="inc-prec" class="link-btn inc-sec" title="Cât de des au avut dreptate incidentele, după verdictele tale (✓/✕ din triaj și de pe Telegram)">🎯 Precizie</button>
     <span id="inc-info" class="hint"></span>
   </div>
   <div id="inc-list" class="inc-list"></div>
@@ -1506,6 +1507,22 @@
       <button id="digest-close" aria-label="Închide">✕</button>
     </div>
     <div id="digest-body"></div>
+  </div>
+</div>
+
+<!-- precizia incidentelor: din verdictele omului (triaj + Telegram), pe tip si pe camera -->
+<div id="prec-modal" class="hidden" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="prec-title">
+  <div id="prec-box">
+    <div id="prec-head">
+      <b id="prec-title">Cât de des au dreptate incidentele</b>
+      <select id="prec-zile" aria-label="Perioada">
+        <option value="7">7 zile</option>
+        <option value="14">14 zile</option>
+        <option value="30" selected>30 de zile</option>
+      </select>
+      <button id="prec-close" aria-label="Închide">✕</button>
+    </div>
+    <div id="prec-body"></div>
   </div>
 </div>
 

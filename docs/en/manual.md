@@ -613,6 +613,11 @@ only with a GPU, 8x measured 0.995x realtime on HEVC 2688x1520), **Link** copies
 CSV, clip/MP4/report) and *Snapshots* (snapshots with filters, semantic search and questions);
 addresses `#ev/inc`, `#ev/jurnal`, `#ev/poze` (`#inc` and `#al` remain as aliases). Settings →
 Audit stays separate: it is the history of configuration changes, not events.
+Verdicts given on Telegram (✓ / ✕ under the detection notifications) also settle the incident in *Open*
+from that moment (the presence episode, the intruder, the unknown face on the same camera): any ✓ makes
+it confirmed, only ✕ make it false, and a decision taken in triage is never overwritten. *⋯ → 🎯 Precision*
+shows, over 7/14/30 days, how often incidents were right, by type and by camera (incidents without a
+verdict don't count towards the percentage).
 The page address always says where you are (`#live`, `#ev/...`, `#pb/...`, `#hd/<cam>`): a link
 received on Telegram opens the moment directly (with `web_url` from Settings → Notifications,
 notifications get the link), and Back on a phone closes the HD overlay.

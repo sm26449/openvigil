@@ -5,7 +5,7 @@
    ==================================================================== */
 import { S } from './state.js';
 import { openSemanticReview } from './49-semantic-review.js';
-import { $, CAN_ACT, DET_RO, EV_RO, ME, bindMore, clipReady, esc, html, icon, lista, raw, runJob, t, toast } from './00-core.js';
+import { $, CAN_ACT, DET_RO, EV_RO, ME, bindMore, clipReady, esc, html, icon, lista, numeCam, raw, runJob, t, toast } from './00-core.js';
 import { evPane, show, showEv } from './05-navigare.js';
 import { popupTile, post } from './10-live.js';
 import { closeHD } from './20-hd.js';
@@ -395,6 +395,52 @@ bindMore('#inc-more', '.inc-bar', 'inc-more-open');
 $('#digest-close') && ($('#digest-close').onclick = closeDigest);
 $('#digest-day') && ($('#digest-day').onchange = loadDigest);
 $('#digest-modal') && ($('#digest-modal').onclick = (e) => { if (e.target.id === 'digest-modal') closeDigest(); });
+
+/* ---------- precizia: cat de des au avut dreptate incidentele, dupa verdictele omului ----------
+   Verdictele vin din triaj si de pe Telegram (✓/✕ sub notificari, legate de incident pe server).
+   Incidentele fara verdict nu intra in procent; sub PREC_MIN verdicte, procentul e doar orientativ. */
+const PREC_MIN = 10;
+function openPrec() { $('#prec-modal').classList.remove('hidden'); loadPrec(); }
+function closePrec() { $('#prec-modal').classList.add('hidden'); }
+function numeTipIncident(k) {
+  const [tip, et] = String(k).split(':');
+  const baza = t(EV_TIP_RO[tip] || tip);
+  return et ? `${baza} · ${t(DET_RO[et] || et)}` : baza;
+}
+function randPrec(eticheta, r) {
+  const judecate = r.confirmate + r.false;
+  const p = r.precizie == null ? null : Math.round(100 * r.precizie);
+  const bara = p == null ? html`<span class="hint">—</span>`
+    : html`<span class="prec-bar${p < 50 ? ' slab' : ''}"><i style="width:${p}%"></i></span>${p}%${judecate < PREC_MIN ? html` <span class="hint" title="${t('Prea puține verdicte pentru un procent sigur')}">(${judecate})</span>` : ''}`;
+  return html`<tr><td>${eticheta}</td><td>${r.incidente}</td><td>${r.confirmate}</td><td>${r.false}</td><td>${r.fara_verdict}</td><td>${bara}</td></tr>`;
+}
+function tabelPrec(titlu, randuri, numeFn) {
+  return html`<h3>${titlu}</h3><div class="prec-scroll"><table class="prec-tab">
+    <thead><tr><th>${t('Ce')}</th><th>${t('Incidente')}</th><th title="${t('Confirmate de tine')}">✓</th><th title="${t('Marcate false')}">✕</th><th>${t('Fără verdict')}</th><th>${t('Precizie')}</th></tr></thead>
+    <tbody>${lista(randuri, (r) => randPrec(numeFn(r.cheie), r))}</tbody></table></div>`;
+}
+async function loadPrec() {
+  $('#prec-body').innerHTML = html`<p class="hint">${t('Se calculeaza...')}</p>`;
+  try {
+    const d = await (await fetch(`/api/incidents/precizie?zile=${$('#prec-zile').value}`)).json();
+    const tot = d.total, p = tot.precizie == null ? '—' : `${Math.round(100 * tot.precizie)}%`;
+    $('#prec-body').innerHTML = html`
+      <p class="hint">${t('Din verdictele tale: ✓ / ✕ din triaj și de pe Telegram (sub notificările de detecție). Incidentele fără verdict nu intră în procent.')}</p>
+      <div class="dig-nums">
+        <div class="dig-num"><b>${tot.incidente}</b><span>${t('incidente')}</span></div>
+        <div class="dig-num"><b>${tot.confirmate}</b><span>${t('confirmate')}</span></div>
+        <div class="dig-num crit"><b>${tot.false}</b><span>${t('false')}</span></div>
+        <div class="dig-num"><b>${p}</b><span>${t('precizie')}</span></div>
+      </div>
+      ${tot.confirmate + tot.false < PREC_MIN ? html`<p class="hint">${t('Încă prea puține verdicte: marchează incidentele cu ✓ / ✕ și procentul devine sigur.')}</p>` : ''}
+      ${tabelPrec(t('Pe tip'), d.pe_tip, numeTipIncident)}
+      ${tabelPrec(t('Pe cameră'), d.pe_camera, (id) => numeCam(id))}`;
+  } catch { $('#prec-body').innerHTML = html`<p class="hint">${t('Eroare la calcularea preciziei.')}</p>`; }
+}
+$('#inc-prec') && ($('#inc-prec').onclick = openPrec);
+$('#prec-close') && ($('#prec-close').onclick = closePrec);
+$('#prec-zile') && ($('#prec-zile').onchange = loadPrec);
+$('#prec-modal') && ($('#prec-modal').onclick = (e) => { if (e.target.id === 'prec-modal') closePrec(); });
 
 /* alarma: sunet scurt generat + badge pe tab; ruleaza global, nu doar in tabul Incidente */
 let audioCtx = null, lastCritic = 0, incKnown = new Set();

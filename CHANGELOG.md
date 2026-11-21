@@ -9,17 +9,24 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Telefonul culcat (iPhone):** antetul, bara de jos, vizualizarea HD, foaia „Mai mult” și ferestrele
   pe tot ecranul nu mai intră sub notch / Dynamic Island când telefonul e ținut orizontal, nici în
   aplicația instalată pe ecranul de start, nici în Safari. Pe desktop și în picioare nu se schimbă nimic.
+
+### Teste
+- Regresia de interfață rulează și ca **aplicație instalată pe telefon**: ecran complet, cu marginile
+  unui iPhone emulate, în picioare și culcat (scenariul PI). Problemele de felul ăsta le găsea până acum
+  doar omul, pe telefon.
 - **O cameră căzută nu mai umple jurnalul.** Înregistrarea reîncerca la 10 s, la nesfârșit, pe
   fiecare sursă (iar go2rtc forma și el camera la fiecare încercare): o singură cameră scoasă din
   rețea făcea 85% din jurnalul înregistrării. Acum, după fiecare tură de încercări picate, pauza se
   dublează (până la 5 minute), cu o singură linie în jurnal. O verificare tăcută a portului camerei,
   la 10 s, încheie pauza imediat ce camera răspunde din nou, deci reluarea nu așteaptă pauza întreagă.
   Alerta „înregistrarea pică în buclă” rămâne neschimbată.
-
-### Teste
-- Regresia de interfață rulează și ca **aplicație instalată pe telefon**: ecran complet, cu marginile
-  unui iPhone emulate, în picioare și culcat (scenariul PI). Problemele de felul ăsta le găsea până acum
-  doar omul, pe telefon.
+### Adăugat
+- **Cât de des au dreptate incidentele.** Evenimente → ⋯ → 🎯 Precizie arată, pe 7, 14 sau 30 de zile,
+  câte incidente au fost confirmate, câte false și câte n-au primit verdict, pe tip și pe cameră.
+- **Verdictele de pe Telegram tratează și triajul.** ✓ / ✕ sub o notificare de detecție marchează
+  acum și incidentul de la acel moment (episodul de prezență, intrusul, fața necunoscută de pe aceeași
+  cameră): orice ✓ îl face confirmat, doar ✕ îl fac fals. O decizie luată în triaj nu se suprascrie.
+  Verdictele din ultimele 30 de zile se aplică la pornire, deci raportul are date din prima zi.
 
 ## [2.2.0] — în pregătire (candidat: 2.2.0-rc7)
 
