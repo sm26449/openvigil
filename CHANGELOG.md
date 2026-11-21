@@ -19,7 +19,16 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   totul rămâne în `DATA_DIR`, ca înainte. Lista, cu ce se potrivește pe discul mare și ce pe cel
   rapid: `.env.example` și `docs/operare.md`.
 
+- **Triajul învață filtrul.** Un „fals” sau „confirmat” dat în triaj pe un episod sau un intrus intră
+  acum în memoria filtrului învățat, ca ✕ / ✓ de sub notificările Telegram: locul vine din traseul
+  episodului (sau din chenarul pozei de detecție, la intrus), iar o răzgândire înlocuiește verdictul
+  vechi. Filtrul se pornește din panoul camerei („Filtru învățat”) sau din recomandarea care apare
+  când o cameră are multe incidente marcate false. Până acum se pornea doar din fișierul de
+  configurare, iar verdictele din triaj nu-l hrăneau deloc.
+
 ### Reparat
+- **Filtrul învățat ține cont de ora detecției, nu de ora verdictului.** Un ✕ dat dimineața pe o
+  alarmă falsă de noapte intra în memoria de zi și nu ajuta noaptea.
 - **Telefonul culcat (iPhone):** antetul, bara de jos, vizualizarea HD, foaia „Mai mult” și ferestrele
   pe tot ecranul nu mai intră sub notch / Dynamic Island când telefonul e ținut orizontal, nici în
   aplicația instalată pe ecranul de start, nici în Safari. Pe desktop și în picioare nu se schimbă nimic.

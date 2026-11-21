@@ -108,7 +108,8 @@ def verdict(cam, zi, hms, eticheta, verdict, nume=None, cine=None):
     import scena_web
     eid = f"d-{zi.replace('-', '')}-{hms}-{int(cam)}-{eticheta}"[:32]
     fn, chenar, conf, cadru = decupaj(cam, zi, hms, eticheta)
-    initial = {"eticheta_initiala": eticheta, "sursa_initiala": "yolo", "cadru": cadru}
+    initial = {"eticheta_initiala": eticheta, "sursa_initiala": "yolo", "cadru": cadru,
+               "t_eveniment": f"{zi} {hms[:2]}:{hms[2:4]}:{hms[4:6]}"}
     if conf is not None:
         initial["incredere"] = round(conf, 3)
     if chenar:

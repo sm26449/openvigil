@@ -2790,5 +2790,10 @@
   "✅ Urmărirea obiectelor merge din nou normal ({s} s pe tură).": "✅ Object tracking is back to normal ({s} s per round).",
   "Ture urmărire": "Tracking rounds",
   "Clasificare scenă": "Scene classification",
-  "{text} — aceeași cu cea de pe {cam}": "{text} — the same one seen on {cam}"
+  "{text} — aceeași cu cea de pe {cam}": "{text} — the same one seen on {cam}",
+  "Filtru învățat pornit": "Learned filter on",
+  "Filtru învățat oprit": "Learned filter off",
+  "Locurile pe care le-ai marcat de mai multe ori ca alarme false (✕ în triaj sau pe Telegram) nu mai dau alarme de om acolo; un ✓ în același loc anulează filtrul": "Spots you have marked several times as false alarms (✕ in triage or on Telegram) no longer raise person alarms there; a ✓ in the same spot cancels the filter",
+  "Pornește filtrul învățat": "Turn on the learned filter",
+  "Ai marcat {n} incidente ca false pe camera asta în ultimele două săptămâni. Cu filtrul pornit, un loc marcat fals de cel puțin trei ori nu mai dă alarme de om acolo (un ✓ în același loc îl anulează).": "You marked {n} incidents on this camera as false in the last two weeks. With the filter on, a spot marked false at least three times no longer raises person alarms there (a ✓ in the same spot cancels it)."
 }

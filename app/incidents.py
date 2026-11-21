@@ -10,11 +10,13 @@ Fluxul operatorului: un incident nou apare -> il vede in panou (cu clip) -> apas
 (id eveniment -> {stare, cine, cand}), separat de jurnalul append-only. Asa doi
 operatori nu trateaza acelasi lucru de doua ori si nimic nu se pierde.
 """
+import json
 import os
 import re
 import threading
 import time
 
+import logare
 import store
 from i18n import t
 
@@ -55,6 +57,7 @@ def set_state(event_id, stare, who=None):
         data = {k: v for k, v in data.items()
                 if v.get("cand", "9999")[:10] >= taiere or k == event_id}
         _write(data)
+    _invata_in_fundal([event_id], stare, who)
     return data.get(event_id, {"stare": "nou"})
 
 
@@ -311,6 +314,109 @@ def adauga_poze(evs):
     return evs
 
 
+# --- triajul invata filtrul (scorer_fp) ----------------------------------------------------
+# Un „fals” / „confirmat” dat IN TRIAJ pe un incident de prezenta ajunge in memoria filtrului
+# invatat, ca ✕ / ✓ de pe Telegram. Pana acum triajul nu invata nimic: pe o camera unde o tulpina
+# uscata facea „om care a zabovit” (42 de incidente intr-o saptamana) memoria ramanea goala.
+# Locul vine din traseul episodului (centru + jumatatea inaltimii -> chenar de om) sau, la intrus,
+# din chenarul pozei de detectie cea mai apropiata. Randurile stau in triaj_fp.jsonl, separat de
+# feedback.jsonl (pe care il mai citesc recomandarile, datasetul si cautarea, si care au nevoie
+# de poze); doar scorer_fp le citeste pe amandoua. Id-uri deterministe pe incident, deci o
+# razgandire (alt verdict / „nou”) inlocuieste randurile vechi, nu le aduna.
+INVATA_TIPURI = ("episod", "intrus")
+INVATA_MAX_LOCURI = 5          # locuri (patratele distincte) luate dintr-un traseu
+LATIME_OM = 0.4                # latimea unui om ~0,4 din inaltimea lui (chenarul din traseu)
+
+
+def _locuri_episod(e):
+    """Chenare [x, y, w, h] normalizate, cate unul pe patratel distinct al traseului."""
+    import scorer_fp
+    vazute, out = set(), []
+    for p in e.get("traseu") or []:
+        if not isinstance(p, (list, tuple)) or len(p) < 3:
+            continue
+        cx, cy, jum = float(p[0]), float(p[1]), float(p[2])
+        h = 2 * jum
+        w = h * LATIME_OM
+        box = [round(cx - w / 2, 4), round(cy - jum, 4), round(w, 4), round(h, 4)]
+        cel = scorer_fp.celula(box)
+        if cel in vazute:
+            continue
+        vazute.add(cel)
+        out.append(box)
+    if len(out) > INVATA_MAX_LOCURI:           # esantion uniform pe traseu
+        pas = len(out) / INVATA_MAX_LOCURI
+        out = [out[int(i * pas)] for i in range(INVATA_MAX_LOCURI)]
+    return out
+
+
+def _loc_intrus(e):
+    """Chenarul etichetei intrusului din poza de detectie salvata cea mai apropiata, sau None."""
+    import detectie_feedback
+    import snaps
+    zi, ora = str(e.get("t") or "")[:10], str(e.get("t") or "")[11:19]
+    if not zi or not ora:
+        return None
+    s = int(ora[:2]) * 3600 + int(ora[3:5]) * 60 + int(ora[6:8])
+    poza = snaps.cel_mai_apropiat(e.get("cam"), zi, s - FEREASTRA, s + FEREASTRA)
+    if not poza:
+        return None
+    cale = os.path.join(snaps.SNAP_DIR, zi, poza)
+    chenar, _ = detectie_feedback._chenar(cale, e.get("eticheta") or "person")
+    return chenar
+
+
+def randuri_invatare(e, stare, cine=None):
+    """Randurile pentru memoria filtrului dintr-un incident tratat (pur, fara scriere)."""
+    if e.get("tip") not in INVATA_TIPURI or e.get("cam") is None:
+        return []
+    verdict = {"fals": "gresit", "confirmat": "ok"}.get(stare, "necunoscut")
+    if e["tip"] == "episod":
+        locuri, eticheta = _locuri_episod(e), "person"
+    else:
+        loc = _loc_intrus(e)
+        locuri, eticheta = ([loc] if loc else []), e.get("eticheta") or "person"
+    baza = {"cam": int(e["cam"]), "verdict": verdict, "eticheta_initiala": eticheta,
+            "t": e.get("t"), "t_eveniment": e.get("t"), "sursa": "triaj", "cine": cine}
+    rand = [{**baza, "id": f"tr-{e['id']}-{i}", "regiune": box} for i, box in enumerate(locuri)]
+    if verdict == "necunoscut":                # „nou”: anuleaza toate locurile posibile
+        rand = [{**baza, "id": f"tr-{e['id']}-{i}"} for i in range(INVATA_MAX_LOCURI)]
+    return rand
+
+
+def invata_filtrul(ids, stare, cine=None):
+    """Verdictul din triaj -> triaj_fp.jsonl + re-sincronizarea filtrului pe camerele atinse.
+    Niciodata nu arunca (triajul nu are voie sa pice din cauza invatarii)."""
+    if not ids or stare not in ("fals", "confirmat", "nou"):
+        return 0
+    try:
+        import jurnal
+        import scena_web
+        import scorer_fp
+        randuri = [r for e in jurnal.dupa_id(ids) for r in randuri_invatare(e, stare, cine)]
+        if not randuri:
+            return 0
+        cale = os.path.join(scena_web.SCENA_DIR, scorer_fp.TRIAJ_FISIER)
+        os.makedirs(scena_web.SCENA_DIR, exist_ok=True)
+        with scena_web._fb_lock, open(cale, "a", encoding="utf-8") as f:
+            for r in randuri:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        for cam in sorted({r["cam"] for r in randuri}):
+            scorer_fp.incarca_din_feedback(scena_web.FEEDBACK, doar_cam=cam)
+        logare.info(f"[incidente] triajul a invatat filtrul: {len(randuri)} locuri ({stare})")
+        return len(randuri)
+    except Exception as ex:
+        logare.info(f"[incidente] invatarea din triaj a esuat: {str(ex)[:80]}")
+        return 0
+
+
+def _invata_in_fundal(ids, stare, cine):
+    if cine == "auto" or (cine or "").startswith(_DIN_VERDICT):
+        return                                  # doar deciziile omului din triaj
+    threading.Thread(target=invata_filtrul, args=(list(ids), stare, cine), daemon=True,
+                     name="triaj-invata").start()
+
+
 def set_state_bloc(ids, stare, who=None):
     """Aceeasi stare pe mai multe incidente, intr-o singura scriere (grupurile din triaj)."""
     if stare not in STARI:
@@ -324,6 +430,7 @@ def set_state_bloc(ids, stare, who=None):
             else:
                 data[eid] = {"stare": stare, "cine": who, "cand": acum}
         _write(data)
+    _invata_in_fundal(ids, stare, who)
     return len(ids)
 
 

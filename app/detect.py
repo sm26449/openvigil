@@ -863,10 +863,12 @@ def auto_siren_on():
     return {int(k) for k, v in load_cfg().items() if v.get("auto_siren")}
 
 
-def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=None, cadere=None):
+def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=None, cadere=None,
+               scorer_fp=None):
     """None = neschimbat; conf_noapte / scena_noapte 0/False scot pragul respectiv de noapte
     (conf_noapte = YOLO pe cadru; scena_noapte = candidatii scenei trimisi pe Telegram).
-    cadere = regula de cadere pe camera (pose + VLM + escaladare)."""
+    cadere = regula de cadere pe camera (pose + VLM + escaladare).
+    scorer_fp = filtrul invatat din verdictele omului (detectie + urmarire; scorer_fp.py)."""
     cfg = load_cfg()
     entry = cfg.get(str(cam_id), {"on": False, "auto_siren": False})
     if on is not None:
@@ -875,6 +877,8 @@ def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=
         entry["auto_siren"] = bool(auto_siren)
     if cadere is not None:
         entry["cadere"] = bool(cadere)
+    if scorer_fp is not None:
+        entry["scorer_fp"] = bool(scorer_fp)
     for cheie, val in (("conf_noapte", conf_noapte), ("scena_noapte", scena_noapte)):
         if val is None:
             continue

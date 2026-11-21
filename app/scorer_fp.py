@@ -27,6 +27,7 @@ import db
 DIM = 768                 # SigLIP base multilingual
 GRILA = (24, 32)          # (randuri, coloane) peste cadru — ~32 px la 1024x768
 K = 0.5                   # netezire a ratei de fals (ales ca MIN_FALS falsuri + 0 ok sa treaca PRAG)
+TRIAJ_FISIER = "triaj_fp.jsonl"   # verdictele din triaj (incidents.invata_filtrul), langa feedback.jsonl
 MIN_FALS = 3              # cate verdicte „gresit” in patratel inainte sa putem suprima
 PRAG = 0.8                # pragul scorului pentru suprimare (poz la 3 fals / 0 ok = 0.857)
 W_EMB = 0.5               # cat cantareste termenul semantic (0 = pur pozitional)
@@ -231,9 +232,18 @@ def incarca_din_feedback(cale, embed_fn=None, doar_cam=None):
     urmatoare doar actualizeaza partea pozitionala. Intoarce cate randuri a scris."""
     import json
     _init()
+    import os
     ultim = {}                              # id -> ultimul rand cu acel id (ultimul cuvant conteaza)
     fara_id = 0
-    for ln in open(cale, encoding="utf-8"):
+    triaj = os.path.join(os.path.dirname(cale), TRIAJ_FISIER)
+    linii = []
+    for f in (cale, triaj):                 # verdictele de pe Telegram/scena + cele din triaj
+        try:
+            with open(f, encoding="utf-8") as fh:
+                linii += fh.readlines()
+        except FileNotFoundError:
+            continue
+    for ln in linii:
         ln = ln.strip()
         if not ln:
             continue
@@ -256,7 +266,10 @@ def incarca_din_feedback(cale, embed_fn=None, doar_cam=None):
             continue
         if doar_cam is not None and int(cam) != int(doar_cam):
             continue
-        ora = int((e.get("t") or "1970-01-01 12")[11:13] or 12)
+        # regimul (zi/noapte) e al DETECTIEI, nu al momentului in care omul a dat verdictul: un ✕
+        # dat dimineata pe un fals de noapte intra altfel in memoria de zi (randurile vechi n-au
+        # t_eveniment si raman pe ora verdictului)
+        ora = int((e.get("t_eveniment") or e.get("t") or "1970-01-01 12")[11:13] or 12)
         sel.append((int(cam), eticheta, regim_din_ora(ora), list(box), verdict, e.get("poza")))
     cams = {r[0] for r in sel}
     if doar_cam is not None:

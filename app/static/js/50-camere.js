@@ -776,6 +776,25 @@ function openCamPanel(c) {
     flashP(t('Salvat'));
   };
   aiWrap.append(cadereBtn);
+  // filtrul invatat: locurile pe care verdictele tale (✕ în triaj sau pe Telegram) le-au aratat
+  // ca false nu mai dau alarme de om, nici episoade, cat timp „omul” sta pe loc acolo
+  const filtruTxt = () => (c.scorer_fp ? t('Filtru învățat pornit') : t('Filtru învățat oprit'));
+  const filtruBtn = document.createElement('button');
+  filtruBtn.className = 'panel-toggle' + (c.scorer_fp ? ' on' : '');
+  filtruBtn.title = t('Locurile pe care le-ai marcat de mai multe ori ca alarme false (✕ în triaj sau pe Telegram) nu mai dau alarme de om acolo; un ✓ în același loc anulează filtrul');
+  filtruBtn.innerHTML = icon('brain', 14) + ' ' + filtruTxt();
+  filtruBtn.onclick = async () => {
+    const nou = !c.scorer_fp;
+    filtruBtn.disabled = true;
+    const r = await post(`/api/cam/${c.id}/detect`, { scorer_fp: nou });
+    filtruBtn.disabled = false;
+    if (!r || r.error) { flashP(t('Eroare la salvare')); return; }
+    c.scorer_fp = nou;
+    filtruBtn.className = 'panel-toggle' + (c.scorer_fp ? ' on' : '');
+    filtruBtn.innerHTML = icon('brain', 14) + ' ' + filtruTxt();
+    flashP(t('Salvat'));
+  };
+  aiWrap.append(filtruBtn);
   body.appendChild(section(t('Detecție AI (pe server)'), aiWrap));
 
   // Detectii in firmware
@@ -996,7 +1015,7 @@ function recomandariSection(c) {
   renderRecomandari(c, box);
   return section(t('Recomandări'), box);
 }
-const RECOM_ICO = { rezolutie: '🔍', zona: '🗺️', prag: '🌙', scena: '🧩', urmarire: '🎯', vocabular: '📖', info: 'ℹ️' };
+const RECOM_ICO = { rezolutie: '🔍', zona: '🗺️', prag: '🌙', scena: '🧩', urmarire: '🎯', vocabular: '📖', filtru: '🧠', info: 'ℹ️' };
 async function renderRecomandari(c, box) {
   let d;
   try { d = await (await fetch(`/api/cam/${c.id}/recomandari`)).json(); } catch { d = null; }

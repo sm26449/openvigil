@@ -1,0 +1,93 @@
+"""Triajul invata filtrul (incidents.invata_filtrul): un „fals” / „confirmat” dat in triaj pe un
+episod sau intrus ajunge in memoria scorer_fp, ca ✕ / ✓ de pe Telegram. 14–21 nov 2026: 42 de
+episoade false pe acelasi loc (o tulpina uscata), iar memoria filtrului era goala — triajul nu
+invata nimic. Plus: regimul zi/noapte al unui verdict e al detectiei, nu al orei verdictului."""
+import json
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import incidents  # noqa: E402
+import recomandari  # noqa: E402
+import scorer_fp  # noqa: E402
+
+EP = {"id": "ep1", "tip": "episod", "cam": 16, "t": "2026-11-16 13:20:00",
+      # aceeasi tulpina: trei puncte in acelasi patratel, unul alaturi
+      "traseu": [[0.41, 0.62, 0.05], [0.411, 0.621, 0.05], [0.412, 0.62, 0.05], [0.47, 0.62, 0.05]]}
+
+
+def test_episod_fals_da_locuri_distincte_cu_ora_detectiei():
+    r = incidents.randuri_invatare(EP, "fals", cine="stefan")
+    assert len(r) == 2                                  # patratele distincte, nu puncte
+    assert {x["verdict"] for x in r} == {"gresit"}
+    assert all(x["eticheta_initiala"] == "person" and x["t_eveniment"] == EP["t"] for x in r)
+    x, y, w, h = r[0]["regiune"]
+    assert abs((x + w / 2) - 0.41) < 1e-3 and abs((y + h / 2) - 0.62) < 1e-3   # centrul = punctul
+    assert [q["id"] for q in r] == ["tr-ep1-0", "tr-ep1-1"]
+
+
+def test_confirmat_da_ok_iar_nou_anuleaza_toate_locurile():
+    assert {x["verdict"] for x in incidents.randuri_invatare(EP, "confirmat")} == {"ok"}
+    nou = incidents.randuri_invatare(EP, "nou")
+    assert len(nou) == incidents.INVATA_MAX_LOCURI
+    assert {x["verdict"] for x in nou} == {"necunoscut"} and "regiune" not in nou[0]
+
+
+def test_traseul_lung_e_esantionat():
+    ep = dict(EP, traseu=[[0.05 + i * 0.03, 0.5, 0.05] for i in range(30)])
+    assert len(incidents.randuri_invatare(ep, "fals")) == incidents.INVATA_MAX_LOCURI
+
+
+def test_alte_tipuri_nu_invata():
+    assert incidents.randuri_invatare(dict(EP, tip="parcare_sfarsit"), "fals") == []
+
+
+def test_doar_deciziile_omului_invata(monkeypatch):
+    pornite = []
+    monkeypatch.setattr(incidents.threading, "Thread",
+                        lambda target, args, **k: type("T", (), {"start": lambda s: pornite.append(args)})())
+    incidents._invata_in_fundal(["a"], "fals", "auto")
+    incidents._invata_in_fundal(["a"], "fals", incidents._DIN_VERDICT + "telegram")
+    assert pornite == []
+    incidents._invata_in_fundal(["a"], "fals", "stefan")
+    assert pornite == [(["a"], "fals", "stefan")]
+
+
+def test_filtrul_citeste_si_triajul_si_ora_detectiei(monkeypatch, tmp_path):
+    fb = tmp_path / "feedback.jsonl"
+    fb.write_text(json.dumps({"cam": 6, "id": "d-1", "verdict": "gresit", "regiune": [0.1, 0.1, 0.1, 0.2],
+                              "eticheta_initiala": "person", "t": "2026-11-17 09:00:00",
+                              "t_eveniment": "2026-11-17 02:10:00"}) + "\n")
+    rand = incidents.randuri_invatare(EP, "fals")
+    (tmp_path / scorer_fp.TRIAJ_FISIER).write_text("".join(json.dumps(r) + "\n" for r in rand))
+    scrise = []
+
+    class _Cn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, sql, args=None):
+            if sql.startswith("INSERT"):
+                scrise.append(args)
+            return type("R", (), {"fetchall": lambda s: []})()
+    monkeypatch.setattr(scorer_fp, "_init", lambda: None)
+    monkeypatch.setattr(scorer_fp.db, "tx", lambda: _Cn())
+    monkeypatch.setattr(scorer_fp.db, "conn", lambda: _Cn())
+    n = scorer_fp.incarca_din_feedback(str(fb))
+    assert n == 3
+    regim = {(a[0], a[5]): a[2] for a in scrise}
+    assert regim[(6, "gresit")] == "noapte"            # ora detectiei (02:10), nu a verdictului (09:00)
+    assert {a[0] for a in scrise} == {6, 16}
+
+
+@pytest.mark.parametrize("cfg,n,asteptat", [({}, 5, True), ({}, 4, False), ({"scorer_fp": True}, 40, False)])
+def test_recomandarea_filtrului(cfg, n, asteptat):
+    r = recomandari.r_filtru(16, cfg, n)
+    assert bool(r) is asteptat
+    if r:
+        assert r["actiune"] == {"tip": "filtru", "activ": True}

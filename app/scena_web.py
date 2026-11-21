@@ -90,6 +90,8 @@ def feedback_adauga(cam, eid, verdict, eticheta=None, poza=None, cine=None, surs
             r["regiune"] = ev["regiune"]
         if ev.get("vreme"):
             r["vreme"] = ev["vreme"]
+        if ev.get("t"):
+            r["t_eveniment"] = ev["t"]          # regimul zi/noapte al filtrului (scorer_fp)
         if not r["poza"] and ev.get("poza"):
             r["poza"] = ev["poza"]
     elif initial:

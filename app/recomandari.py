@@ -12,6 +12,7 @@ informativa. Regulile sunt pure (primesc datele, intorc recomandari) ca sa fie t
 import json
 import os
 import statistics
+import time
 
 import logare
 import settings
@@ -235,6 +236,31 @@ def r_scena(cam, n_detectii, track_cams, scena_cams):
             "actiune": {"tip": "scena", "activ": True}}
 
 
+MIN_FALSE_FILTRU = 5        # incidente marcate false de om (14 zile) de la care propunem filtrul
+
+
+def r_filtru(cam, cfg, n_false):
+    """Camera cu multe incidente false si filtrul invatat oprit: propune-l (verdictele se strang
+    oricum, dar fara filtru nu taie nimic — o saptamana cu 42 de falsuri pe acelasi loc)."""
+    if cfg.get("scorer_fp") or n_false < MIN_FALSE_FILTRU:
+        return None
+    return {"id": "filtru", "tip": "filtru",
+            "titlu": t("Pornește filtrul învățat"),
+            "text": t("Ai marcat {n} incidente ca false pe camera asta în ultimele două săptămâni. Cu filtrul pornit, un loc marcat fals de cel puțin trei ori nu mai dă alarme de om acolo (un ✓ în același loc îl anulează).", n=n_false),
+            "dovezi": {"false": n_false},
+            "actiune": {"tip": "filtru", "activ": True}}
+
+
+def _n_false(cam, zile=14):
+    """Cate incidente ale camerei a marcat omul ca false in ultimele `zile`."""
+    import incidents
+    import jurnal
+    taiere = time.strftime("%Y-%m-%d", time.localtime(time.time() - zile * 86400))
+    ids = [k for k, v in incidents._load().items()
+           if v.get("stare") == "fals" and incidents.e_verdict_uman(v) and (v.get("cand") or "") >= taiere]
+    return sum(1 for e in jurnal.dupa_id(ids) if int(e.get("cam") or -1) == int(cam))
+
+
 def r_urmarire(cam, detect_on, n_detectii, track_cams):
     if cam in track_cams or not detect_on or n_detectii < MIN_DETECTII_SCENA:
         return None
@@ -362,6 +388,7 @@ def pentru_camera(cam):
         lambda: r_scena(cam, _n_detectii(cam), lst("track_cams"), lst("scena_cams")),
         lambda: r_vocabular(cam, scena_web.feedback_citeste(cam), scena_clasa.vocabular()),
         lambda: r_zgomot(cam, _stare(cam)),
+        lambda: r_filtru(cam, cfg, _n_false(cam)),
     ]
     for pas in pasi:
         try:
@@ -395,6 +422,9 @@ def aplica(cam, rid):
     elif a["tip"] == "detect":
         import detect
         detect.set_detect(cam, conf_noapte=a.get("conf_noapte"), scena_noapte=a.get("scena_noapte"))
+    elif a["tip"] == "filtru":
+        import detect
+        detect.set_detect(cam, scorer_fp=True)
     elif a["tip"] == "scena":
         sc = {int(x) for x in (settings.get("scena_cams") or [])}
         tr = {int(x) for x in (settings.get("track_cams") or [])}
