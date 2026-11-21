@@ -209,6 +209,7 @@ disc (`RECORDINGS_DIR`, `SNAPSHOTS_DIR`, … în `.env`; lista în [docs/operare
   rulează doar detecția. Re-ID cere fișierul OSNet (vezi NOTICE.md).
 
 Operarea de zi cu zi (jurnale, actualizare, copii, porturi, dezinstalare): [docs/operare.md](docs/operare.md).
+Alarme false, ratări și defecțiuni cunoscute, cu semnul după care le recunoști: [docs/probleme-cunoscute.md](docs/probleme-cunoscute.md).
 
 ## Documentație
 

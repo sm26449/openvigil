@@ -282,6 +282,7 @@ indexes, faces, the PostgreSQL datadir) can live on its own disk through its var
 - **Logs**: `docker compose logs -f web record ai go2rtc`; passwords never appear in them.
 
 Day-to-day operations (logs, updates, backups, ports, uninstall): [docs/operare.md](docs/operare.md) (Romanian).
+Known false-alarm patterns, misses and failures, with how to recognise each: [docs/probleme-cunoscute.md](docs/probleme-cunoscute.md) (Romanian).
 
 ## Tests
 
