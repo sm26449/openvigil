@@ -179,6 +179,15 @@ def _prea_multe_joburi(e):
     return jsonify({"error": t("ai deja prea multe joburi în lucru; așteaptă să se termine")}), 429
 
 
+def csrf_ok(antet, jeton):
+    """Jetonul CSRF din antet e cel al sesiunii. O sesiune FARA jeton nu trece niciodata: altfel
+    "" == "" ar deschide orice modificare fara antet (azi orice login pune jetonul, dar garda nu
+    are voie sa depinda de asta — un drum nou de autentificare l-ar fi uitat pe tacute)."""
+    if not jeton or not antet:
+        return False
+    return hmac.compare_digest(str(antet), str(jeton))
+
+
 @app.before_request
 def guard():
     p = request.path
@@ -211,8 +220,7 @@ def guard():
         return redirect("/login")
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
         # CSRF: interfata trimite jetonul sesiunii in antetul X-CSRF la orice modificare
-        if not hmac.compare_digest(request.headers.get("X-CSRF", ""),
-                                   session.get("csrf", "")):
+        if not csrf_ok(request.headers.get("X-CSRF"), session.get("csrf")):
             return jsonify({"error": t("sesiune expirata — reîncarcă pagina")}), 403
         if u["role"] == "operator" and request.method == "POST":
             # paznicul actioneaza (sirena, vorbit, PTZ...) pe camerele lui, atat

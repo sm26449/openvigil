@@ -27,6 +27,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   configurare, iar verdictele din triaj nu-l hrăneau deloc.
 
 ### Reparat
+- **Securitate: o sesiune fără jeton CSRF nu mai trece de verificare.** Garda compara antetul cu
+  jetonul sesiunii, iar două valori goale erau egale. Azi orice autentificare pune jetonul, deci nu
+  era exploatabil, dar protecția nu mai depinde de asta.
 - **Filtrul învățat ține cont de ora detecției, nu de ora verdictului.** Un ✕ dat dimineața pe o
   alarmă falsă de noapte intra în memoria de zi și nu ajuta noaptea.
 - **Telefonul culcat (iPhone):** antetul, bara de jos, vizualizarea HD, foaia „Mai mult” și ferestrele

@@ -31,3 +31,12 @@ def test_caz_gol_e_vizibil():
     # caz proaspat, fara probe -> nimic de scurs, vizibil
     assert _case_visible({"probe": []}, {5}) is True
     assert _case_visible({}, {5}) is True
+
+
+def test_csrf_sesiune_fara_jeton_nu_trece():
+    import server
+    assert server.csrf_ok("abc", "abc") is True
+    assert server.csrf_ok("abc", "abd") is False
+    assert server.csrf_ok(None, "abc") is False
+    assert server.csrf_ok("", "") is False          # sesiune fara jeton + cerere fara antet
+    assert server.csrf_ok(None, None) is False
