@@ -181,7 +181,7 @@ def sample(tracker, frame, now):
     import track
     due = []
     for tid, t in tracker.tracks.items():
-        if (t["lbl"] != "person" or t["n"] < track.MIN_FRAMES
+        if (t["lbl"] != "person" or not track.confirmat(t)
                 or now - t.get("reid_t", 0.0) < PAS or "nbox" not in t):
             continue
         t["reid_t"] = now

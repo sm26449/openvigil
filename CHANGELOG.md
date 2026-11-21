@@ -34,6 +34,15 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   ocolea și făcea episoade „a zăbovit pe loc” noaptea, pe ploaie (pe o cameră: 253 de incidente
   false în patru nopți). Acum un om urmărit care stă nemișcat într-un astfel de loc nu intră în
   episod; dacă se mișcă, e om de atunci încolo. Doar pe camerele cu filtrul pornit.
+- **Urmărirea obiectelor nu mai e frânată de „Învață scena”.** Clasificarea candidaților scenei
+  cerea cadrul HD de la go2rtc (uneori secunde) chiar în bucla care urmărește toate camerele:
+  bucla ajunsese la o tură la ~1,5 s în loc de ~0,4 s, iar oamenii care traversau cadrul nu mai
+  deveneau obiecte urmărite (fără episoade, traseu sau re-ID). Clasificarea rulează acum pe un fir
+  separat, cu coadă limitată. În plus, un obiect e confirmat și după timp (3 cadre pe 2,4 s), nu
+  doar după 6 cadre, ca urmărirea să țină și când sistemul e încărcat.
+- **Urmărirea lentă se anunță.** Dacă o tură a urmăririi durează peste 1,2 s cinci minute la rând,
+  pleacă o alertă de sistem (`nvr_urmarire_lenta`, apoi `nvr_urmarire_revenita`); cadența se vede
+  și în Stare → AI („Ture urmărire”).
 - **Instalare nouă: directoarele montate separat erau ale lui root.** Docker crea singur
   directoarele lipsă (de exemplu `data/recordings`) ca root, iar aplicația nu putea scrie în ele.
   `install.sh` le creează acum ale utilizatorului din `.env`, iar la pornire un director pe care

@@ -31,6 +31,7 @@ ce a răspuns serviciul.
 | `nvr_intrus_acasa` | același, critic (noaptea), cu modul **acasă** | — |
 | `nvr_cadere` | posibilă cădere a unei persoane (setarea `alert_service_type`) | — |
 | `nvr_container_cazut` | paznicul gazdei: un container a căzut sau stă blocat | — |
+| `nvr_urmarire_lenta` → `nvr_urmarire_revenita` | urmărirea obiectelor merge mai rar de o tură la 1,2 s, 5 minute la rând (oamenii pot scăpa neurmăriți) / revine | `openvigil:urmarire` |
 
 ## Contractul
 

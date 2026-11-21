@@ -1110,7 +1110,7 @@ function aiStatusHtml(ai) {
   // metrici per model (faza 6): cine munceste si cat de repede — doar cele active recent
   const NUME_M = { detect: 'Detecție', tracking: 'Urmărire', tiling: 'Regiuni',
     face: 'Face ID', lpr: 'LPR', descriere: 'Descriere', semantic: 'Index',
-    confirmare: 'Confirmare' };
+    confirmare: 'Confirmare', tracking_tura: 'Ture urmărire', scena_clasificare: 'Clasificare scenă' };
   let met = '';
   if (ai.metrici) {
     const parts = Object.entries(ai.metrici)

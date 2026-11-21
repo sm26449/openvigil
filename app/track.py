@@ -26,7 +26,13 @@ RO = {"person": "om", "car": "masina", "motorcycle": "motocicleta", "bus": "auto
 
 FRAME_INTERVAL = 0.4    # ~2,5 inferente/s: cu 18 camere in lot, 4/s satura GPU-ul (masurat 2026-10-27); ByteTrack leaga ID-urile si asa
 CONF = 0.5
-MIN_FRAMES = 6          # un track confirmat = vazut in minim 6 cadre (~1,5s)
+MIN_FRAMES = 6          # un track confirmat = vazut in minim 6 cadre (~2,4 s la cadenta normala)...
+# ...sau, cand bucla merge mai rar decat ar trebui, macar MIN_FRAMES_TIMP cadre intinse pe
+# CONFIRMA_SEC. Pragul doar in cadre presupunea cadenta de ~2,5/s; pe 21 nov 2026 bucla ajunsese
+# la ~0,7/s (blocata de cererile HD ale „Invata scena”) si un om care traversa cadrul nu mai
+# strangea 6 cadre: 145 de detectii de om intr-o zi, 6 obiecte urmarite, 0 episoade.
+MIN_FRAMES_TIMP = 3
+CONFIRMA_SEC = 2.4
 LOST_TTL = 2.5          # secunde fara ID -> obiectul a iesit din cadru
 TRAIL_PAS = 2.0         # secunde intre punctele de traiectorie (episoade E3)
 TRAIL_MAX = 150         # puncte pastrate; la umplere se injumatateste rezolutia
@@ -55,6 +61,13 @@ def _loc_invatat_fals(cam_id, nbox, now):
         return bool(scorer_fp.scor(cam_id, "person", regim, list(nbox))["suprima"])
     except Exception:
         return False
+
+
+def confirmat(t):
+    """Track-ul e un obiect, nu zgomot: MIN_FRAMES cadre, sau MIN_FRAMES_TIMP cadre pe cel putin
+    CONFIRMA_SEC (acelasi prag in timp, cand cadenta buclei scade)."""
+    n = t["n"]
+    return n >= MIN_FRAMES or (n >= MIN_FRAMES_TIMP and t["last"] - t["t0"] >= CONFIRMA_SEC)
 
 
 def enabled_cams():
@@ -102,7 +115,7 @@ class Tracker(threading.Thread):
                 t["nbox"] = nbox          # ultimul box: re-ID (persoane) + cautarea pe regiune
                 if lbl == "person":
                     centru = (nbox[0] + nbox[2] / 2, nbox[1] + nbox[3] / 2)
-                    if t["n"] >= MIN_FRAMES and not self._om_invatat_fals(t, centru, nbox, now):
+                    if confirmat(t) and not self._om_invatat_fals(t, centru, nbox, now):
                         persoane.append(centru)
                     self._traseu(t, centru, now, nbox[3] / 2)
         if persoane:
@@ -189,7 +202,7 @@ class Tracker(threading.Thread):
             del self.tracks[tid]
             if t.get("stationar"):
                 continue        # episodul de parcare il acopera; nu-l numaram si ca obiect
-            if t["n"] < MIN_FRAMES:
+            if not confirmat(t):
                 continue        # aparitie de-un cadru-doua = zgomot, nu obiect
             if t["lbl"] == "person":
                 episoade.track_inchis(self.cam_id,

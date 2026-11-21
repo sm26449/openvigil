@@ -299,6 +299,9 @@ def health():
                     # firele chiar TRAIESC? (/health verde cu bucla moarta = 2026-09-09)
                     "bucla_track": bool(loop and loop.is_alive()),
                     "bucla_detect": bool(dloop and dloop.is_alive()),
+                    # cadenta urmaririi: tura medie recenta (s) si candidatii scenei in asteptare
+                    "tura_s": round(loop.tura_s, 2) if loop else None,
+                    "scena_coada": loop._scena_coada.qsize() if loop else 0,
                     "reid": reid.snapshot()})
 
 

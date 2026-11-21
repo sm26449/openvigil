@@ -16,12 +16,14 @@ curat. Bookkeeping-ul (numarare, directie) e din track.py; peste el, analitica (
 zone, viteza). Evenimentele pleaca prin callback la nvr-web.
 """
 import os
+import queue
 import threading
 import time
 
 import ai_analytics
 import ai_scene
 import detect
+import metrici
 import scena
 import scena_clasa
 import scena_fundal
@@ -36,6 +38,7 @@ RTSP = track.RTSP
 
 _model = None
 _init_lock = threading.Lock()
+SCENA_COADA = 24        # candidati „Invata scena” care asteapta clasificarea (peste: reluati mai tarziu)
 _predict_lock = threading.Lock()   # serializeaza predict-ul (bucla batch + detectia de clip)
 _cam_trackers = {}                 # cam_id -> BYTETracker (starea camerei)
 _clase = {}
@@ -269,6 +272,10 @@ class BatchLoop(threading.Thread):
         self._scena_scris = {}         # cam_id -> cand am scris ultima data harta pe disc
         self._zona_citita = {}         # cam_id -> cand am recitit zona de detectie (detect.json)
         self._nec_tacut = {}           # cam_id -> cati „necunoscut" am tacut (vreme rea + noapte)
+        # candidatii „Invata scena” maturi -> firul ai-scena (HD + clasificare in afara buclei)
+        self._scena_coada = queue.Queue(maxsize=SCENA_COADA)
+        self._scena_aruncate = 0
+        self.tura_s = 0.0              # durata medie recenta a unei ture (EMA) -> /health
 
     def _sync(self, want):
         for c in list(self.readers):
@@ -286,6 +293,8 @@ class BatchLoop(threading.Thread):
 
     def run(self):
         model = _get_model()
+        threading.Thread(target=self._scena_lucrator, args=(model,), daemon=True,
+                         name="ai-scena").start()
         logare.info("[ai-track] bucla batch pornita")
         while not self.stop_flag:
             t0 = time.time()
@@ -316,7 +325,6 @@ class BatchLoop(threading.Thread):
                 time.sleep(0.2)
                 continue
             try:
-                import metrici
                 with metrici.cronometru("tracking"), _predict_lock:
                     # lock partajat cu clip_detect (nu doua predict simultan)
                     # half: FP16 pe GPU (pe placile Ada ~1,7x mai rapid, aceeasi precizie la
@@ -392,6 +400,10 @@ class BatchLoop(threading.Thread):
                     except Exception as e:
                         logare.info(f"[scena] cam{c}: {str(e)[:80]}")
             dt = time.time() - t0
+            # cadenta reala a buclei (/metrici -> Stare): „tracking” masoara doar inferenta;
+            # tura intreaga arata daca ceva din bucla o franeaza (vezi _scena_schimbare)
+            metrici.record("tracking_tura", dt)
+            self.tura_s = dt if not self.tura_s else 0.95 * self.tura_s + 0.05 * dt
             if dt < FRAME_INTERVAL:
                 time.sleep(FRAME_INTERVAL - dt)
         for r in self.readers.values():
@@ -440,59 +452,18 @@ def _scena_schimbare(self, c, frame, now, model):
         except Exception as e:
             logare.info(f"[scena] vreme: {str(e)[:60]}")
     maturi = sc.feed(frame, now)
-    hd = None
-    if maturi:
-        # decupajul din fluxul principal: un om la 30 m are 15 px pe substream si 100+ pe HD;
-        # cadrul HD se cere o data la 2 s per camera (go2rtc il decodeaza din fluxul deja deschis)
-        t_hd, img_hd = self._hd.get(c, (0, None))
-        if now - t_hd > 2:
-            img_hd = detect._fetch_frame(c, "_main")
-            self._hd[c] = (now, img_hd)
-        hd = img_hd
-    e_noapte = False
-    if maturi:
-        try:
-            import rules
-            e_noapte = rules._is_night()
-        except Exception:
-            e_noapte = False
+    # Clasificarea NU se face aici: cere cadrul HD de la go2rtc (sute de ms, pana la secunde cand
+    # fluxul principal trebuie deschis) si modelul, iar bucla asta urmareste TOATE camerele. Asa a
+    # fost pana pe 21 nov 2026: bucla ajunsese la ~0,7 ture/s in loc de ~2,5 si oamenii care
+    # traversau cadrul nu mai deveneau track-uri. Candidatul matur pleaca la firul „ai-scena”;
+    # cat e acolo (in_lucru), feed() nu-l mai da inca o data.
     for cand in maturi:
-        nbox = cand.nbox(sc.w, sc.h)
-        crop = scena.decupaj(hd if hd is not None else frame, nbox)
-        if crop is None:
-            continue
-        with _predict_lock:
-            rez = scena_clasa.clasifica(crop, model, _clase, _fp16())
-        emb = rez.pop("_emb", None)
-        # exemplele invatate din verdictele omului: aceeasi tufa / umbra / creanga seamana la >0,85
-        # cu un decupaj pe care el l-a numit deja „frunze” sau „nimic” -> ia numele lui, nu
-        # „necunoscut”; aceeasi gaina / prelata pe care a confirmat-o -> numele ei, in locul
-        # vocabularului nesigur (nu si in locul unui detector)
-        scena_fundal.aplica(c, emb, rez)
-        cand.clasificat = rez
-        cand.ultima_clasificare = now
-        # vreme rea + noapte: „necunoscut" = mai ales artefacte (ploaie/reflexe). Il clasificam (ca
-        # orice iese real — person/car/... — sa treaca normal, iar YOLO prinde oamenii independent),
-        # dar nu-l jurnalizam si nu-l notificam — doar il numaram, ca sa nu inecam jurnalul.
-        if _taci_necunoscut(rez["eticheta"], sc.vreme_rea, e_noapte):
-            self._nec_tacut[c] = self._nec_tacut.get(c, 0) + 1
-            continue
-        fn = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{cand.id}.jpg"
-        cale = os.path.join(_dir_scena(c), fn)
-        ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
-        if ok:
-            with open(cale, "wb") as f:
-                f.write(buf.tobytes())
-            if emb is not None and rez["eticheta"] not in scena_clasa.NEUTRE - {"necunoscut"}:
-                # ce a vazut scena se poate cauta apoi ca orice poza („mașină albă”, „om cu umbrelă”);
-                # ploaia, umbrele si frunzele nu merita loc in index
-                import semantic
-                semantic.adauga_scena(c, fn, rez["eticheta"], emb)
-        self.emit_fn("scena_candidat", c, {
-            "candidat": cand.id, "eticheta": rez["eticheta"], "incredere": rez["incredere"],
-            "sursa": rez["sursa"], "yolo": rez["yolo"], "lume": rez.get("lume"), "vocab": rez["vocab"],
-            "regiune": list(nbox), "cadre": cand.cadre, "durata": round(now - cand.t0, 1), "hd": hd is not None,
-            "poza": fn if ok else None, "model": detect.amprenta()})
+        cand.in_lucru = True
+        try:
+            self._scena_coada.put_nowait((c, sc, cand, cand.nbox(sc.w, sc.h), frame, now))
+        except queue.Full:
+            cand.in_lucru = False          # coada plina: il reia la o tura viitoare
+            self._scena_aruncate += 1
     if now - self._scena_scris.get(c, 0) >= 60:
         self._scena_scris[c] = now
         d = _dir_scena(c)
@@ -510,7 +481,77 @@ def _scena_schimbare(self, c, frame, now, model):
             pass
 
 
+def _scena_lucrator(self, model):
+    """Firul „ai-scena”: clasifica pe rand candidatii maturi predati de bucla, pe decupajul HD."""
+    while not self.stop_flag:
+        try:
+            job = self._scena_coada.get(timeout=1)
+        except queue.Empty:
+            continue
+        c, sc, cand, nbox, frame, now = job
+        try:
+            with metrici.cronometru("scena_clasificare"):
+                self._scena_clasifica(c, sc, cand, nbox, frame, now, model)
+        except Exception as e:
+            logare.info(f"[scena] cam{c} clasificare: {str(e)[:80]}")
+        finally:
+            cand.in_lucru = False
+
+
+def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
+    """Un candidat matur: decupaj (din HD daca se poate), modele, verdictele omului, emitere."""
+    import cv2
+    # decupajul din fluxul principal: un om la 30 m are 15 px pe substream si 100+ pe HD;
+    # cadrul HD se cere o data la 2 s per camera (go2rtc il decodeaza din fluxul deja deschis)
+    t_hd, hd = self._hd.get(c, (0, None))
+    if time.time() - t_hd > 2:
+        hd = detect._fetch_frame(c, "_main")
+        self._hd[c] = (time.time(), hd)
+    try:
+        import rules
+        e_noapte = rules._is_night()
+    except Exception:
+        e_noapte = False
+    crop = scena.decupaj(hd if hd is not None else frame, nbox)
+    if crop is None:
+        return
+    with _predict_lock:
+        rez = scena_clasa.clasifica(crop, model, _clase, _fp16())
+    emb = rez.pop("_emb", None)
+    # exemplele invatate din verdictele omului: aceeasi tufa / umbra / creanga seamana la >0,85
+    # cu un decupaj pe care el l-a numit deja „frunze” sau „nimic” -> ia numele lui, nu
+    # „necunoscut”; aceeasi gaina / prelata pe care a confirmat-o -> numele ei, in locul
+    # vocabularului nesigur (nu si in locul unui detector)
+    scena_fundal.aplica(c, emb, rez)
+    cand.clasificat = rez
+    cand.ultima_clasificare = now
+    # vreme rea + noapte: „necunoscut" = mai ales artefacte (ploaie/reflexe). Il clasificam (ca
+    # orice iese real — person/car/... — sa treaca normal, iar YOLO prinde oamenii independent),
+    # dar nu-l jurnalizam si nu-l notificam — doar il numaram, ca sa nu inecam jurnalul.
+    if _taci_necunoscut(rez["eticheta"], sc.vreme_rea, e_noapte):
+        self._nec_tacut[c] = self._nec_tacut.get(c, 0) + 1
+        return
+    fn = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{cand.id}.jpg"
+    cale = os.path.join(_dir_scena(c), fn)
+    ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    if ok:
+        with open(cale, "wb") as f:
+            f.write(buf.tobytes())
+        if emb is not None and rez["eticheta"] not in scena_clasa.NEUTRE - {"necunoscut"}:
+            # ce a vazut scena se poate cauta apoi ca orice poza („mașină albă”, „om cu umbrelă”);
+            # ploaia, umbrele si frunzele nu merita loc in index
+            import semantic
+            semantic.adauga_scena(c, fn, rez["eticheta"], emb)
+    self.emit_fn("scena_candidat", c, {
+        "candidat": cand.id, "eticheta": rez["eticheta"], "incredere": rez["incredere"],
+        "sursa": rez["sursa"], "yolo": rez["yolo"], "lume": rez.get("lume"), "vocab": rez["vocab"],
+        "regiune": list(nbox), "cadre": cand.cadre, "durata": round(now - cand.t0, 1), "hd": hd is not None,
+        "poza": fn if ok else None, "model": detect.amprenta()})
+
+
 BatchLoop._schimbare = _scena_schimbare
+BatchLoop._scena_lucrator = _scena_lucrator
+BatchLoop._scena_clasifica = _scena_clasifica
 
 _loop = None
 

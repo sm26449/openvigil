@@ -320,6 +320,55 @@ def _check_streams():
         logare.info(f"[notify] camere fara stream: {lipsa}")
 
 
+# Urmarirea lenta: bucla ai-batch e gandita la ~0,4 s pe tura (toate camerele intr-un lot).
+# Peste URMARIRE_LENTA_S, URMARIRE_LENTA_DUPA verificari la rand (o verificare/min), oamenii care
+# traverseaza cadrul nu mai devin obiecte urmarite: fara episoade, fara traseu, fara re-ID.
+# Pe 21 nov 2026 asa a stat patru zile, fara niciun semn (tura ~1,5 s, blocata de cererile HD
+# ale „Invata scena”). Revenirea: sub prag la URMARIRE_LENTA_DUPA verificari la rand.
+URMARIRE_LENTA_S = 1.2
+URMARIRE_LENTA_DUPA = 5
+_urmarire = {"lenta": False, "peste": 0, "sub": 0}
+
+
+def _urmarire_pas(stare, tura_s):
+    """Pur si testabil: actualizeaza `stare` cu o masuratoare; intoarce "lenta", "revenita" sau None."""
+    if tura_s is None:
+        return None
+    if tura_s > URMARIRE_LENTA_S:
+        stare["peste"] += 1
+        stare["sub"] = 0
+        if not stare["lenta"] and stare["peste"] >= URMARIRE_LENTA_DUPA:
+            stare["lenta"] = True
+            return "lenta"
+    else:
+        stare["sub"] += 1
+        stare["peste"] = 0
+        if stare["lenta"] and stare["sub"] >= URMARIRE_LENTA_DUPA:
+            stare["lenta"] = False
+            return "revenita"
+    return None
+
+
+def _check_urmarire():
+    import ai_client
+    if not ai_client.remote():
+        return
+    h = ai_client.health() or {}
+    tura = h.get("tura_s")
+    ce = _urmarire_pas(_urmarire, tura)
+    if not ce:
+        return
+    import escaladare
+    if ce == "lenta":
+        text = t("🐢 Urmărirea obiectelor e lentă: o tură durează {s} s (normal sub {prag} s). Oamenii care trec prin cadru pot scăpa neurmăriți (fără episoade). Vezi Stare → AI.",
+                 s=f"{tura:.1f}", prag=f"{URMARIRE_LENTA_S:.1f}")
+    else:
+        text = t("✅ Urmărirea obiectelor merge din nou normal ({s} s pe tură).", s=f"{tura:.1f}")
+    logare.info(f"[notify] urmarire {ce}: tura {tura} s")
+    escaladare.alerta("nvr_urmarire_lenta", text, episod="urmarire", rezolvat=(ce == "revenita"),
+                      revenire="nvr_urmarire_revenita", tura_s=tura)
+
+
 # Debounce: offline abia dupa atatea maturi esuate LA RAND (~2 min). Un singur
 # timeout ISAPI e adesea fals: NVR-ul isi plimba periodic config-push-ul prin
 # camerele proxied (canal 1->2->3...) si le tine serverul web ocupat cateva zeci
@@ -499,6 +548,7 @@ def _watchdog():
             _check_nvr()
             _check_disk()
             _check_streams()
+            _check_urmarire()
         except Exception as e:
             # watchdog-ul care moare tacut = exact defectiunea pe care o pazeste
             logare.info(f"[notify] watchdog: {str(e)[:80]}")
