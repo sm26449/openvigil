@@ -9,6 +9,12 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Telefonul culcat (iPhone):** antetul, bara de jos, vizualizarea HD, foaia „Mai mult” și ferestrele
   pe tot ecranul nu mai intră sub notch / Dynamic Island când telefonul e ținut orizontal, nici în
   aplicația instalată pe ecranul de start, nici în Safari. Pe desktop și în picioare nu se schimbă nimic.
+- **O cameră căzută nu mai umple jurnalul.** Înregistrarea reîncerca la 10 s, la nesfârșit, pe
+  fiecare sursă (iar go2rtc forma și el camera la fiecare încercare): o singură cameră scoasă din
+  rețea făcea 85% din jurnalul înregistrării. Acum, după fiecare tură de încercări picate, pauza se
+  dublează (până la 5 minute), cu o singură linie în jurnal. O verificare tăcută a portului camerei,
+  la 10 s, încheie pauza imediat ce camera răspunde din nou, deci reluarea nu așteaptă pauza întreagă.
+  Alerta „înregistrarea pică în buclă” rămâne neschimbată.
 
 ### Teste
 - Regresia de interfață rulează și ca **aplicație instalată pe telefon**: ecran complet, cu marginile
