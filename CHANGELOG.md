@@ -12,6 +12,12 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   acum și incidentul de la acel moment (episodul de prezență, intrusul, fața necunoscută de pe aceeași
   cameră): orice ✓ îl face confirmat, doar ✕ îl fac fals. O decizie luată în triaj nu se suprascrie.
   Verdictele din ultimele 30 de zile se aplică la pornire, deci raportul are date din prima zi.
+- **Fiecare director mare pe discul ales.** Pe lângă înregistrări, arhivă și copii, acum și pozele de
+  alarmă (`SNAPSHOTS_DIR`), exemplele și rulările de antrenare (`DATASET_DIR`, `FINETUNE_DIR`),
+  „Învață scena” (`SCENA_DIR`), indexul căutării vizuale (`SEMANTIC_DIR`), fețele (`FACES_DIR`) și
+  baza PostgreSQL (`PG_DIR`) pot sta fiecare pe alt disc, cu variabila lor din `.env`. Nesetate,
+  totul rămâne în `DATA_DIR`, ca înainte. Lista, cu ce se potrivește pe discul mare și ce pe cel
+  rapid: `.env.example` și `docs/operare.md`.
 
 ### Reparat
 - **Telefonul culcat (iPhone):** antetul, bara de jos, vizualizarea HD, foaia „Mai mult” și ferestrele
@@ -28,6 +34,12 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   ocolea și făcea episoade „a zăbovit pe loc” noaptea, pe ploaie (pe o cameră: 253 de incidente
   false în patru nopți). Acum un om urmărit care stă nemișcat într-un astfel de loc nu intră în
   episod; dacă se mișcă, e om de atunci încolo. Doar pe camerele cu filtrul pornit.
+- **Instalare nouă: directoarele montate separat erau ale lui root.** Docker crea singur
+  directoarele lipsă (de exemplu `data/recordings`) ca root, iar aplicația nu putea scrie în ele.
+  `install.sh` le creează acum ale utilizatorului din `.env`, iar la pornire un director pe care
+  aplicația nu-l poate scrie apare ca avertisment, cu numele variabilei.
+- Pregătirea setului de antrenare copiază imaginile când exemplele și rulările stau pe discuri
+  diferite (legătura fixă nu trece granița).
 
 ### Teste
 - Regresia de interfață rulează și ca **aplicație instalată pe telefon**: ecran complet, cu marginile

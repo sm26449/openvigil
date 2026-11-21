@@ -188,8 +188,8 @@ cu `HTTPS=true` și `TRUSTED_PROXIES` în `.env`. Proxy-ul trimite `/api/ws` și
 `data/` e un director al gazdei: fă-i backup, iar dacă vrei criptare la rest pune-l pe un
 volum LUKS sau fscrypt. Copiile nocturne (configurație, baze de date) sunt criptate cu cheia
 din `data/backup_key`; fără ea nu valorează nimic, noteaz-o în altă parte. Înregistrările,
-nivelul de arhivă și copiile pot sta fiecare pe alt disc (`RECORDINGS_DIR`, `ARHIVA_DIR`,
-`BACKUP_DIR` în `.env`).
+nivelul de arhivă, copiile, pozele de alarmă și ceilalți directori mari pot sta fiecare pe alt
+disc (`RECORDINGS_DIR`, `SNAPSHOTS_DIR`, … în `.env`; lista în [docs/operare.md](docs/operare.md)).
 
 ## Depanare
 

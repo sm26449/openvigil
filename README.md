@@ -258,6 +258,9 @@ models/                                      Hugging Face cache (Qwen, SigLIP)
 
 `data/` is a bind mount: back it up, and if you want encryption at rest put it on a LUKS
 or fscrypt volume on the host. The app only notices when the directory is not writable.
+Each large subdirectory (recordings, archive, backups, alarm snapshots, datasets, scene and search
+indexes, faces, the PostgreSQL datadir) can live on its own disk through its variable in `.env`
+(`RECORDINGS_DIR`, `SNAPSHOTS_DIR`, …); the full list is in `.env.example` and `docs/operare.md`.
 
 ## Troubleshooting
 

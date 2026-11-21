@@ -15,6 +15,7 @@ Rulare:  python scripts/finetune_dataset.py
 import collections
 import os
 import random
+import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -149,7 +150,12 @@ def main():
             dst = os.path.join(idir, fn)
             src = os.path.join(DS, fn)
             if os.path.exists(src):
-                os.link(src, dst)   # hardlink, nu copie
+                try:
+                    os.link(src, dst)   # hardlink, nu copie
+                except OSError:
+                    # dataset/ si finetune/ pe montari diferite (DATASET_DIR / FINETUNE_DIR):
+                    # legatura nu trece granita, nici pe acelasi disc (EXDEV)
+                    shutil.copyfile(src, dst)
             else:
                 continue
             with open(os.path.join(ldir, fn[:-4] + ".txt"), "w") as f:
