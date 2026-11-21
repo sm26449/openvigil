@@ -485,3 +485,37 @@ def test_verificarea_primeste_ultima_vedere(curat, ochi):
     ultima = _parcata(_tracker())
     _tick(ceas, ultima + stationar.NEVAZUT_MAX + 20)
     assert o.ref_t == ultima
+
+
+# ---- aceeasi tranzitie pe mai multe camere (19 nov 2026: 5 camere, 10 incidente pentru 2 fapte)
+
+def test_aceeasi_plecare_pe_alta_camera_e_dublura(monkeypatch):
+    monkeypatch.setattr(stationar, "_tranzitii", [])
+    assert stationar._dublura("parcare_sfarsit", 4, 1000.0) is None          # prima: incidentul
+    assert stationar._dublura("parcare_sfarsit", 5, 1060.0) == 4
+    assert stationar._dublura("parcare_sfarsit", 14, 1290.0) == 4            # tot in fereastra primei
+    assert stationar._dublura("parcare_inceput", 5, 1100.0) is None          # alt fel de tranzitie
+    assert stationar._dublura("parcare_sfarsit", 4, 1100.0) is None          # aceeasi camera: alta masina
+
+
+def test_fereastra_se_socoteste_de_la_prima(monkeypatch):
+    monkeypatch.setattr(stationar, "_tranzitii", [])
+    stationar._dublura("parcare_sfarsit", 4, 1000.0)
+    assert stationar._dublura("parcare_sfarsit", 5, 1000.0 + stationar.GRUP_CAMERE_SEC + 1) is None
+
+
+def test_dublura_e_info_si_spune_a_cui_e(monkeypatch):
+    import rules
+    monkeypatch.setattr(stationar, "_tranzitii", [])
+    monkeypatch.setattr(stationar, "_nume_cam", lambda c: f"Camera {c}")
+    emise = []
+    monkeypatch.setattr(stationar, "_emit", lambda tip, cam, **d: emise.append((tip, cam, d)))
+    for cam in (7, 15):
+        stationar._emit_tranzitie("parcare_sfarsit", cam, eticheta="car", durata_min=30.0,
+                                  vazut_ultima="10:38:00", confirmat_la="10:40:00", verificat=True)
+    (_, _, prima), (_, _, a_doua) = emise
+    assert "dublura_de" not in prima
+    assert rules.severity("parcare_sfarsit", prima, False) == "atentie"
+    assert a_doua["dublura_de"] == 7
+    assert rules.severity("parcare_sfarsit", a_doua, False) == "info"
+    assert "Camera 7" in stationar.text_eveniment({"tip": "parcare_sfarsit", **a_doua})

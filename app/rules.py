@@ -282,6 +282,9 @@ def _gravitate(tip, date, is_night, intuneric=None):
         if tip == "parcare_sfarsit" and (d.get("pierdut") or d.get("vazut_ultima")) \
                 and not d.get("confirmat_la"):
             return "info"
+        # aceeasi sosire/plecare vazuta si de alta camera: incidentul e pe prima (stationar)
+        if d.get("dublura_de") is not None:
+            return "info"
         return "atentie"
     if tip == "episod":
         # rezumatul unei prezente umane: cineva CUNOSCUT = doar consemnare;

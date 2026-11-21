@@ -2789,5 +2789,6 @@
   "🐢 Urmărirea obiectelor e lentă: o tură durează {s} s (normal sub {prag} s). Oamenii care trec prin cadru pot scăpa neurmăriți (fără episoade). Vezi Stare → AI.": "🐢 Object tracking is slow: one round takes {s} s (normally under {prag} s). People crossing the frame may go untracked (no episodes). See Status → AI.",
   "✅ Urmărirea obiectelor merge din nou normal ({s} s pe tură).": "✅ Object tracking is back to normal ({s} s per round).",
   "Ture urmărire": "Tracking rounds",
-  "Clasificare scenă": "Scene classification"
+  "Clasificare scenă": "Scene classification",
+  "{text} — aceeași cu cea de pe {cam}": "{text} — the same one seen on {cam}"
 }

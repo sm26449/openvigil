@@ -67,6 +67,21 @@ def text_eveniment(e):
     """Textul unui eveniment de parcare, compus din campurile lui, in limba curenta.
     Chemat la emitere si la citire (rules.journal), ca interfata engleza sa nu ramana cu
     textul romanesc din momentul emiterii, iar evenimentele vechi sa primeasca forma noua."""
+    baza = _text_baza(e)
+    if baza and e.get("dublura_de") is not None:
+        return t("{text} — aceeași cu cea de pe {cam}", text=baza, cam=_nume_cam(e["dublura_de"]))
+    return baza
+
+
+def _nume_cam(cam):
+    try:
+        import notify
+        return notify._cam_name(cam)
+    except Exception:
+        return f"cam {cam}"
+
+
+def _text_baza(e):
     tip, lbl = e.get("tip"), e.get("eticheta") or "car"
     vehicul = t(_forma(lbl)[0])
     if tip == "parcare_inceput":
@@ -102,6 +117,37 @@ def _emit(tip, cam, **date):
         hooks.emit(tip, cam, **date)
     except Exception as e:
         logare.info(f"[stationar] emit {tip}: {str(e)[:60]}")
+
+
+# Aceeasi masina din curte o vad mai multe camere: o plecare reala dadea cate un incident pe
+# fiecare (19 nov 2026: 5 camere, 10 incidente pentru 2 fapte). O tranzitie de acelasi fel pe ALTA
+# camera, la cel mult GRUP_CAMERE_SEC de prima, e consemnata ca dublura (dublura_de = prima
+# camera; severitate info, rules.severity) — prima ramane incidentul. Fereastra se socoteste de
+# la prima tranzitie a grupului, deci un lant de dubluri nu se prelungeste la nesfarsit.
+GRUP_CAMERE_SEC = 300
+_tranzitii = []        # [(t, tip, cam)] — doar primele din grup
+_tranzitii_lock = threading.Lock()   # bucla de urmarire + firele de verificare a locului
+
+
+def _dublura(tip, cam, now):
+    """Pur: prima camera pe care s-a vazut aceeasi tranzitie de curand, sau None (si o retine)."""
+    _tranzitii[:] = [x for x in _tranzitii if now - x[0] <= GRUP_CAMERE_SEC]
+    for t0, tip0, cam0 in _tranzitii:
+        if tip0 == tip and cam0 != cam:
+            return cam0
+    _tranzitii.append((now, tip, cam))
+    return None
+
+
+def _emit_tranzitie(tip, cam, **date):
+    """Sosire / plecare care ar fi incident: marcata ca dublura cand alta camera a anuntat-o deja."""
+    with _tranzitii_lock:
+        prima = _dublura(tip, cam, time.time())
+    if prima is not None:
+        date["dublura_de"] = prima
+        date["text"] = text_eveniment({"tip": tip, **date})
+        logare.info(f"[stationar] cam{cam}: {tip} = aceeasi tranzitie ca pe cam{prima} (dublura)")
+    _emit(tip, cam, **date)
 
 
 def _save():
@@ -181,7 +227,7 @@ def sosire(cam, track_id, lbl, box, now=None, since=None):
                                          "t0": since or now, "last": now}
         _bind[(cam, track_id)] = sid
         _save()
-    _emit("parcare_inceput", cam, eticheta=lbl, eticheta_ro=RO.get(lbl, lbl),
+    _emit_tranzitie("parcare_inceput", cam, eticheta=lbl, eticheta_ro=RO.get(lbl, lbl),
           zona=[round(v, 3) for v in box],
           # momentul OPRIRII — clipul din UI tinteste aici, nu confirmarea (+2 min)
           inceput=time.strftime("%H:%M:%S", time.localtime(since or now)),
@@ -209,8 +255,8 @@ def plecare(cam, track_id, now=None):
     if e:
         durata = round((now - e["t0"]) / 60, 1)
         ev = dict(tip="parcare_sfarsit", eticheta=e["lbl"], durata_min=durata)
-        _emit("parcare_sfarsit", cam, eticheta=e["lbl"],
-              eticheta_ro=RO.get(e["lbl"], e["lbl"]), durata_min=durata,
+        _emit_tranzitie("parcare_sfarsit", cam, eticheta=e["lbl"],
+                        eticheta_ro=RO.get(e["lbl"], e["lbl"]), durata_min=durata,
               text=text_eveniment(ev))
     return e
 
@@ -364,8 +410,8 @@ def _verifica(cam, sid):
         ev = dict(tip="parcare_sfarsit", eticheta=plecata["lbl"], durata_min=durata,
                   vazut_ultima=time.strftime("%H:%M:%S", time.localtime(plecata["last"])),
                   confirmat_la=time.strftime("%H:%M:%S", time.localtime(now)))
-        _emit("parcare_sfarsit", cam, eticheta_ro=RO.get(plecata["lbl"], plecata["lbl"]),
-              text=text_eveniment(ev), verificat=True,
+        _emit_tranzitie("parcare_sfarsit", cam, eticheta_ro=RO.get(plecata["lbl"], plecata["lbl"]),
+                        text=text_eveniment(ev), verificat=True,
               **{k: v for k, v in ev.items() if k != "tip"})
 
 
