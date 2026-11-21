@@ -877,7 +877,7 @@ body.panel-open #cams { margin-right: 420px; }
   .snav-item.on { border-left: 0; border-bottom-color: var(--accent); }
   /* cautarea pe propriul rand, latime completa (nu lipita la dreapta ca pe desktop) */
   #set-nav #set-q { flex: 1 1 100%; max-width: 100%; margin-left: 0; margin-top: var(--s2); }
-  .set-savebar { padding: var(--s3); }
+  .set-savebar { padding: var(--s3); --savebar-x: var(--s3); }
 }
 
 /* Pe telefon antetul nu incape: titlu + 5 taburi + buton + puls + 3 legaturi + status.
@@ -2222,3 +2222,23 @@ select.bife-sursa { display: none !important; }
   /* uneltele de editare: si ele pe randuri, altfel grupul (mai lat decat ecranul) le-ar scoate din vedere */
   #harta .live-bar > #harta-tools:not(.hidden) { display: flex; flex-wrap: wrap; gap: var(--s2); flex: 1 1 100%; }
 }
+
+/* Marginile sigure LATERALE: pe telefonul culcat notch-ul / Dynamic Island sta pe o parte, iar cu
+   viewport-fit=cover pagina intra sub el (si in aplicatia instalata, si in Safari). Sus si jos sunt
+   tratate langa fiecare bara; aici stanga/dreapta pentru tot ce se intinde pe toata latimea.
+   env() = 0 pe desktop si in picioare, deci acolo nu se schimba nimic. Verificat de scenariul PI
+   din tests/ui-regresie.js (margini emulate ca pe iPhone). */
+:root { --sig-st: env(safe-area-inset-left, 0px); --sig-dr: env(safe-area-inset-right, 0px); }
+body, header > nav,
+#hd-overlay, #ph-overlay, #zone-overlay, #count-overlay, .ov-full, #addcam-overlay {
+  padding-left: var(--sig-st); padding-right: var(--sig-dr); }
+#clip-modal, #cases-modal, #exports-modal, #digest-modal {
+  padding-left: max(4vw, var(--sig-st)); padding-right: max(4vw, var(--sig-dr)); }
+#sheet .sheet-cutie { padding-left: max(var(--s4), var(--sig-st)); padding-right: max(var(--s4), var(--sig-dr)); }
+.set-savebar { padding-left: max(var(--savebar-x, var(--s5)), var(--sig-st)); padding-right: max(var(--savebar-x, var(--s5)), var(--sig-dr)); }
+#cam-panel { padding-right: var(--sig-dr); }
+#jobs-tray { right: calc(16px + var(--sig-dr)); }
+#wall-exit { right: calc(var(--s3) + var(--sig-dr)); }
+/* sagetile de margine din HD sunt absolute fata de overlay (ignora padding-ul lui) */
+#hd-prev { left: var(--sig-st); }
+#hd-next { right: var(--sig-dr); }
