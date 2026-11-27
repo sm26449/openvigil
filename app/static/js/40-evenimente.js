@@ -214,11 +214,8 @@ async function loadIncidents(auto = false) {
     // id/stare/operator — altfel o schimbare de continut a cardului ramanea neafisata (audit E5)
     const sig = JSON.stringify(inc.map((e) => [e.id, e.stare, e.tratat_de || '', e.sev || '',
       e.text || e.nume || e.numar || e.eticheta || '']));
-    if (auto && sig === incSig) return;   // nimic nou/schimbat: lasam lista exact cum e
-    incSig = sig;
-    const list0 = $('#inc-list');
-    const prevArat = auto ? incArat : 0;       // cate carduri erau desfasurate (le re-desfasuram)
-    const scrollTop = list0.scrollTop, docTop = (document.scrollingElement || {}).scrollTop || 0;
+    // antetul (numarul, fereastra) se actualizeaza mereu, inainte de comparatia cardurilor: altfel,
+    // cu aceleasi carduri si alt total, insigna si antetul spuneau numere diferite (audit UX W04)
     // numarul real de netratate (acelasi ca pe insigna), nu cate carduri s-au incarcat
     const deTratat = d.counts ? d.counts.noi : inc.length;
     incTotal = incFilter === 'noi' ? deTratat : inc.length;
@@ -233,6 +230,11 @@ async function loadIncidents(auto = false) {
       : incFilter === 'acasa'
         ? t('{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe', { n: inc.length })
         : t('{n} incidente', { n: inc.length });
+    if (auto && sig === incSig) return;   // nimic nou/schimbat: lasam lista exact cum e
+    incSig = sig;
+    const list0 = $('#inc-list');
+    const prevArat = auto ? incArat : 0;       // cate carduri erau desfasurate (le re-desfasuram)
+    const scrollTop = list0.scrollTop, docTop = (document.scrollingElement || {}).scrollTop || 0;
     incRand = (e) => {
       const det = e.text || e.nume || e.numar || (e.eticheta && t(DET_RO[e.eticheta] || e.eticheta))
         || (e.subtip && t(EV_RO[(e.subtip || '').toLowerCase()] || e.subtip)) || '';
@@ -286,9 +288,10 @@ async function loadIncidents(auto = false) {
       const det = e.text || e.nume || e.numar || (e.eticheta && t(DET_RO[e.eticheta] || e.eticheta)) || '';
       const cam = e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—';
       const cuPoza = g.find((x) => x.poza);
-      // data-fisa-prim: fisa primului incident din grup, pentru „Următorul” din fisa (audit UX V07)
+      // data-fisa-prim: fisa primului incident din grup, pentru „Următorul” din fisa (audit UX V07),
+      // cu poza LUI (sau fara poza): nu a altui membru al grupului (W01)
       return html`<div class="inc-card inc-grup sev-${e.sev}" data-ids="${g.map((x) => x.id).join(',')}"
-        data-fisa-prim="${JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip, sev: e.sev, id: e.id, det: e.eticheta || e.nume || e.numar || '', cine: e.nume || '', stare: e.stare, poza: (cuPoza || {}).poza || '' })}">
+        data-fisa-prim="${JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip, sev: e.sev, id: e.id, det: e.eticheta || e.nume || e.numar || '', cine: e.nume || '', stare: e.stare, poza: e.poza || '' })}">
         <span class="sev-dot"></span>
         <span class="inc-ico">${EV_ICO[e.tip] || '•'}</span>
         ${cuPoza ? html`<img class="inc-poza" src="${cuPoza.poza}" alt="${t('Cadrul incidentului')}" loading="lazy">` : ''}
@@ -595,19 +598,37 @@ function aplicaInsigna(d) {
     if (!incInit) { incInit = true; incKnown = ids; return; }
     let nouCritic = false;
     for (const id of ids) if (!incKnown.has(id)) nouCritic = true;
-    // criticul nou nu e in lista afisata (alt filtru): detaliile lui vin din „de tratat”; pana
-    // atunci nu-l marcam vazut, ca alarma sa nu se piarda
+    // criticul nou nu e in pagina primita (alt filtru, sau un critic vechi redeschis, din afara
+    // primelor 120): detaliile se cer O SINGURA data, pe pagina cea mare; inainte cererea se relua
+    // pe ea insasi la nesfarsit cand id-ul nu era nici acolo — 22 de cereri in 0,5 s (audit UX W02)
     if (nouCritic && !(d.incidente || []).some((x) => ids.has(x.id) && !incKnown.has(x.id))) {
-      incCerere('noi=1&limit=120').then(aplicaInsigna).catch(() => {});
+      if (criticCaut) return;
+      criticCaut = true;
+      incCerere('noi=1&limit=480')
+        .then((d2) => alarmaCritic(ids, d2.incidente || []))
+        .catch(() => alarmaCritic(ids, []))
+        .finally(() => { criticCaut = false; });
       return;
     }
+    alarmaCritic(ids, d.incidente || []);
+  }
+}
+// sunet + mesaj pentru criticele din `ids` nevazute inca; toate devin vazute (o singura alarma).
+// Fara detaliile lui in `lista`, mesajul e general, cu drum la triaj.
+let criticCaut = false;
+function alarmaCritic(ids, lista) {
+  {
+    let nouCritic = false;
+    for (const id of ids) if (!incKnown.has(id)) nouCritic = true;
     const vazute = incKnown;
     incKnown = ids;
+    const d = { incidente: lista };
     if (nouCritic && Date.now() - lastCritic > 8000) {
       lastCritic = Date.now();
       beep(3);
       // cel NOU (nevazut), nu primul critic din lista; cu camera si drum direct la fisa (U12)
       const e = (d.incidente || []).find((x) => ids.has(x.id) && !vazute.has(x.id));
+      if (!e) toast(t('⚠ INCIDENT CRITIC nou în triaj'), false, true, { text: t('Deschide triajul'), dataset: { hash: '#ev/inc' } });
       if (e) {
         const det = e.eticheta || e.nume || e.numar || '';
         toast(t('⚠ INCIDENT CRITIC: {tip} · {cam} — {ora}', { tip: t(EV_TIP_RO[e.tip] || e.tip),

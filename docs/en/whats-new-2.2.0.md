@@ -34,9 +34,11 @@ The screenshots are taken in demo mode (synthetic cameras), so they show nobody'
   apart, they show up as a single card. From the card: **✓ confirm all**, **✕ all false** or
   **Show all (n)** (unfolds them so you can handle them one by one). The guard (operator role) can
   handle groups too, on their own cameras.
-- **A picture on every incident.** Each incident has a thumbnail of the saved frame closest to
-  the moment; clicking it opens the event sheet.
-- **More incidents.** The list shows the newest first; **Load more incidents** brings up to 480.
+- **A picture on incidents.** An incident has a thumbnail of the saved frame closest to the
+  moment, when there is one (otherwise the sheet says there is no saved picture and offers the
+  clip); clicking it opens the event sheet.
+- **More incidents.** The list shows critical incidents first, then the rest, each newest first;
+  **Load more incidents** brings up to 480.
 - **On a phone: swipe.** On an open incident, swipe **right** to confirm it or **left** for a
   false alarm. **Cancel** stays on screen for a few seconds in case you got it wrong. The
   buttons are still there; swiping is only a shortcut.

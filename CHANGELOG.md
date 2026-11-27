@@ -21,7 +21,7 @@ where things happen. **Where to find each feature and how to use it, with screen
   longer clears a stranger next to it, a frozen or repeated frame no longer confirms a person, and
   a car seen by several cameras of the same *served area* is one incident, not one per camera.
 - **Triage that tells the truth under load.** A server error says "could not be loaded" with Retry
-  instead of "All quiet"; the incident list answers in ~0.2 s; the critical alarm names the camera,
+  instead of "All quiet"; the incident list loads several times faster; the critical alarm names the camera,
   opens the incident and rings only for new criticals.
 - **Choose the stream in HD**, like a commercial NVR: Auto, the camera's small stream (fast, little
   data), or HD 720p / native — only one stream on screen at a time.
@@ -235,9 +235,9 @@ Din auditul de cod și securitate al candidatului 2.2.0, pentru expunerea public
 - **Erorile nu mai deschid ferestre `alert()` ale browserului:** apar ca mesaje în aplicație.
 - **Redare pe telefonul culcat:** imaginea ocupa o bandă de ~55 px sub bare. Acum comenzile stau pe
   un singur rând, imaginea în stânga cât permite ecranul, transportul și linia de timp în dreapta.
-- **Lista de camere pe telefon:** numele are toată lățimea, starea și modul de înregistrare stau pe
-  al doilea rând, lângă miniatură (un rând are jumătate din înălțimea de dinainte); adresa și modelul
-  rămân în panoul camerei.
+- **Lista de camere pe telefon:** lângă miniatură, numele (cel mult două rânduri) și modul de
+  înregistrare sus, starea înregistrării pe tot rândul de dedesubt; rândurile sunt mult mai scunde
+  (mai multe camere pe ecran); adresa și modelul rămân în panoul camerei.
 - **Legăturile directe respectă rolul:** o legătură de administrare (Setări, AI, Camere) deschisă de
   un operator sau vizualizator duce la Live, cu explicație, în loc de formulare goale; o legătură de
   redare către o cameră nevăzută de cont spune de ce nu s-a deschis.
@@ -254,7 +254,8 @@ Din auditul de cod și securitate al candidatului 2.2.0, pentru expunerea public
   fișa. `#hd/…` către o cameră nevăzută și `#program` pentru non-admini spun de ce nu s-au deschis.
   Calibrarea: lista perechilor se poate parcurge cu Tab, Escape întâi deselectează, iar închiderea
   cu puncte nesalvate cere confirmare; la limita proprietății focusul trece singur pe pasul următor.
-  Redare culcat: *Unelte* se deschide peste imagine, iar cu *+ camere* imaginea încape în ecran. Pe
+  Redare culcat: *Unelte* se deschide peste imagine, iar cu *+ camere* imaginea încape în ecran
+  (grila de mai multe camere se derulează în player). Pe
   telefon, numele foarte lungi din lista de camere se opresc la două rânduri.
 - **Un singur set de culori, umbre și înălțimi în interfață.** Textul pe butoane și peste video,
   fundalul video, voalurile de sub ferestre (5 nuanțe → 2), umbrele (3 roluri) și înălțimile

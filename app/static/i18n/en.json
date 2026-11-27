@@ -2860,5 +2860,7 @@
   "Camera din legătură nu e disponibilă pentru acest cont.": "The linked camera is not available for this account.",
   "Programul e doar pentru administrator. Ești pe Live.": "The schedule is for administrators only. You are on Live.",
   "Închizi calibrarea fără să salvezi punctele puse?": "Close the calibration without saving the points you placed?",
-  "De la tastatură: săgețile mută ținta (Shift = pas mare), Enter pe „+ Colț la țintă” pune colțul.": "With the keyboard: the arrow keys move the target (Shift = big step), Enter on “+ Corner at target” places the corner."
+  "De la tastatură: săgețile mută ținta (Shift = pas mare), Enter pe „+ Colț la țintă” pune colțul.": "With the keyboard: the arrow keys move the target (Shift = big step), Enter on “+ Corner at target” places the corner.",
+  "⚠ INCIDENT CRITIC nou în triaj": "⚠ New CRITICAL INCIDENT in triage",
+  "Deschide triajul": "Open triage"
 }

@@ -34,10 +34,11 @@ Capturile sunt făcute în modul demo (camere sintetice), deci nu arată nicio c
   minute unul de altul, ele apar ca un singur card. Din card: **✓ confirmă toate**,
   **✕ fals toate** sau **Arată toate (n)** (le desface ca să le tratezi una câte una). Paznicul
   (rolul operator) poate trata și el grupurile, pe camerele lui.
-- **Poză pe fiecare incident.** Fiecare incident are miniatura cadrului salvat cel mai apropiat
-  de moment; un clic pe ea deschide fișa evenimentului.
-- **Mai multe incidente.** Lista arată întâi cele mai noi; **Încarcă mai multe incidente** aduce
-  până la 480.
+- **Poză pe incidente.** Incidentul are miniatura cadrului salvat cel mai apropiat de moment,
+  când există unul (altfel fișa spune „Fără poză salvată” și oferă clipul); un clic pe ea deschide
+  fișa evenimentului.
+- **Mai multe incidente.** Lista arată întâi criticele, apoi celelalte, fiecare grup de la cel
+  mai nou; **Încarcă mai multe incidente** aduce până la 480.
 - **Pe telefon: glisare.** Pe un incident netratat, glisează **spre dreapta** ca să-l confirmi
   sau **spre stânga** pentru alarmă falsă. Apare **Anulează** câteva secunde, dacă ai greșit.
   Butoanele rămân; glisarea e doar o scurtătură.

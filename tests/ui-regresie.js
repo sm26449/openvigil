@@ -19,6 +19,8 @@
 //   GR  triaj: incidentele repetate de pe aceeasi camera devin un grup cu actiuni pe toate
 //   TE  triaj la eroare: un 500 NU e „Liniște”, insigna nu dispare, lista vazuta ramane, iar la
 //       revenire acelasi critic nu suna din nou (audit UX 2026-11-27 U01/U02/U12)
+//   W   a treia trecere: fisa grupului cu poza lui (W01), criticul din afara paginii cerut o data
+//       (W02), mesajul urmeaza fereastra (W03), antetul urmeaza totalul (W04)
 //   NV  navigare: legatura de admin deschisa de viewer -> Live + mesaj; camera din #pb nevazuta ->
 //       mesaj; Inapoi revine la ecranul anterior; fisa: verdict -> „Următorul” (U05/U15/U16/U18)
 //   PR  precizia incidentelor (din verdicte): tabel pe tip si camera, perioada, Esc
@@ -798,6 +800,40 @@ async function scenNV(browser) {
   } finally { await app.close(); }
 }
 
+// ---- W: a treia trecere a auditului UX (W01-W04) ----
+async function scenW(browser) {
+  console.log('\n== W. Fisa grupului, criticul din afara paginii, mesajul si antetul ==');
+  const ep = (i, ora, poza) => ({ id: 'g' + i, tip: 'episod', cam: 1, sev: 'atentie', stare: 'nou', t: `2026-11-27 ${ora}`, poza });
+  let total = 4, ids = ['c0'];
+  const pagina = [ep(0, '12:03:00'), ep(1, '12:02:00', '/api/flux/thumb/2026-11-27/120200_cam1_person.jpg'), ep(2, '12:01:00'), ep(3, '12:00:00')];
+  const app = await openApp(browser, { api: {
+    '/api/incidents': () => ({ incidente: pagina, counts: { noi: total, critic_noi: ids.length, critic_ids: ids } }) } });
+  const { page, calls } = app;
+  try {
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
+    await page.waitForSelector('#inc-list .inc-grup', { timeout: 6000 });
+    const prim = await page.evaluate(() => JSON.parse(document.querySelector('#inc-list .inc-grup').dataset.fisaPrim || '{}'));
+    (prim.id === 'g0' && !prim.poza) ? ok('fisa grupului: primul incident, fara poza altui membru') : bad('W01', JSON.stringify(prim));
+    total = 5; ids = ['c0', 'z9'];                 // alt total + un critic redeschis, din afara paginii
+    const n0 = calls.filter((c) => c.path === '/api/incidents').length;
+    await page.waitForFunction(() => /5 de tratat/.test(document.querySelector('#inc-info').textContent), null, { timeout: 9000 })
+      .then(() => ok('antetul urmeaza totalul chiar cu aceleasi carduri')).catch(() => bad('W04', 'antet: ' + 'neschimbat'));
+    await page.waitForTimeout(1500);
+    const n1 = calls.filter((c) => c.path === '/api/incidents').length - n0;
+    const toastTxt = await page.evaluate(() => (document.querySelector('#toast') || {}).textContent || '');
+    (n1 <= 3 && /CRITIC/.test(toastTxt)) ? ok(`criticul din afara paginii: ${n1} cereri, alarma generala cu drum la triaj`) : bad('W02', `cereri=${n1} toast=${toastTxt}`);
+    // W03: mesajul vizibil intra in fereastra deschisa dupa el si iese cand ea se inchide
+    await page.evaluate(async () => { const m = await import('/js/00-core.js'); m.toast('mesaj de proba', true); });
+    await page.click('#inc-list .inc-grup .inc-grup-arata');
+    await page.click('#inc-list .inc-card[data-id="g1"] .fisa-btn');
+    await page.waitForSelector('dialog#fisa[open]');
+    const inFisa = await page.evaluate(() => !!document.querySelector('dialog#fisa #toast.show'));
+    await page.click('#fisa-close'); await page.waitForTimeout(100);
+    const inBody = await page.evaluate(() => document.querySelector('#toast').parentNode === document.body);
+    (inFisa && inBody) ? ok('mesajul activ urmeaza fereastra (deschidere si inchidere)') : bad('W03', JSON.stringify({ inFisa, inBody }));
+  } finally { await app.close(); }
+}
+
 // ---- AX: accesibilitate automata (axe-core) pe ecranele principale, desktop si telefon ----
 const AXE_SRC = require('fs').readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AX_ECRANE = ['#live', '#ev/inc', '#ev/jurnal', '#ev/poze', '#pb', '#ai/pers', '#ai/reguli', '#cams', '#set/stare', '#set/notif', '#set/sistem', '#set/utilizatori'];
@@ -852,7 +888,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenNV, scenUG, scenPR, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenW, scenNV, scenUG, scenPR, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

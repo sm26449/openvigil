@@ -60,8 +60,7 @@ function toast(msg, err = false, urgent = false, act = null) {
   // o fereastra nativa deschisa (showModal) face restul paginii inert si o acopera cu voalul ei:
   // mesajul se muta in ea cat e deschisa, altfel o eroare la „Confirmat” din fisa era ilizibila
   // (audit UX 2026-11-27 V02); fara fereastra, sta in body
-  const modale = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal'));
-  const gazda = modale.at(-1) || document.body;
+  const gazda = gazdaToast();
   if (el.parentNode !== gazda) gazda.appendChild(el);
   // cititoarele de ecran: status (politicos) pentru mesaje, alert pentru erori si critice
   el.setAttribute('role', err || urgent ? 'alert' : 'status');
@@ -85,6 +84,25 @@ function toast(msg, err = false, urgent = false, act = null) {
   // erorile stau mai mult (6 s): inainte erau ferestre alert() care asteptau omul
   _toastT = setTimeout(() => ascundeToast(el), act ? 12000 : err ? 6000 : 3200);
 }
+function gazdaToast() {
+  const modale = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal'));
+  return modale.at(-1) || document.body;
+}
+// mesajul inca vizibil urmeaza fereastra: deschiderea unei ferestre il lasa altfel sub voal, iar
+// inchiderea ei il lua cu ea, ascuns, cu tot cu „Vezi incidentul” (audit UX W03). Mutarea nu
+// atinge temporizatorul: ramane cat mai avea de stat.
+function mutaToast() {
+  const el = document.getElementById('toast');
+  if (!el || !el.classList.contains('show')) return;
+  const g = gazdaToast();
+  if (el.parentNode !== g) g.appendChild(el);
+}
+const _showModal = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function (...a) { const r = _showModal.apply(this, a); mutaToast(); return r; };
+document.addEventListener('close', () => setTimeout(mutaToast, 0), true);   // `close` nu urca: il prindem la coborare
+// butoanele din mesaj cu data-hash duc la un ecran (ex. alarma critica fara detalii -> triajul)
+document.addEventListener('click', (e) => { const b = e.target.closest('.toast-act[data-hash]'); if (b) location.hash = b.dataset.hash; });
+
 // ascuns = si scos din interactiune: caseta invizibila ramanea clicabila peste „Caută” / „Unelte”
 // si butonul ei deschidea fisa (audit UX V01); dupa estompare plecam si butonul
 function ascundeToast(el) {
