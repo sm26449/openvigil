@@ -22,7 +22,8 @@ function openCalibrare(plan, cam, onSalvat) {
   const poz = (plan.camere || {})[cam.id] || {};
   cal = { plan, cam, perechi: ((poz.calibrare || {}).perechi || []).map((p) => [...p]), astept: null,
           h: null, eroare: null, erori: [], eroriM: [], met: plan.metrica, poz, onSalvat };
-  cur = { 0: [0.5, 0.5], 2: [0.5, 0.5] }; sel = null;
+  cur = { 0: [0.5, 0.5], 2: [0.5, 0.5] }; sel = null; listaSig = '';
+  cal.salvat = JSON.stringify(cal.perechi);   // ce era la deschidere: Escape intreaba doar daca difera
   $('#harta-cal-title').textContent = t('Calibrează {nume} pe „{plan}”', { nume: `${cam.id}. ${cam.name}`, plan: plan.nume });
   const ci = $('#harta-cal-cam-img'), pi = $('#harta-cal-plan-img');
   ci.onload = pi.onload = desen;
@@ -78,8 +79,15 @@ function desen() {
 }
 
 // lista perechilor: alegi una (apoi o muti cu sagetile pe oricare imagine) sau o stergi
+let listaSig = '';
 function lista() {
   const box = $('#harta-cal-lista'); if (!box) return;
+  // refacuta doar cand se schimba ceva din ea: la fiecare desen (si la blur-ul imaginii) butoanele
+  // se recreau, iar focusul care pleca spre ele cadea pe body (audit UX, a doua trecere, U08)
+  const sig = JSON.stringify([cal.perechi.length, sel, cal.eroriM.map((m) => m && m.toFixed(1))]);
+  if (sig === listaSig) return;
+  const aveaFocus = box.contains(document.activeElement);
+  listaSig = sig;
   box.replaceChildren(...cal.perechi.map((p, i) => {
     const li = document.createElement('li');
     const b = document.createElement('button');
@@ -87,13 +95,15 @@ function lista() {
     b.setAttribute('aria-pressed', sel === i ? 'true' : 'false');
     const er = cal.eroriM[i] != null ? t(' · ~{m} m', { m: cal.eroriM[i].toFixed(1).replace('.', ',') }) : '';
     b.textContent = t('Perechea {n}', { n: i + 1 }) + er;
-    b.onclick = () => { sel = sel === i ? null : i; desen(); };
+    // aleasa: focusul trece pe cadru, unde sagetile o muta (mesajul de sus spune asta)
+    b.onclick = () => { sel = sel === i ? null : i; desen(); if (sel !== null) $('#harta-cal-cam-svg').focus(); };
     const x = document.createElement('button');
     x.type = 'button'; x.className = 'link-btn'; x.textContent = '✕';
     x.setAttribute('aria-label', t('Șterge perechea {n}', { n: i + 1 }));
     x.onclick = () => { cal.perechi.splice(i, 1); sel = null; proba(); };
     li.append(b, x); return li;
   }));
+  if (aveaFocus) box.querySelector('button')?.focus();
 }
 
 /* Pe plan, ca reper cand alegi punctele: unde e camera si zona pe care ar vedea-o dupa montaj
@@ -232,12 +242,23 @@ $('#harta-cal-save').onclick = async () => {
   const d = await post('/api/harta', { id: cal.plan.id, cam: cal.cam.id, calibrare: { perechi: cal.perechi } });
   if (d && !d.error) {
     const f = cal.onSalvat;
+    cal.salvat = JSON.stringify(cal.perechi);
     toast(t('Calibrarea a fost salvată.'));
     $('#harta-cal-close').click();
     f && f(d.plan);
   }
 };
-$('#harta-cal-close').onclick = () => { $('#harta-cal').classList.add('hidden'); cal = null; };
+$('#harta-cal-close').onclick = () => {
+  if (cal && (cal.astept || JSON.stringify(cal.perechi) !== cal.salvat)
+      && !confirm(t('Închizi calibrarea fără să salvezi punctele puse?'))) return;
+  $('#harta-cal').classList.add('hidden'); cal = null;
+};
+// Escape: intai deselecteaza perechea aleasa; abia apoi inchide (cu intrebare, daca e ceva nesalvat)
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !cal || sel === null) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  sel = null; desen();
+}, true);
 window.addEventListener('resize', () => { if (cal) desen(); });
 
 export { openCalibrare };

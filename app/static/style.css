@@ -101,7 +101,7 @@ header > nav::-webkit-scrollbar { display: none; }
 header > nav button { white-space: nowrap; flex: none; }
 header > nav button { display: inline-flex; align-items: center; gap: var(--s2); background: var(--line); color: var(--text-2); border: 0; padding: var(--s2) var(--s3); border-radius: var(--r1); cursor: pointer; font-size: var(--fs-md); min-height: var(--h-ctl); }
 svg.ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-#sheet-cont > button .ic { width: 22px; height: var(--h-min); display: block; }
+#sheet-cont > button .ic { width: 22px; height: 22px; display: block; }
 .doar-mobil { display: none; }
 /* foaia „Mai mult” */
 #sheet { position: fixed; inset: 0; z-index: 60; }
@@ -711,13 +711,15 @@ body.wall #wall-exit { display: block; }
   /* miniatura pe doua randuri, langa ea: numele sus, starea + modul de inregistrare jos, pe
      toata latimea ramasa (inainte numele se rupea intr-o coloana ingusta, iar starea si modul
      coborau pe randuri separate sub miniatura — audit UX 2026-11-27 U07/U17) */
+  /* modul de inregistrare langa nume, starea pe tot randul de dedesubt: pe 320 px starea avea 80 px
+     langa „Continuu” si se rupea pe 3-4 randuri (a doua trecere, U07) */
   .cam-row { grid-template-columns: 28px 64px minmax(0, 1fr) auto; column-gap: var(--s3);
-    grid-template-areas: "pick thumb name name" "pick thumb state rec"; align-items: center; row-gap: 2px; }
+    grid-template-areas: "pick thumb name rec" "pick thumb state state"; align-items: center; row-gap: 2px; }
   .cam-row > .cam-pick { grid-area: pick; }
   .cam-row > .row-thumb { grid-area: thumb; width: 64px; }
   .cam-row > .row-name { grid-area: name; }
   .cam-row > .row-state { grid-area: state; justify-self: start; min-width: 0; text-align: left; }
-  .cam-row > .row-rec { grid-area: rec; justify-self: end; align-self: start; }
+  .cam-row > .row-rec { grid-area: rec; justify-self: end; }
   .cam-row > .row-caps, .cam-row > .row-group, .cam-row > .row-ai,
   .cam-row > .row-gb, .cam-row > .row-go { display: none; }
   .cam-row-head { display: none; }
@@ -725,7 +727,10 @@ body.wall #wall-exit { display: block; }
 /* la 320-480 px numele se rupe pe randuri in loc sa fie taiat (WCAG 1.4.10, audit UX C); adresa si
    modelul (diagnostic) raman in panoul camerei — in lista conteaza numele si daca inregistreaza */
 @media (max-width: 480px) {
-  .row-name b { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+  /* cel mult doua randuri: un nume foarte lung facea randul de 108-144 px; numele intreg e in
+     titlu si in panoul camerei (a doua trecere, U07) */
+  .row-name b { white-space: normal; overflow-wrap: anywhere; text-overflow: ellipsis;
+    display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .row-name small { display: none; }
 }
 
@@ -1363,7 +1368,9 @@ body.no-admin #tab-ai { display: none !important; }   /* AI = configurare, doar 
   opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 80vw; }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast.err { border-left-color: var(--alarm-hi); }
-#toast.cu-act { pointer-events: auto; cursor: pointer; }
+#toast.show.cu-act { pointer-events: auto; cursor: pointer; }   /* doar cat se vede (audit UX V01) */
+#toast:not(.show) .toast-act { visibility: hidden; }             /* nici in ordinea Tab dupa ce dispare */
+@media (forced-colors: active) { #toast .toast-act { border: 1px solid ButtonText; } }
 #toast .toast-act { margin-left: var(--s2); min-height: var(--h-compact); padding: 4px 10px; background: var(--accent);
   color: var(--on-accent); border: 0; border-radius: var(--r1); font: inherit; font-weight: 600; cursor: pointer; }
 @media (pointer: coarse) { #toast .toast-act { min-height: var(--h-touch); } }
@@ -1921,7 +1928,7 @@ dialog#reid::backdrop { background: var(--scrim); }
   header > nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; height: var(--bara-jos); padding: 0 0 env(safe-area-inset-bottom, 0px); margin: 0;
         display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; background: var(--surface); border-top: 1px solid var(--line); flex-wrap: nowrap; }
   header > nav button { flex-direction: column; justify-content: center; gap: 2px; border-radius: 0; background: transparent; color: var(--text-3); font-size: var(--fs-xs); padding: var(--s1) 0; min-height: 56px; min-width: 0; position: relative; }
-  header > nav button .ic { display: block; width: 22px; height: var(--h-min); }
+  header > nav button .ic { display: block; width: 22px; height: 22px; }
   header > nav button.active { background: transparent; color: var(--link); }
   header > nav button.active::after { content: ""; position: absolute; top: 0; left: 20%; right: 20%; height: 2px; background: var(--accent-hi); border-radius: 0 0 2px 2px; }
   header > nav .tab-badge { position: absolute; top: 4px; left: calc(50% + 6px); }
@@ -2292,7 +2299,16 @@ body, header > nav,
   #pb .pb-controls { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: var(--s2); }
   #pb .pb-controls::-webkit-scrollbar { display: none; }
   #pb .pb-controls > * { flex: none; }
-  #pb .pb-controls.unelte-open { flex-wrap: wrap; }
+  /* „Unelte” deschis: panou peste imagine, nu un rand in plus care o impinge sub ecran (V2 U06) */
+  #pb .pb-controls { position: relative; }
+  #pb .pb-controls.unelte-open { overflow: visible; }
+  #pb .pb-controls.unelte-open .pb-unelte { position: absolute; top: 100%; left: 0; right: 0; z-index: 6;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--r1); padding: var(--s2);
+    box-shadow: var(--shadow-panel); max-height: 60dvh; overflow: auto; }
+  /* „+ camere”: lista de alegere scunda, iar grila de imagini incape in inaltimea ramasa */
+  #pb #pb-multi-list:not(.hidden) { max-height: 64px; overflow-y: auto; margin-bottom: var(--s1); }
+  #pb #player.grid { max-height: calc(100dvh - var(--bara-jos) - 110px); overflow-y: auto; }
+  #pb:has(#pb-multi-list:not(.hidden)) #player { max-height: calc(100dvh - var(--bara-jos) - 180px); }
   #pb #pb-cam { max-width: 38vw; }
   #pb #pb-info { display: none; }
   #pb .pb-left { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
@@ -2355,3 +2371,7 @@ body, header > nav,
     transform: translateY(-12px); }
   #toast.show { transform: translateY(0); }
 }
+/* „Export 30 s” arata ca celelalte comenzi din meniul fisei, nu ca o legatura (V07) */
+.fisa-mai-lista > a { display: flex; align-items: center; min-height: var(--h-compact); padding: var(--s1) var(--s3);
+  border-radius: var(--r1); background: var(--surface); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.fisa-verdict .fisa-urm:disabled { background: var(--surface-2); border-color: var(--line); color: var(--text-3); cursor: default; }

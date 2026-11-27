@@ -59,3 +59,16 @@ def test_setarile_se_recitesc_doar_cand_fisierul_se_schimba(monkeypatch, tmp_pat
     tmp.write_text(json.dumps({"incident_gap_sec": 333}))
     os.replace(tmp, f)
     assert settings.get("incident_gap_sec") == 333
+
+
+def test_setarile_modificabile_se_dau_ca_o_copie(monkeypatch, tmp_path):
+    """Fisierul parsat e refolosit: cine modifica pe loc o lista primita nu-l strica pentru
+    ceilalti (a doua trecere UX, V09)."""
+    import settings
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"notify_labels": ["person"]}))
+    monkeypatch.setattr(settings, "FILE", str(f))
+    monkeypatch.setattr(settings, "_cache", (None, None))
+    settings.get("notify_labels").append("car")
+    settings.load()["notify_labels"].append("dog")
+    assert settings.get("notify_labels") == ["person"]

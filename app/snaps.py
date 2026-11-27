@@ -129,7 +129,7 @@ def list_day(day, limit=None):
 
 _index = {}          # zi -> (moment, {cam: [(secunda_din_zi, fisier), ...] sortat})
 _INDEX_TTL = 30      # ziua de azi primeste cadre noi
-_INDEX_TTL_VECHI = 600   # zilele trecute se schimba doar la retentie
+_INDEX_TTL_VECHI = 180   # zilele trecute se schimba doar la retentie (dupa ea, poze lipsa cel mult 3 min)
 _INDEX_MAX = 40      # zile tinute minte; cele mai vechi folosite ies primele
 
 

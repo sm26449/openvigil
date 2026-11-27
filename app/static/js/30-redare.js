@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, DET_RO, GO2RTC, HD_MODE, JOB_STARE_RO, LIMBA, bindMore, html, icon, lista, runJob, streamEl, t, toast } from './00-core.js';
+import { $, bindMore, campInvalid, DET_RO, GO2RTC, HD_MODE, html, icon, JOB_STARE_RO, LIMBA, lista, runJob, streamEl, t, toast } from './00-core.js';
 import { pbHash, setHash } from './05-navigare.js';
 import { loadCameras, post } from './10-live.js';
 import { hdCam } from './20-hd.js';
@@ -829,11 +829,11 @@ $('#exp-btn').onclick = () => {
   const ch = +$('#pb-cam').value;
   const date = $('#pb-date').value;
   const a = $('#exp-a').value, b = $('#exp-b').value;
-  if (!date || !a || !b) { toast(t('Alege data și intervalul (de la / până la).'), true); return; }
+  if (!date || !a || !b) { campInvalid(!date ? $('#pb-date') : !a ? $('#exp-a') : $('#exp-b'), t('Alege data și intervalul (de la / până la).')); return; }
   const c = (t) => date.replace(/-/g, '') + 'T' + t.replace(/:/g, '').padEnd(6, '0') + 'Z';
   const secs = (t) => t.split(':').reduce((x, y) => x * 60 + +y, 0);
   const dur = secs(b) - secs(a);
-  if (dur <= 0 || dur > 1800) { toast(t('Interval invalid (max 30 minute).'), true); return; }
+  if (dur <= 0 || dur > 1800) { campInvalid($('#exp-b'), t('Interval invalid (max 30 minute).')); return; }
   $('#pb-info').textContent = t('Export în coada... (la camerele NVR durează ~cât clipul)');
   const wm = $('#exp-wm') && $('#exp-wm').checked ? '&watermark=1' : '';
   runJob(`/api/export?channel=${ch}&start=${c(a)}&end=${c(b)}${wm}`, {}, {

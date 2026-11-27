@@ -2853,7 +2853,12 @@
   "De la tastatură: Tab pe cadru, săgețile mută ținta, Enter pune punctul; apoi la fel pe plan. Alege o pereche din listă ca s-o muți cu săgețile.": "With the keyboard: Tab to the frame, the arrow keys move the target, Enter places the point; then the same on the plan. Pick a pair from the list to move it with the arrow keys.",
   "Punctele din cadru: săgețile mută ținta, Enter pune punctul": "Points in the frame: the arrow keys move the target, Enter places the point",
   "Punctele de pe plan: săgețile mută ținta, Enter pune punctul": "Points on the plan: the arrow keys move the target, Enter places the point",
-  "De la tastatură: săgețile mută ținta (Shift = pas mare), Spațiu pune colțul.": "With the keyboard: the arrow keys move the target (Shift = big step), Space places the corner.",
   "+ Colț la țintă": "+ Corner at target",
-  "Atinge ca să închizi": "Tap to dismiss"
+  "Atinge ca să închizi": "Tap to dismiss",
+  "(din incidentele de după {data})": "(from the incidents since {data})",
+  "Nu mai sunt incidente netratate în listă": "No more untreated incidents in the list",
+  "Camera din legătură nu e disponibilă pentru acest cont.": "The linked camera is not available for this account.",
+  "Programul e doar pentru administrator. Ești pe Live.": "The schedule is for administrators only. You are on Live.",
+  "Închizi calibrarea fără să salvezi punctele puse?": "Close the calibration without saving the points you placed?",
+  "De la tastatură: săgețile mută ținta (Shift = pas mare), Enter pe „+ Colț la țintă” pune colțul.": "With the keyboard: the arrow keys move the target (Shift = big step), Enter on “+ Corner at target” places the corner."
 }

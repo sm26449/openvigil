@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, ADMIN, DET_RO, LIMBA, ME, esc, html, lista, numeCam, raw, runJob, t, toast, fdia } from './00-core.js';
+import { $, ADMIN, campInvalid, DET_RO, esc, fdia, html, LIMBA, lista, ME, numeCam, raw, runJob, t, toast } from './00-core.js';
 import { loadCameras, post } from './10-live.js';
 import { hdGoLive } from './20-hd.js';
 import { AL_ICO } from './40-evenimente.js';
@@ -309,7 +309,7 @@ $('#u-role') && ($('#u-role').onchange = () => buildUserScope());
 
 $('#u-save') && ($('#u-save').onclick = async () => {
   const name = $('#u-name').value.trim();
-  if (!name) { toast(t('Scrie numele utilizatorului.'), true); return; }
+  if (!name) { campInvalid($('#u-name'), t('Scrie numele utilizatorului.')); return; }
   const body = {
     user: name,
     pass: $('#u-pass').value || undefined,

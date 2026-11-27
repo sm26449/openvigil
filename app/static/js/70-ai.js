@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, DET_RO, EV_RO, html, lista, numeCam, raw, t, toast } from './00-core.js';
+import { $, campInvalid, DET_RO, EV_RO, html, lista, numeCam, raw, t, toast } from './00-core.js';
 import { MOD_ICO, setHash } from './05-navigare.js';
 import { post } from './10-live.js';
 import { wireClips } from './40-evenimente.js';
@@ -118,7 +118,7 @@ async function loadFaces() {
       const rel = box.dataset.rel;
       box.querySelector('.fc-name-btn').onclick = async () => {
         const name = box.querySelector('input').value.trim();
-        if (!name) { toast(t('Scrie numele persoanei.'), true); return; }
+        if (!name) { campInvalid(box.querySelector('input'), t('Scrie numele persoanei.')); return; }
         const r = await post('/api/faces/enroll', { name, rel });
         if (r && !r.error) { flash('#fc-msg', t('"{nume}" învățat ✓', { nume: r.name })); loadFaces(); }
       };
@@ -134,7 +134,7 @@ async function loadFaces() {
 $('#fc-file') && ($('#fc-file').onchange = () => {
   const name = $('#fc-name').value.trim();
   const f = $('#fc-file').files[0];
-  if (!name) { toast(t('Scrie întâi numele persoanei.'), true); $('#fc-file').value = ''; return; }
+  if (!name) { campInvalid($('#fc-name'), t('Scrie întâi numele persoanei.')); $('#fc-file').value = ''; return; }
   if (!f) return;
   const rd = new FileReader();
   rd.onload = async () => {

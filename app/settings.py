@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Setari editabile din UI, persistate in data/settings.json (chmod 600 — contine parole).
 Fallback la valorile din config.py pentru instalarile existente."""
+import copy
 import os
 import threading
 
@@ -224,10 +225,17 @@ def _saved():
     return saved
 
 
+def _copie(v):
+    """Valorile modificabile (liste, dictionare) se dau ca o copie: fisierul parsat e refolosit
+    intre apelanti, iar primul care ar modifica pe loc ce a primit l-ar strica pentru toti
+    (audit UX 2026-11-27 V09). Scalarii se dau direct."""
+    return copy.deepcopy(v) if isinstance(v, (dict, list)) else v
+
+
 def _read():
     """Config complet de pe disc (fara lock — apelantul il detine daca e nevoie)."""
-    saved = _saved()
-    out = dict(DEFAULTS)
+    saved = {k: _copie(v) for k, v in _saved().items()}
+    out = {k: _copie(v) for k, v in DEFAULTS.items()}
     out.update({k: v for k, v in saved.items() if k in DEFAULTS})
     return out
 
@@ -238,7 +246,10 @@ def load():
 
 
 def get(key):
-    return load()[key]
+    # o singura cheie: fara copia intregii configuratii (lista de incidente o cere de ~2400 de ori)
+    with _lock:
+        saved = _saved()
+        return _copie(saved[key] if key in saved and key in DEFAULTS else DEFAULTS[key])
 
 
 def nvr_retras():

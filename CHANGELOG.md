@@ -42,7 +42,14 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   incidentele netratate acopereau peste 8 zile, deci se refăcea la fiecare cerere, iar setările se
   reciteau de pe disc de trei ori pe eveniment. Interfața face o singură cerere odată (lista „de
   tratat” ține și insigna), iar un răspuns întârziat nu mai suprascrie unul nou.
-- **Alarma critică spune camera** și are butonul *Vezi incidentul*, care deschide fișa.
+- **Alarma critică spune camera** și are butonul *Vezi incidentul*, care deschide fișa. Sună doar
+  pentru criticele apărute după deschiderea aplicației (cele deja netratate le arată insigna), cu
+  data când nu e de azi; după ce dispare nu mai prinde atingeri, iar o atingere pe ea o închide.
+- **Mesajele apar și peste ferestre:** cu fișa deschisă, o eroare se vede în fișă, nu sub voal.
+  Erorile stau 6 s; la validare, focusul merge pe câmpul greșit. O cerere de incidente agățată
+  expiră după 20 s și apare ca „indisponibil”, în loc să oprească sondarea fără semn.
+- **„N de tratat” spune de când:** când coada depășește fereastra de 800 de incidente, numărul
+  arată de la ce dată e calculat.
 - **Erorile nu mai deschid ferestre `alert()` ale browserului:** apar ca mesaje în aplicație.
 - **Redare pe telefonul culcat:** imaginea ocupa o bandă de ~55 px sub bare. Acum comenzile stau pe
   un singur rând, imaginea în stânga cât permite ecranul, transportul și linia de timp în dreapta.
@@ -60,6 +67,13 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Calibrarea și limita proprietății merg și de la tastatură:** țintă mutată cu săgețile, Enter /
   Spațiu pune punctul, lista perechilor (alegi una și o muți, sau o ștergi).
 - **Pagina publică de verificare** spune exact ce lipsește când nu alegi nici fișier, nici amprentă.
+- **Finisaje după a doua trecere a auditului:** *Următorul* din fișă trece și prin grupuri și spune
+  când lista s-a terminat; meniul fișei se închide la clic în afară și la Escape; Înapoi închide
+  fișa. `#hd/…` către o cameră nevăzută și `#program` pentru non-admini spun de ce nu s-au deschis.
+  Calibrarea: lista perechilor se poate parcurge cu Tab, Escape întâi deselectează, iar închiderea
+  cu puncte nesalvate cere confirmare; la limita proprietății focusul trece singur pe pasul următor.
+  Redare culcat: *Unelte* se deschide peste imagine, iar cu *+ camere* imaginea încape în ecran. Pe
+  telefon, numele foarte lungi din lista de camere se opresc la două rânduri.
 - **Un singur set de culori, umbre și înălțimi în interfață.** Textul pe butoane și peste video,
   fundalul video, voalurile de sub ferestre (5 nuanțe → 2), umbrele (3 roluri) și înălțimile
   controalelor (24 / 32 / 36 / 44 px) vin din variabile; dispar patru variabile folosite fără să fi

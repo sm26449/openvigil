@@ -705,42 +705,58 @@ async function scenGR(browser) {
   } finally { await app.close(); }
 }
 
-// ---- TE: triajul la eroare (audit UX 2026-11-27 U01/U02/U12) ----
+// ---- TE: triajul la eroare (audit UX 2026-11-27 U01/U02/U12; a doua trecere V01/V03) ----
 async function scenTE(browser) {
-  console.log('\n== TE. Triajul la eroare: indisponibil, nu „Liniște” ==');
+  console.log('\n== TE. Triajul la eroare: indisponibil, nu „Liniște”; alarma doar pentru critice noi ==');
   let stare = 'ok';
+  const vechi = { id: 'c0', tip: 'intrus', cam: 1, sev: 'critic', stare: 'nou', t: '2026-11-25 03:12:00', eticheta: 'person' };
   const crit = { id: 'c1', tip: 'intrus', cam: 1, sev: 'critic', stare: 'nou', t: '2026-11-27 03:12:00', eticheta: 'person' };
+  let lista = [vechi];
   const app = await openApp(browser, { api: {
-    '/api/incidents': () => (stare === 'ok' ? { incidente: [crit], counts: { noi: 1, critic_noi: 1 } } : err500()),
+    '/api/incidents': () => (stare === 'ok' ? { incidente: lista, counts: { noi: lista.length, critic_noi: lista.length, critic_ids: lista.map((x) => x.id) } } : err500()),
   } });
   const { page } = app;
   try {
-    await page.waitForSelector('#toast.show .toast-act', { timeout: 6000 });
-    const t0 = await page.evaluate(() => ({ txt: document.querySelector('#toast').textContent,
-      fisa: !!document.querySelector('#toast .toast-act').dataset.fisa }));
-    (/CRITIC/.test(t0.txt) && t0.txt.includes('·') && t0.fisa) ? ok(`alarma critica numeste camera si duce la fisa: „${t0.txt}”`) : bad('TE', 'toast ' + JSON.stringify(t0));
-    await page.evaluate(() => { location.hash = '#ev/inc'; document.querySelector('#toast').textContent = ''; });
+    await page.waitForTimeout(1500);
+    const t0 = await page.evaluate(() => (document.querySelector('#toast') || {}).textContent || '');
+    !/CRITIC/.test(t0) ? ok('la deschidere, un critic deja netratat nu mai suna (insigna il arata)') : bad('TE', 'alarma la incarcare: ' + t0);
+    lista = [crit, vechi];                       // apare un critic NOU: alarma la urmatoarea sondare
+    await page.waitForSelector('#toast.show .toast-act', { timeout: 9000 });
+    const t1 = await page.evaluate(() => ({ txt: document.querySelector('#toast').textContent,
+      fisa: JSON.parse(document.querySelector('#toast .toast-act').dataset.fisa || '{}').id }));
+    (/CRITIC/.test(t1.txt) && t1.txt.includes('·') && t1.fisa === 'c1') ? ok(`criticul nou: camera + drum la fisa lui: „${t1.txt}”`) : bad('TE', 'toast ' + JSON.stringify(t1));
+    // atingerea il inchide si nu mai prinde clicuri (V01: caseta invizibila deschidea fisa)
+    await page.click('#toast', { position: { x: 6, y: 6 } });
+    await page.waitForTimeout(400);
+    const v = await page.evaluate(() => { const e = document.querySelector('#toast');
+      return { pe: getComputedStyle(e).pointerEvents, btn: !!e.querySelector('.toast-act'), show: e.classList.contains('show') }; });
+    (!v.show && v.pe === 'none' && !v.btn) ? ok('mesajul inchis nu mai prinde clicuri si nu mai are buton') : bad('TE', 'V01 ' + JSON.stringify(v));
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
     await page.waitForSelector('#inc-list .inc-card', { timeout: 6000 });
     stare = 'err';
-    // sondarea automata (6 s): lista vazuta ramane, cu ora ei
     await page.waitForSelector('#inc-info .inc-eroare', { timeout: 9000 });
     const a = await page.evaluate(() => ({ info: document.querySelector('#inc-info').textContent,
       carduri: document.querySelectorAll('#inc-list .inc-card').length,
-      badge: !document.querySelector('#inc-badge').classList.contains('hidden') }));
-    (a.carduri === 1 && /lista e cea de la/.test(a.info) && a.badge) ? ok('la eroare in sondare lista si insigna raman, cu ora ultimei actualizari') : bad('TE', JSON.stringify(a));
-    // o cerere noua (filtru) care pica: mesaj de indisponibil, NU „Liniște”
+      badge: !document.querySelector('#inc-badge').classList.contains('hidden'),
+      vechi: document.querySelector('#inc-badge').classList.contains('vechi') }));
+    (a.carduri === 2 && /lista e cea de la/.test(a.info) && a.badge && a.vechi) ? ok('la eroare in sondare lista si insigna raman (insigna marcata veche), cu ora') : bad('TE', JSON.stringify(a));
     await page.click('#inc-filter button[data-f="noi"]');
     await page.waitForFunction(() => /nu s-au putut încărca/.test(document.querySelector('#inc-info').textContent), null, { timeout: 6000 });
-    const b = await page.evaluate(() => ({ lista: document.querySelector('#inc-list').textContent,
-      retry: !!document.querySelector('#inc-retry') }));
+    const b = await page.evaluate(() => ({ lista: document.querySelector('#inc-list').textContent, retry: !!document.querySelector('#inc-retry') }));
     (!/Liniște/.test(b.lista) && b.retry) ? ok('500 = „nu s-au putut încărca” + Reîncearcă, fara „Liniște”') : bad('TE', JSON.stringify(b));
     stare = 'ok';
+    await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
     await page.click('#inc-retry');
     await page.waitForSelector('#inc-list .inc-card', { timeout: 6000 });
     await page.waitForTimeout(400);
-    const c = await page.evaluate(() => ({ info: document.querySelector('#inc-info').textContent,
-      toast: (document.querySelector('#toast') || {}).textContent || '' }));
-    (/1 de tratat/.test(c.info) && !/CRITIC/.test(c.toast)) ? ok('la revenire: lista refacuta, acelasi critic nu mai suna') : bad('TE', JSON.stringify(c));
+    const c = await page.evaluate(() => ({ info: document.querySelector('#inc-info').textContent, toast: (document.querySelector('#toast') || {}).textContent || '' }));
+    (/2 de tratat/.test(c.info) && !/CRITIC/.test(c.toast)) ? ok('la revenire: lista refacuta, acelasi critic nu mai suna') : bad('TE', JSON.stringify(c));
+    // V02: un mesaj de eroare cu fisa deschisa apare IN fisa (deasupra voalului), nu sub ea
+    await page.click('#inc-list .inc-card[data-id="c1"] .fisa-btn');
+    await page.waitForSelector('dialog#fisa[open]');
+    const inFisa = await page.evaluate(async () => { const m = await import('/js/00-core.js'); m.toast('eroare de proba', true);
+      return !!document.querySelector('dialog#fisa #toast.show'); });
+    inFisa ? ok('cu fisa deschisa, mesajul de eroare apare in ea, deasupra voalului') : bad('TE', 'V02: toast in afara fisei');
   } finally { await app.close(); }
 }
 

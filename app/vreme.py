@@ -64,7 +64,7 @@ def cod_stare(cod):
 
 
 def locatie():
-    s = settings.load()
+    s = {k: settings.get(k) for k in ("locatie_lat", "locatie_lon", "locatie_nume")}   # fara copia intregii configuratii
     try:
         lat, lon = float(s.get("locatie_lat")), float(s.get("locatie_lon"))
     except (TypeError, ValueError):

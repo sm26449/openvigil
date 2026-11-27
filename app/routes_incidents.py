@@ -35,7 +35,8 @@ def api_incidents():
     (incidents.coborate_acasa). Filtrata pe camerele vizibile (operator/viewer)."""
     vis = _visible_ids()
     # un singur calcul al cozii (jurnal + severitate + stare) pentru lista SI numaratoare
-    toate = incidents_mod.feed(limit=None, visible=vis)
+    fereastra = {}
+    toate = incidents_mod.feed(limit=None, visible=vis, info=fereastra)
     if request.args.get("acasa"):
         lista = incidents_mod.coborate_acasa(visible=vis)
     elif request.args.get("propuse"):
@@ -46,6 +47,8 @@ def api_incidents():
         lista = [e for e in toate if e["stare"] == "nou"] if request.args.get("noi") else toate
     pagina = lista[:min(480, max(1, request.args.get("limit", 60, type=int)))]
     counts = incidents_mod.counts(visible=vis, toate=toate)
+    counts["complet"] = not fereastra.get("plin")      # altfel: „N” = din cele mai noi, nu toata coada
+    counts["de_la"] = fereastra.get("de_la", "")
     if (current_user() or {}).get("role") == "admin":
         counts["propuse"] = len(incidents_mod.propuneri(visible=vis))   # aceeasi lista ca filtrul
     return jsonify({

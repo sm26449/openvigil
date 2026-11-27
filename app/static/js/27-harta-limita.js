@@ -107,7 +107,10 @@ async function inchide() {
   if (!desen || desen.length < 3) { toast(t('Limita are nevoie de cel puțin 3 colțuri'), true); return; }
   const puncte = desen;
   desen = null;
-  if (await salveaza({ puncte, laturi: {} })) toast(t('Limita a fost salvată — scrie acum lungimile laturilor pe care le știi.'));
+  if (await salveaza({ puncte, laturi: {} })) {
+    toast(t('Limita a fost salvată — scrie acum lungimile laturilor pe care le știi.'));
+    setTimeout(() => $('#harta-limita .hl-m')?.focus(), 0);   // pasul urmator: prima latura
+  }
   else ctx.reda();
 }
 function adaugaColt(f) {
@@ -123,6 +126,9 @@ function porneste() {
   ctx.alteModuri();
   desen = []; tinta = [0.5, 0.5];
   ctx.reda();
+  // focusul pe „+ Colț la țintă”: altfel ramanea pe butonul din bara, iar Spatiu il apasa pe el si
+  // iesea din trasare (audit UX, a doua trecere, U09)
+  setTimeout(() => $('#hl-adauga')?.focus(), 0);
 }
 
 // trasarea si tragerea colturilor, prinse in faza de captura: nu ajung la marcajele camerelor
@@ -181,7 +187,7 @@ function limitaPanou(p) {
     panouCheie = cheie;
     box.querySelector('.hl-corp').innerHTML = desen
       ? html`<p class="hint">${t('Clic pe colțurile proprietății, în ordine. Închide pe primul colț sau cu Enter; Backspace șterge ultimul colț, Esc renunță.')}
-          ${t('De la tastatură: săgețile mută ținta (Shift = pas mare), Spațiu pune colțul.')}</p>
+          ${t('De la tastatură: săgețile mută ținta (Shift = pas mare), Enter pe „+ Colț la țintă” pune colțul.')}</p>
           <div class="hl-btns"><button type="button" id="hl-adauga">${t('+ Colț la țintă')}</button><button type="button" id="hl-inchide">${t('Închide limita')}</button><button type="button" id="hl-renunta">${t('Renunță')}</button></div>`
       : !n ? html`<p class="hint">${t('Trasează conturul proprietății și scrie lungimile laturilor pe care le știi: din ele se calculează scara planului (corectată și pentru o schiță deformată), unghiurile colțurilor și suprafața.')}</p>
           <div class="hl-btns"><button type="button" id="hl-start">${t('Trasează limita')}</button></div>`

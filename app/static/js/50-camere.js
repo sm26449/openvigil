@@ -447,6 +447,7 @@ function buildCamsTable() {
 
     const nm = document.createElement('span');
     nm.className = 'row-name';
+    nm.title = c.name;   // pe telefon numele se taie la doua randuri
     nm.innerHTML = html`<b>${c.name}</b><small>${c.ip}${c.model ? ' · ' + c.model : ''}${c.vendor === 'onvif' ? ' · ONVIF' : ''}</small>`;
 
     const grp = document.createElement('span');

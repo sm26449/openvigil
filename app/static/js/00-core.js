@@ -56,8 +56,13 @@ function toast(msg, err = false, urgent = false, act = null) {
   if (!el) {
     el = document.createElement('div');
     el.id = 'toast';
-    document.body.appendChild(el);
   }
+  // o fereastra nativa deschisa (showModal) face restul paginii inert si o acopera cu voalul ei:
+  // mesajul se muta in ea cat e deschisa, altfel o eroare la „Confirmat” din fisa era ilizibila
+  // (audit UX 2026-11-27 V02); fara fereastra, sta in body
+  const modale = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal'));
+  const gazda = modale.at(-1) || document.body;
+  if (el.parentNode !== gazda) gazda.appendChild(el);
   // cititoarele de ecran: status (politicos) pentru mesaje, alert pentru erori si critice
   el.setAttribute('role', err || urgent ? 'alert' : 'status');
   el.setAttribute('aria-live', err || urgent ? 'assertive' : 'polite');
@@ -66,27 +71,50 @@ function toast(msg, err = false, urgent = false, act = null) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'toast-act'; b.textContent = act.text;
     Object.assign(b.dataset, act.dataset || {});
-    b.addEventListener('click', () => el.classList.remove('show'));
+    b.addEventListener('click', () => ascundeToast(el));
     el.append(' ', b);
   }
   // cu buton, mesajul sta 12 s si poate acoperi comenzi (pe telefonul culcat): o atingere pe el
   // il inchide, butonul lui isi face treaba
-  el.onclick = act ? (e) => { if (!e.target.closest('.toast-act')) el.classList.remove('show'); } : null;
+  el.onclick = act ? (e) => { if (!e.target.closest('.toast-act')) ascundeToast(el); } : null;
   el.title = act ? t('Atinge ca să închizi') : '';
   el.classList.toggle('err', !!err);
   el.classList.toggle('cu-act', !!act);
   el.classList.add('show');
   clearTimeout(_toastT);
-  _toastT = setTimeout(() => el.classList.remove('show'), act ? 12000 : 3200);
+  // erorile stau mai mult (6 s): inainte erau ferestre alert() care asteptau omul
+  _toastT = setTimeout(() => ascundeToast(el), act ? 12000 : err ? 6000 : 3200);
+}
+// ascuns = si scos din interactiune: caseta invizibila ramanea clicabila peste „Caută” / „Unelte”
+// si butonul ei deschidea fisa (audit UX V01); dupa estompare plecam si butonul
+function ascundeToast(el) {
+  el.classList.remove('show', 'cu-act');
+  el.onclick = null;
+  setTimeout(() => { if (!el.classList.contains('show')) el.querySelector('.toast-act')?.remove(); }, 250);
 }
 
 // GET JSON care NU confunda o eroare cu un raspuns gol: HTTP != 2xx sau o forma neasteptata
-// arunca, iar apelantul arata „indisponibil”, nu „nimic” (audit UX 2026-11-27 U01/U04).
-async function citesteJson(url, valid = null) {
-  const r = await fetch(url);
-  const d = r.ok ? await r.json() : null;
-  if (!d || d.error || (valid && !valid(d))) throw new Error(t('Eroare {status}', { status: r.status }));
-  return d;
+// arunca, iar apelantul arata „indisponibil”, nu „nimic” (audit UX 2026-11-27 U01/U04). Cu termen:
+// o cerere agatata (retea mobila, proxy) tinea sondarea oprita la nesfarsit, fara semn (V04).
+async function citesteJson(url, valid = null, termenMs = 20000) {
+  const ctl = new AbortController();
+  const tm = setTimeout(() => ctl.abort(), termenMs);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    const d = r.ok ? await r.json() : null;
+    if (!d || d.error || (valid && !valid(d))) throw new Error(t('Eroare {status}', { status: r.status }));
+    return d;
+  } finally { clearTimeout(tm); }
+}
+
+// camp invalid intr-un formular: focus pe el, marcat pentru cititorul de ecran, mesajul ca eroare
+// (inainte un toast de 3 s, departe de camp, cu focusul ramas pe buton — audit UX V06)
+function campInvalid(el, msg) {
+  toast(msg, true);
+  if (!el) return;
+  el.setAttribute('aria-invalid', 'true');
+  el.focus();
+  el.addEventListener('input', () => el.removeAttribute('aria-invalid'), { once: true });
 }
 
 /* ---------- limba interfetei ----------
@@ -453,4 +481,4 @@ for (const sel of document.querySelectorAll('select[multiple]')) bifeMultiple(se
 
 // numele camerei pentru afisare; „cam N” doar daca a disparut din configurare (audit UX-D)
 const numeCam = (id) => (S.cameras.find((c) => c.id === +id) || {}).name || t('cam {id}', { id });
-export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, citesteJson, clipReady, esc, fdia, gridFrame, html, icon, lista, numeCam, raw, runJob, streamEl, t, talkStart, talkStop, toast };
+export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, campInvalid, citesteJson, clipReady, esc, fdia, gridFrame, html, icon, lista, numeCam, raw, runJob, streamEl, t, talkStart, talkStop, toast };

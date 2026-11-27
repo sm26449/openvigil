@@ -63,6 +63,20 @@ def test_counts():
     _seed()
     c = incidents.counts()
     assert c["noi"] == 2 and c["critic_noi"] == 1
+    # id-ul criticului netratat: interfata detecteaza un critic nou din orice filtru (UX U03)
+    assert len(c["critic_ids"]) == 1
+
+
+def test_feed_spune_daca_fereastra_e_plina(monkeypatch):
+    """„N de tratat” vine din cele mai noi FEED_FEREASTRA evenimente; cu fereastra plina,
+    interfata spune de la ce data (a doua trecere UX, V05)."""
+    _seed()
+    info = {}
+    incidents.feed(limit=None, info=info)
+    assert info["plin"] is False and info["de_la"]
+    monkeypatch.setattr(incidents, "FEED_FEREASTRA", 1)
+    incidents.feed(limit=None, info=info)
+    assert info["plin"] is True
 
 
 def test_resolve_recent_auto_rezolva_offline():

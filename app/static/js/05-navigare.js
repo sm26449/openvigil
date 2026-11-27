@@ -9,7 +9,7 @@ import { ZOOM_MAX_MS, pollEvents, post } from './10-live.js';
 import { closeHD, hdCam, hdIsLive, openHD } from './20-hd.js';
 import { loadHarta } from './25-harta.js';
 import { localDay, pbDate, pbPos, playFrom, searchRecordings } from './30-redare.js';
-import { incFilterActiv, initView, loadAlarms, loadIncidents, loadJournal, refreshIncBadge } from './40-evenimente.js';
+import { initView, loadAlarms, loadIncidents, loadJournal, refreshIncBadge } from './40-evenimente.js';
 import { closeCamPanel, openSanatate, pulseData } from './50-camere.js';
 import { openProgram } from './65-program.js';
 import { meDlg } from './60-setari.js';
@@ -157,10 +157,17 @@ async function routeHash() {
     if (view === 'hd' && a) {
       const cam = S.cameras.find((x) => x.id === +a);
       show('live', false);
+      // camera stearsa sau nevazuta de cont: spunem de ce ramai pe Live (audit UX V08)
+      if (!cam) { setHash('#live'); toast(t('Camera din legătură nu e disponibilă pentru acest cont.'), true); return; }
       if (cam && (!hdCam || hdCam.id !== cam.id)) openHD(cam, true);
       return;
     }
     if (view === 'ev' || EV_ALIAS[view]) { showEv(EV_ALIAS[view] || a || evPane, false); return; }
+    if (view === 'program') {   // fereastra de program (admin), si din legatura
+      setHash('#live'); show('live', false);
+      if (ADMIN) openProgram(); else toast(t('Programul e doar pentru administrator. Ești pe Live.'), true);
+      return;
+    }
     if (!VIEWS.includes(view)) return;
     // o legatura primita de la un admin (#set/notif, #ai/config, #cams) deschidea pentru operator /
     // viewer scheletul formularelor de administrare; serverul refuza oricum scrierile, dar ecranul
@@ -203,6 +210,8 @@ window.addEventListener('hashchange', routeHash);
 window.addEventListener('popstate', (e) => {
   if (S.popIgnora) { const r = S.popIgnora; S.popIgnora = null; r(); return; }   // back()-ul din closeHD
   if (hdCam && !(e.state && e.state.hd)) { closeHD(true); return; }
+  // fisa (dialog nativ) nu ramane deschisa peste ecranul la care te-a dus Inapoi (audit UX V07)
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
   routeHash();
 });
 /* ---------- taste: Esc inchide orice overlay, sagetile rotesc camera in HD ----------
@@ -426,9 +435,8 @@ if (CAN_ACT) {
   // Lista se reincarca nedistructiv (nu se reconstruieste daca nimic nu s-a schimbat).
   setInterval(() => {
     if (document.hidden) return;
-    const lista = evPaneVisible('inc');
-    if (lista) loadIncidents(true);
-    if (!lista || incFilterActiv() !== 'noi') refreshIncBadge();
+    // lista deschisa (pe orice filtru) tine si insigna; altfel doar insigna
+    if (evPaneVisible('inc')) loadIncidents(true); else refreshIncBadge();
   }, 6000);
 } else {
   // viewerul nu face triaj: sub-panoul "De tratat" dispare, Evenimente se deschide pe Jurnal

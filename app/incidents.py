@@ -265,9 +265,14 @@ def annotate(events):
     return events
 
 
-def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None):
+FEED_FEREASTRA = 800   # cele mai noi evenimente (sev >= prag) din care se face coada
+
+
+def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None, info=None):
     """Incidentele recente, prioritizate: critic inaintea atentiei, apoi cele mai noi.
-    visible = None (tot) sau multime de camere permise (operator restrans)."""
+    visible = None (tot) sau multime de camere permise (operator restrans). `info` (dict, optional)
+    primeste {"plin": fereastra de FEED_FEREASTRA a fost plina, "de_la": cel mai vechi moment}:
+    cu fereastra plina, coada nu e completa si interfata spune asta (audit UX V05)."""
     import rules
     prag = rules.SEV_RANK.get(min_sev, 0)
     evs = []
@@ -277,7 +282,11 @@ def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None):
     # restrictia pe camere IN interogare, inainte de limita: altfel camerele altora umpleau
     # fereastra si incidentele camerelor operatorului nu mai apareau (audit F2)
     cams = sorted(visible) if visible is not None else None
-    for e in rules.journal(limit=800, min_sev=min_sev, cams=cams):
+    brute = rules.journal(limit=FEED_FEREASTRA, min_sev=min_sev, cams=cams)
+    if info is not None:
+        info["plin"] = len(brute) >= FEED_FEREASTRA
+        info["de_la"] = min((e.get("t", "") for e in brute), default="")
+    for e in brute:
         e["sev"] = rules.event_severity(e)   # recalcul retroactiv (rafinarea logicii)
         if rules.SEV_RANK.get(e["sev"], 0) < prag:
             continue
@@ -665,6 +674,9 @@ def aproba(ids, admin, da=True, revs=None):
     return sum(len(v) for v in grupe.values()), depasite
 
 
+CRITIC_IDS_MAX = 300
+
+
 def counts(visible=None, toate=None):
     """{noi, critic_noi} — pentru badge-ul de pe tab si alarma. `toate` = feed-ul deja calculat
     (fara limita), ca /api/incidents sa nu-l refaca a doua oara; inainte numaratoarea se oprea
@@ -672,5 +684,7 @@ def counts(visible=None, toate=None):
     if toate is None:
         toate = feed(limit=None, visible=visible)
     fresh = [e for e in toate if e.get("stare") == "nou"]
-    return {"noi": len(fresh),
-            "critic_noi": sum(1 for e in fresh if e.get("sev") == "critic")}
+    critice = [e["id"] for e in fresh if e.get("sev") == "critic" and e.get("id")]
+    # id-urile criticelor netratate: interfata detecteaza un critic NOU din orice raspuns al
+    # listei (orice filtru), fara o a doua sondare doar pentru insigna (audit UX U03)
+    return {"noi": len(fresh), "critic_noi": len(critice), "critic_ids": critice[:CRITIC_IDS_MAX]}
