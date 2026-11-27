@@ -41,6 +41,21 @@ Capturile sunt făcute în modul demo (camere sintetice), deci nu arată nicio c
 - **Pe telefon: glisare.** Pe un incident netratat, glisează **spre dreapta** ca să-l confirmi
   sau **spre stânga** pentru alarmă falsă. Apare **Anulează** câteva secunde, dacă ai greșit.
   Butoanele rămân; glisarea e doar o scurtătură.
+- **Fișa incidentului, în ordinea în care lucrezi.** Sus verdictul (**✓ Confirmat** / **✕ Fals**),
+  apoi **Următorul ›**, care deschide incidentul netratat de după; **▶ Redă momentul** și **Clip**
+  pentru dovadă; exportul, dosarul, căutarea pe toate camerele și **🖨 Tipărește** stau în meniul
+  **Probe și altele**.
+- **Filtrul „Acasă”.** Arată oamenii pe care doar modul „acasă” i-a coborât sub pragul de incident
+  (pe „plecat” ar fi fost incidente), ca să-i poți marca din timp și filtrul să învețe.
+- **Verdictele învață filtrul, cu aprobare.** Un „fals” sau „confirmat” pe un episod sau un intrus
+  intră în filtrul învățat al camerei. Verdictele operatorilor așteaptă aprobarea unui administrator
+  în filtrul **De aprobat** (vizibil doar adminului, când are ce aproba); butoanele de lot spun câte
+  propuneri aprobă.
+- **Când serverul nu răspunde,** lista spune că incidentele nu s-au putut încărca, cu
+  **Reîncearcă**, în loc de „Liniște”. Alarma critică numește camera și are **Vezi incidentul**.
+- **Aceeași mașină, mai multe camere.** Camerele care văd aceleași locuri de parcare primesc aceeași
+  **Zonă deservită** (panoul camerei → Detecție AI): o sosire sau o plecare văzută de mai multe e un
+  singur incident. Fără zonă, fiecare cameră își păstrează incidentele.
 
 <p align="center"><img src="../img/2.2.0/ro/triaj-telefon.png" width="260" alt="Triaj pe telefon"></p>
 

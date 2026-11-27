@@ -40,6 +40,21 @@ The screenshots are taken in demo mode (synthetic cameras), so they show nobody'
 - **On a phone: swipe.** On an open incident, swipe **right** to confirm it or **left** for a
   false alarm. **Cancel** stays on screen for a few seconds in case you got it wrong. The
   buttons are still there; swiping is only a shortcut.
+- **The incident sheet, in the order you work.** The verdict first (**✓ Acknowledged** / **✕ False alarm**),
+  then **Next ›**, which opens the following untreated incident; **▶ Play the moment** and **Clip**
+  for evidence; export, case file, search on all cameras and **🖨 Print** live in the
+  **Evidence and more** menu.
+- **The "Home" filter.** Shows the people that only "home" mode lowered below the incident threshold
+  (in "away" mode they would have been incidents), so you can mark them early and the filter learns.
+- **Verdicts teach the filter, with approval.** A "false" or "confirmed" on an episode or an
+  intruder goes into the camera's learned filter. Operator verdicts wait for an administrator's
+  approval in the **To approve** filter (shown only to the admin, when there is something to
+  approve); the batch buttons say how many proposals they approve.
+- **When the server does not answer,** the list says the incidents could not be loaded, with
+  **Retry**, instead of "All quiet". The critical alarm names the camera and has **View incident**.
+- **The same car, several cameras.** Cameras that see the same parking spots get the same
+  **Served area** (camera panel → AI detection): an arrival or departure seen by several of them is a
+  single incident. Without an area, each camera keeps its own incidents.
 
 <p align="center"><img src="../img/2.2.0/en/triaj-telefon.png" width="260" alt="Triage on a phone"></p>
 
