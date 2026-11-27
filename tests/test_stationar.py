@@ -491,23 +491,34 @@ def test_verificarea_primeste_ultima_vedere(curat, ochi):
 
 def test_aceeasi_plecare_pe_alta_camera_e_dublura(monkeypatch):
     monkeypatch.setattr(stationar, "_tranzitii", [])
-    assert stationar._dublura("parcare_sfarsit", 4, 1000.0) is None          # prima: incidentul
-    assert stationar._dublura("parcare_sfarsit", 5, 1060.0) == 4
-    assert stationar._dublura("parcare_sfarsit", 14, 1290.0) == 4            # tot in fereastra primei
-    assert stationar._dublura("parcare_inceput", 5, 1100.0) is None          # alt fel de tranzitie
-    assert stationar._dublura("parcare_sfarsit", 4, 1100.0) is None          # aceeasi camera: alta masina
+    g = "curte"
+    assert stationar._dublura("parcare_sfarsit", 4, 1000.0, g) is None       # prima: incidentul
+    assert stationar._dublura("parcare_sfarsit", 5, 1060.0, g) == 4
+    assert stationar._dublura("parcare_sfarsit", 14, 1290.0, g) == 4         # tot in fereastra primei
+    assert stationar._dublura("parcare_inceput", 5, 1100.0, g) is None       # alt fel de tranzitie
+    assert stationar._dublura("parcare_sfarsit", 4, 1100.0, g) is None       # aceeasi camera: alta masina
+
+
+def test_camere_fara_grup_comun_nu_sunt_dubluri(monkeypatch):
+    """Audit Codex 06: doua plecari reale din locuri diferite, in 5 minute, erau comasate."""
+    monkeypatch.setattr(stationar, "_tranzitii", [])
+    assert stationar._dublura("parcare_sfarsit", 4, 1000.0, "curte") is None
+    assert stationar._dublura("parcare_sfarsit", 9, 1010.0, "strada") is None    # alt grup
+    assert stationar._dublura("parcare_sfarsit", 11, 1020.0, None) is None       # fara grup
+    assert stationar._dublura("parcare_sfarsit", 12, 1030.0, None) is None
 
 
 def test_fereastra_se_socoteste_de_la_prima(monkeypatch):
     monkeypatch.setattr(stationar, "_tranzitii", [])
-    stationar._dublura("parcare_sfarsit", 4, 1000.0)
-    assert stationar._dublura("parcare_sfarsit", 5, 1000.0 + stationar.GRUP_CAMERE_SEC + 1) is None
+    stationar._dublura("parcare_sfarsit", 4, 1000.0, "curte")
+    assert stationar._dublura("parcare_sfarsit", 5, 1000.0 + stationar.GRUP_CAMERE_SEC + 1, "curte") is None
 
 
 def test_dublura_e_info_si_spune_a_cui_e(monkeypatch):
     import rules
     monkeypatch.setattr(stationar, "_tranzitii", [])
     monkeypatch.setattr(stationar, "_nume_cam", lambda c: f"Camera {c}")
+    monkeypatch.setattr(stationar, "grup_parcare", lambda c: "curte")
     emise = []
     monkeypatch.setattr(stationar, "_emit", lambda tip, cam, **d: emise.append((tip, cam, d)))
     for cam in (7, 15):

@@ -876,7 +876,7 @@ def auto_siren_on():
 
 
 def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=None, cadere=None,
-               scorer_fp=None):
+               scorer_fp=None, grup_parcare=None):
     """None = neschimbat; conf_noapte / scena_noapte 0/False scot pragul respectiv de noapte
     (conf_noapte = YOLO pe cadru; scena_noapte = candidatii scenei trimisi pe Telegram).
     cadere = regula de cadere pe camera (pose + VLM + escaladare).
@@ -891,6 +891,12 @@ def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=
         entry["cadere"] = bool(cadere)
     if scorer_fp is not None:
         entry["scorer_fp"] = bool(scorer_fp)
+    if grup_parcare is not None:          # camerele care vad aceleasi locuri (stationar._dublura)
+        g = str(grup_parcare).strip()[:40]
+        if g:
+            entry["grup_parcare"] = g
+        else:
+            entry.pop("grup_parcare", None)
     for cheie, val in (("conf_noapte", conf_noapte), ("scena_noapte", scena_noapte)):
         if val is None:
             continue

@@ -206,6 +206,7 @@ def api_cameras():
         out = [{**c, "detect": c["id"] in on, "auto_siren": c["id"] in auto,
                 "cadere": bool(detect.cam_cfg(c["id"]).get("cadere")),
                 "scorer_fp": bool(detect.cam_cfg(c["id"]).get("scorer_fp")),
+                "grup_parcare": detect.cam_cfg(c["id"]).get("grup_parcare") or "",
                 "zone": detect.cam_cfg(c["id"]).get("zone"),
                 "playback": c["playback"] or (c["source"] == "ext"
                                               and record.has_recordings(c["id"]))}
@@ -512,8 +513,9 @@ def api_volume(cam_id):
 
 @bp.route("/api/cam/<int:cam_id>/detect", methods=["POST"])
 def api_detect(cam_id):
-    """Body: {on, auto_siren, conf_noapte, cadere, scorer_fp} (oricare) — detectia, sirena automata,
-    pragul de noapte, alerta la cadere, filtrul invatat din verdicte."""
+    """Body: {on, auto_siren, conf_noapte, cadere, scorer_fp, grup_parcare} (oricare) — detectia,
+    sirena automata, pragul de noapte, alerta la cadere, filtrul invatat din verdicte, grupul de
+    parcare (camerele care vad aceleasi locuri: sosirile/plecarile lor se comaseaza)."""
     if not any(c["id"] == cam_id for c in get_cameras()):
         return jsonify({"error": t("camera nu există")}), 404
     b = request.get_json(silent=True) or {}
@@ -522,7 +524,8 @@ def api_detect(cam_id):
                       auto_siren=b.get("auto_siren") if "auto_siren" in b else None,
                       conf_noapte=b.get("conf_noapte") if "conf_noapte" in b else None,
                       cadere=b.get("cadere") if "cadere" in b else None,
-                      scorer_fp=b.get("scorer_fp") if "scorer_fp" in b else None)
+                      scorer_fp=b.get("scorer_fp") if "scorer_fp" in b else None,
+                      grup_parcare=b.get("grup_parcare") if "grup_parcare" in b else None)
     return jsonify({"ok": True, **detect.cam_cfg(cam_id)})
 
 

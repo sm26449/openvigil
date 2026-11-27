@@ -121,28 +121,43 @@ def _emit(tip, cam, **date):
 
 # Aceeasi masina din curte o vad mai multe camere: o plecare reala dadea cate un incident pe
 # fiecare (19 nov 2026: 5 camere, 10 incidente pentru 2 fapte). O tranzitie de acelasi fel pe ALTA
-# camera, la cel mult GRUP_CAMERE_SEC de prima, e consemnata ca dublura (dublura_de = prima
-# camera; severitate info, rules.severity) — prima ramane incidentul. Fereastra se socoteste de
-# la prima tranzitie a grupului, deci un lant de dubluri nu se prelungeste la nesfarsit.
+# camera DIN ACELASI GRUP DE PARCARE (pus de om in panoul camerei: „Aceeasi parcare cu”), la cel
+# mult GRUP_CAMERE_SEC de prima, e consemnata ca dublura (dublura_de = prima camera; severitate
+# info, rules.severity) — prima ramane incidentul. Fara grup, fiecare camera e a ei: doua plecari
+# reale din locuri pe care nu le vede nicio camera comuna nu se mai comaseaza (audit Codex 06).
+# Fereastra se socoteste de la prima tranzitie a grupului, deci un lant de dubluri nu se prelungeste.
 GRUP_CAMERE_SEC = 300
-_tranzitii = []        # [(t, tip, cam)] — doar primele din grup
+_tranzitii = []        # [(t, tip, cam, grup)] — doar primele din grup
 _tranzitii_lock = threading.Lock()   # bucla de urmarire + firele de verificare a locului
 
 
-def _dublura(tip, cam, now):
-    """Pur: prima camera pe care s-a vazut aceeasi tranzitie de curand, sau None (si o retine)."""
+def _dublura(tip, cam, now, grup=None):
+    """Pur: prima camera din acelasi grup de parcare pe care s-a vazut aceeasi tranzitie de
+    curand, sau None (si o retine). Fara grup: niciodata dublura."""
     _tranzitii[:] = [x for x in _tranzitii if now - x[0] <= GRUP_CAMERE_SEC]
-    for t0, tip0, cam0 in _tranzitii:
-        if tip0 == tip and cam0 != cam:
+    if not grup:
+        return None
+    for t0, tip0, cam0, grup0 in _tranzitii:
+        if tip0 == tip and grup0 == grup and cam0 != cam:
             return cam0
-    _tranzitii.append((now, tip, cam))
+    _tranzitii.append((now, tip, cam, grup))
     return None
+
+
+def grup_parcare(cam):
+    """Grupul de parcare al camerei (camerele care vad aceleasi locuri), sau None."""
+    try:
+        import detect
+        return (detect.cam_cfg(cam).get("grup_parcare") or "").strip() or None
+    except Exception:
+        return None
 
 
 def _emit_tranzitie(tip, cam, **date):
     """Sosire / plecare care ar fi incident: marcata ca dublura cand alta camera a anuntat-o deja."""
+    grup = grup_parcare(cam)
     with _tranzitii_lock:
-        prima = _dublura(tip, cam, time.time())
+        prima = _dublura(tip, cam, time.time(), grup)
     if prima is not None:
         date["dublura_de"] = prima
         date["text"] = text_eveniment({"tip": tip, **date})

@@ -2816,5 +2816,8 @@
   "Starea rămâne, filtrul nu se schimbă": "The state stays, the filter does not change",
   "✕ respinge": "✕ reject",
   "✓ Aprobă toate": "✓ Approve all",
-  "✕ Respinge toate": "✕ Reject all"
+  "✕ Respinge toate": "✕ Reject all",
+  "ex. curte": "e.g. yard",
+  "Aceeași parcare cu": "Same parking as",
+  "Camerele cu același nume de grup văd aceleași locuri: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.": "Cameras with the same group name see the same spots: an arrival or departure seen by several of them is a single incident. Empty = the camera is on its own."
 }

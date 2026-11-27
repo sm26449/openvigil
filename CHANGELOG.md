@@ -96,10 +96,12 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   ține cont acum de zona de detecție a camerei: contează doar omul sau vehiculul care *calcă* în
   zonă (mijlocul laturii de jos a chenarului). Până acum, dacă zona setată în cameră acoperea tot
   cadrul, orice mașină care trecea pe drum devenea intrus. Fără zonă desenată, nu se schimbă nimic.
-- **O mașină văzută de mai multe camere nu mai dă câte un incident pe fiecare.** Aceeași sosire sau
-  plecare anunțată de altă cameră în cel mult 5 minute de prima e consemnată ca dublură („… —
-  aceeași cu cea de pe Camera X”, fără incident); incidentul rămâne pe prima cameră. Pe o curte
-  văzută din cinci unghiuri, o plecare reală dădea cinci incidente.
+- **O mașină văzută de mai multe camere nu mai dă câte un incident pe fiecare.** Camerele care văd
+  aceleași locuri se pun în același grup din panoul camerei („Aceeași parcare cu”). Aceeași sosire
+  sau plecare anunțată de altă cameră din grup în cel mult 5 minute de prima e consemnată ca
+  dublură („… — aceeași cu cea de pe Camera X”, fără incident); incidentul rămâne pe prima cameră.
+  Pe o curte văzută din cinci unghiuri, o plecare reală dădea cinci incidente. Fără grup, fiecare
+  cameră își are incidentele ei: două plecări reale din locuri diferite nu se comasează.
 - **Instalare nouă: directoarele montate separat erau ale lui root.** Docker crea singur
   directoarele lipsă (de exemplu `data/recordings`) ca root, iar aplicația nu putea scrie în ele.
   `install.sh` le creează acum ale utilizatorului din `.env`, iar la pornire un director pe care

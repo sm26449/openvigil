@@ -795,7 +795,24 @@ function openCamPanel(c) {
     flashP(t('Salvat'));
   };
   aiWrap.append(filtruBtn);
-  body.appendChild(section(t('Detecție AI (pe server)'), aiWrap));
+  // camerele care vad aceleasi locuri de parcare: o sosire/plecare vazuta de mai multe dintre ele
+  // e un singur incident (prima); fara grup, fiecare camera isi are incidentele ei
+  const gp = document.createElement('input');
+  gp.value = c.grup_parcare || '';
+  gp.placeholder = t('ex. curte');
+  gp.maxLength = 40;
+  gp.setAttribute('list', 'parcare-list');
+  let dl = document.getElementById('parcare-list');
+  if (!dl) { dl = document.createElement('datalist'); dl.id = 'parcare-list'; document.body.appendChild(dl); }
+  dl.innerHTML = html`${[...new Set(S.cameras.map((x) => x.grup_parcare).filter(Boolean))].map((g) => html`<option value="${g}">`)}`;
+  gp.onchange = async () => {
+    const r = await post(`/api/cam/${c.id}/detect`, { grup_parcare: gp.value.trim() });
+    if (!r || r.error) { flashP(t('Eroare la salvare')); return; }
+    c.grup_parcare = gp.value.trim();
+    flashP(t('Salvat'));
+  };
+  body.appendChild(section(t('Detecție AI (pe server)'), aiWrap,
+    field(t('Aceeași parcare cu'), gp, t('Camerele cu același nume de grup văd aceleași locuri: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.'))));
 
   // Detectii in firmware
   const sm = f.smart || {};
