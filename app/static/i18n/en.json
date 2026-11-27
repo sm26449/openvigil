@@ -2822,5 +2822,21 @@
   "Locurile de parcare pe care le vede camera. Camerele cu aceeași zonă deservită văd aceleași mașini: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.": "The parking spots this camera sees. Cameras with the same served area see the same cars: an arrival or departure seen by several of them is a single incident. Empty = the camera stands alone.",
   "lipsește revizia propunerilor afișate": "the revision of the displayed proposals is missing",
   "propunerile s-au schimbat între timp": "the proposals changed in the meantime",
-  "{n} schimbate între timp de operator: verifică-le din nou": "{n} changed by the operator in the meantime: check them again"
+  "{n} schimbate între timp de operator: verifică-le din nou": "{n} changed by the operator in the meantime: check them again",
+  "Incidentele nu s-au putut actualiza: lista e cea de la {ora}.": "Incidents could not be refreshed: this list is from {ora}.",
+  "Incidentele nu s-au putut încărca.": "Incidents could not be loaded.",
+  "Numărul incidentelor nu s-a putut actualiza": "The incident count could not be refreshed",
+  "⚠ INCIDENT CRITIC: {tip} · {cam} — {ora}": "⚠ CRITICAL INCIDENT: {tip} · {cam} — {ora}",
+  "Vezi incidentul": "View incident",
+  "Un verdict al unui operator așteaptă aprobarea ta.": "One operator verdict is waiting for your approval.",
+  "{n} verdicte ale operatorilor așteaptă aprobarea ta.": "{n} operator verdicts are waiting for your approval.",
+  "✓ Aprobă primele {n} din {total}": "✓ Approve the first {n} of {total}",
+  "✓ Aprobă toate cele {n}": "✓ Approve all {n}",
+  "✕ Respinge primele {n} din {total}": "✕ Reject the first {n} of {total}",
+  "✕ Respinge toate cele {n}": "✕ Reject all {n}",
+  "Nicio propunere de aprobat.": "Nothing waiting for approval.",
+  "Aprobarea nu a fost confirmată. Încearcă din nou.": "The approval was not confirmed. Try again.",
+  "Harta nu s-a putut actualiza: arăt ultima versiune încărcată.": "The map could not be refreshed: showing the last loaded version.",
+  "Nesalvat…": "Not saved yet…",
+  "Nesalvat: modifică din nou câmpul ca să reîncerci": "Not saved: edit the field again to retry"
 }

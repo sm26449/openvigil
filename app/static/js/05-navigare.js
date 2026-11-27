@@ -9,7 +9,7 @@ import { ZOOM_MAX_MS, pollEvents, post } from './10-live.js';
 import { closeHD, hdCam, hdIsLive, openHD } from './20-hd.js';
 import { loadHarta } from './25-harta.js';
 import { localDay, pbDate, pbPos, playFrom, searchRecordings } from './30-redare.js';
-import { initView, loadAlarms, loadIncidents, loadJournal, refreshIncBadge } from './40-evenimente.js';
+import { incFilterActiv, initView, loadAlarms, loadIncidents, loadJournal, refreshIncBadge } from './40-evenimente.js';
 import { closeCamPanel, openSanatate, pulseData } from './50-camere.js';
 import { openProgram } from './65-program.js';
 import { meDlg } from './60-setari.js';
@@ -398,11 +398,14 @@ pollPulse();
 // panoul de incidente: badge + alarma la critic nou, verificat global la 6s
 if (CAN_ACT) {
   refreshIncBadge();
-  setInterval(() => { if (!document.hidden) refreshIncBadge(); }, 6000);
-  // reincarca lista cat timp esti in tabul Incidente — nedistructiv (nu reconstruieste daca
-  // nimic nu s-a schimbat, pastreaza scroll + paginarea)
+  // o singura sondare la 6 s: cu lista „de tratat” deschisa, raspunsul ei tine si insigna
+  // (inainte doua cereri grele in paralel, care se adunau cand serverul era lent — U03).
+  // Lista se reincarca nedistructiv (nu se reconstruieste daca nimic nu s-a schimbat).
   setInterval(() => {
-    if (!document.hidden && evPaneVisible('inc')) loadIncidents(true);
+    if (document.hidden) return;
+    const lista = evPaneVisible('inc');
+    if (lista) loadIncidents(true);
+    if (!lista || incFilterActiv() !== 'noi') refreshIncBadge();
   }, 6000);
 } else {
   // viewerul nu face triaj: sub-panoul "De tratat" dispare, Evenimente se deschide pe Jurnal

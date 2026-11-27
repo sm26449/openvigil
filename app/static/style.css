@@ -1348,6 +1348,12 @@ body.no-admin #tab-ai { display: none !important; }   /* AI = configurare, doar 
   opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 80vw; }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast.err { border-left-color: #e5534b; }
+#toast.cu-act { pointer-events: auto; }
+#toast .toast-act { margin-left: var(--s2); min-height: 32px; padding: 4px 10px; background: var(--accent);
+  color: #fff; border: 0; border-radius: var(--r1); font: inherit; font-weight: 600; cursor: pointer; }
+@media (pointer: coarse) { #toast .toast-act { min-height: 44px; } }
+.inc-eroare { color: var(--warn); font-weight: 600; }
+#inc-badge.vechi { opacity: .55; }
 /* coada de joburi: tava din dreapta-jos cu progresul exporturilor/clipurilor/dosarelor */
 #jobs-tray { position: fixed; right: 16px; bottom: 16px; width: 300px; max-width: calc(100vw - 32px); z-index: 1100; display: flex; flex-direction: column; gap: var(--s2); }
 #jobs-tray:empty { display: none; }
@@ -1522,6 +1528,8 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 .inc-aproba-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
 .inc-aproba-bar button { border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
   border-radius: 6px; padding: 6px 12px; min-height: 32px; font-size: var(--fs-sm); cursor: pointer; }
+.inc-aproba-bar .inc-aproba-err, .inc-card .inc-aproba-err { flex-basis: 100%; font-size: var(--fs-sm); }
+@media (pointer: coarse) { .inc-aproba-bar button, .inc-acts button { min-height: 44px; } }
 body.viewer #tab-inc { display: none !important; }
 
 /* ---------- Contul meu (dialog nativ): 2FA, push, dispozitive ---------- */
@@ -2257,3 +2265,7 @@ body, header > nav,
 .prec-bar i { display: block; height: 100%; background: var(--ok-hi); }
 .prec-bar.slab i { background: var(--alarm-text); }
 .prec-scroll { overflow-x: auto; }
+/* starea salvarii langa campul „Zona deservită” (audit UX 2026-11-27 U19) */
+.gp-wrap { display: flex; align-items: center; gap: var(--s2); }
+.gp-wrap input { flex: 1; min-width: 0; }
+.gp-stare:empty { display: none; }

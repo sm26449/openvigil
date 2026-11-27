@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, ADMIN, html, lista, t, toast } from './00-core.js';
+import { $, ADMIN, citesteJson, html, lista, t, toast } from './00-core.js';
 import { post } from './10-live.js';
 import { openHD } from './20-hd.js';
 import { amprentaCalibrare, amprentaMontaj, eroriCalibrare, lungime, metriPePxX, proiect } from './24-harta-metrica.js';
@@ -29,8 +29,9 @@ function hartaActualizeaza(plan) {
 }
 async function loadHarta() {
   try {
-    const d = await (await fetch('/api/harta')).json();
-    hartaPlanuri = d.planuri || [];
+    // un 500 cu corp JSON nu mai trece drept „niciun plan” (audit UX 2026-11-27 U04)
+    const d = await citesteJson('/api/harta', (x) => Array.isArray(x.planuri));
+    hartaPlanuri = d.planuri;
     hartaEroare = false;
   } catch { hartaEroare = true; }   // NU stergem planurile — pastram ultima harta valida (audit H2)
   const sel = $('#harta-plan');
@@ -42,6 +43,7 @@ async function loadHarta() {
   $('#harta-edit').classList.toggle('hidden', !ADMIN);
   for (const x of $('#harta-heat-ctl').querySelectorAll('button')) x.classList.toggle('on', +x.dataset.zile === hartaHeatZile);
   renderHarta();
+  if (hartaEroare && hartaPlanuri.length) toast(t('Harta nu s-a putut actualiza: arăt ultima versiune încărcată.'), true);
   if (hartaHeatZile && !hartaEdit) hartaHeatLoad();
 }
 function renderHarta() {

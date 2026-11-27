@@ -33,6 +33,20 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   — apoi suna la prima plecare.
 
 ### Reparat
+- **Triajul nu mai declară „Liniște” când serverul nu răspunde.** O eroare a listei de incidente
+  arăta „0 de tratat · Niciun incident de tratat. Liniște.”, exact ca o coadă goală. Acum spune că
+  incidentele nu s-au putut încărca, cu *Reîncearcă*; la reîmprospătarea automată păstrează lista
+  văzută, cu ora ei. Insigna nu mai dispare la eroare, iar la revenire același incident critic nu
+  mai sună a doua oară. La fel harta: o eroare nu mai apare ca „niciun plan”.
+- **Lista de incidente e de câteva ori mai rapidă.** Indexul pozelor pe zi se golea complet când
+  incidentele netratate acopereau peste 8 zile, deci se refăcea la fiecare cerere, iar setările se
+  reciteau de pe disc de trei ori pe eveniment. Interfața face o singură cerere odată (lista „de
+  tratat” ține și insigna), iar un răspuns întârziat nu mai suprascrie unul nou.
+- **Alarma critică spune camera** și are butonul *Vezi incidentul*, care deschide fișa.
+- **Aprobarea propunerilor:** butoanele de lot spun câte aprobă („toate cele 5”, „primele 120 din
+  300”) și lipsesc când e o singură propunere; butoanele se blochează cât cererea e în zbor, iar o
+  aprobare neconfirmată rămâne pe loc, cu mesajul lângă ea. Butoanele de verdict au 44 px pe ecranele
+  tactile. Câmpul *Zona deservită* arată lângă el dacă e nesalvat, se salvează sau s-a salvat.
 - **Verdictele operatorului intră în filtrul învățat doar cu aprobarea adminului.** Triajul învăța
   filtrul din orice cont cu drept de triaj, deci un operator putea face sistemul orb într-un loc al
   camerelor lui. Acum verdictul lui schimbă starea incidentului, iar adminul îl aprobă sau îl

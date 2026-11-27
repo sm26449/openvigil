@@ -203,9 +203,30 @@ DEFAULTS = {
 }
 
 
+# Fisierul parsat, refolosit cat timp nu s-a schimbat pe disc (cale, inode, mtime, marime):
+# lista de incidente citea settings.json de ~2400 de ori pe cerere (3 pe eveniment, din
+# event_severity), adica o treime din timpul ei. Scrierea e atomica (os.replace), deci orice
+# schimbare — si din alt proces — da alt inode/mtime.
+_cache = (None, None)
+
+
+def _saved():
+    global _cache
+    try:
+        st = os.stat(FILE)
+        cheie = (FILE, st.st_ino, st.st_mtime_ns, st.st_size)
+    except OSError:
+        cheie = None
+    if cheie is not None and _cache[0] == cheie:
+        return _cache[1]
+    saved = store.load_json(FILE, {}) or {}
+    _cache = (cheie, saved)
+    return saved
+
+
 def _read():
     """Config complet de pe disc (fara lock — apelantul il detine daca e nevoie)."""
-    saved = store.load_json(FILE, {}) or {}
+    saved = _saved()
     out = dict(DEFAULTS)
     out.update({k: v for k, v in saved.items() if k in DEFAULTS})
     return out

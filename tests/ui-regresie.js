@@ -17,6 +17,8 @@
 //   UG  „Cât ai lipsit” la intoarcere + glisarea in triaj pe telefon, cu „Anulează”
 //   FL  HD: „Flux mic” = doar substream-ul, „HD 720p” = doar fluxul HD (un singur strat)
 //   GR  triaj: incidentele repetate de pe aceeasi camera devin un grup cu actiuni pe toate
+//   TE  triaj la eroare: un 500 NU e „Liniște”, insigna nu dispare, lista vazuta ramane, iar la
+//       revenire acelasi critic nu suna din nou (audit UX 2026-11-27 U01/U02/U12)
 //   PR  precizia incidentelor (din verdicte): tabel pe tip si camera, perioada, Esc
 //   AX  accesibilitate (axe-core, WCAG 2.1 AA): zero incalcari critice/serioase pe ecranele
 //       principale + reper <main>, titlu de pagina pe ecran, tinte >= 24 px (audit UX 2026-11-14)
@@ -701,6 +703,45 @@ async function scenGR(browser) {
   } finally { await app.close(); }
 }
 
+// ---- TE: triajul la eroare (audit UX 2026-11-27 U01/U02/U12) ----
+async function scenTE(browser) {
+  console.log('\n== TE. Triajul la eroare: indisponibil, nu „Liniște” ==');
+  let stare = 'ok';
+  const crit = { id: 'c1', tip: 'intrus', cam: 1, sev: 'critic', stare: 'nou', t: '2026-11-27 03:12:00', eticheta: 'person' };
+  const app = await openApp(browser, { api: {
+    '/api/incidents': () => (stare === 'ok' ? { incidente: [crit], counts: { noi: 1, critic_noi: 1 } } : err500()),
+  } });
+  const { page } = app;
+  try {
+    await page.waitForSelector('#toast.show .toast-act', { timeout: 6000 });
+    const t0 = await page.evaluate(() => ({ txt: document.querySelector('#toast').textContent,
+      fisa: !!document.querySelector('#toast .toast-act').dataset.fisa }));
+    (/CRITIC/.test(t0.txt) && t0.txt.includes('·') && t0.fisa) ? ok(`alarma critica numeste camera si duce la fisa: „${t0.txt}”`) : bad('TE', 'toast ' + JSON.stringify(t0));
+    await page.evaluate(() => { location.hash = '#ev/inc'; document.querySelector('#toast').textContent = ''; });
+    await page.waitForSelector('#inc-list .inc-card', { timeout: 6000 });
+    stare = 'err';
+    // sondarea automata (6 s): lista vazuta ramane, cu ora ei
+    await page.waitForSelector('#inc-info .inc-eroare', { timeout: 9000 });
+    const a = await page.evaluate(() => ({ info: document.querySelector('#inc-info').textContent,
+      carduri: document.querySelectorAll('#inc-list .inc-card').length,
+      badge: !document.querySelector('#inc-badge').classList.contains('hidden') }));
+    (a.carduri === 1 && /lista e cea de la/.test(a.info) && a.badge) ? ok('la eroare in sondare lista si insigna raman, cu ora ultimei actualizari') : bad('TE', JSON.stringify(a));
+    // o cerere noua (filtru) care pica: mesaj de indisponibil, NU „Liniște”
+    await page.click('#inc-filter button[data-f="noi"]');
+    await page.waitForFunction(() => /nu s-au putut încărca/.test(document.querySelector('#inc-info').textContent), null, { timeout: 6000 });
+    const b = await page.evaluate(() => ({ lista: document.querySelector('#inc-list').textContent,
+      retry: !!document.querySelector('#inc-retry') }));
+    (!/Liniște/.test(b.lista) && b.retry) ? ok('500 = „nu s-au putut încărca” + Reîncearcă, fara „Liniște”') : bad('TE', JSON.stringify(b));
+    stare = 'ok';
+    await page.click('#inc-retry');
+    await page.waitForSelector('#inc-list .inc-card', { timeout: 6000 });
+    await page.waitForTimeout(400);
+    const c = await page.evaluate(() => ({ info: document.querySelector('#inc-info').textContent,
+      toast: (document.querySelector('#toast') || {}).textContent || '' }));
+    (/1 de tratat/.test(c.info) && !/CRITIC/.test(c.toast)) ? ok('la revenire: lista refacuta, acelasi critic nu mai suna') : bad('TE', JSON.stringify(c));
+  } finally { await app.close(); }
+}
+
 // ---- AX: accesibilitate automata (axe-core) pe ecranele principale, desktop si telefon ----
 const AXE_SRC = require('fs').readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AX_ECRANE = ['#live', '#ev/inc', '#ev/jurnal', '#ev/poze', '#pb', '#ai/pers', '#ai/reguli', '#cams', '#set/stare', '#set/notif', '#set/sistem', '#set/utilizatori'];
@@ -755,7 +796,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenUG, scenPR, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenUG, scenPR, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

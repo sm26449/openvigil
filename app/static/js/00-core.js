@@ -49,7 +49,9 @@ const icon = (name, size) => raw(_icon(name, size));
 
 // mesaj tranzitoriu in coltul ecranului (info sau eroare)
 let _toastT = null;
-function toast(msg, err = false, urgent = false) {
+// act = {text, dataset} — un buton in mesaj; ce face il hotarasc handler-ele delegate dupa
+// dataset (ex. data-fisa deschide fisa incidentului). Cu buton, mesajul sta mai mult pe ecran.
+function toast(msg, err = false, urgent = false, act = null) {
   let el = $('#toast');
   if (!el) {
     el = document.createElement('div');
@@ -60,10 +62,27 @@ function toast(msg, err = false, urgent = false) {
   el.setAttribute('role', err || urgent ? 'alert' : 'status');
   el.setAttribute('aria-live', err || urgent ? 'assertive' : 'polite');
   el.textContent = msg;
+  if (act) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'toast-act'; b.textContent = act.text;
+    Object.assign(b.dataset, act.dataset || {});
+    b.addEventListener('click', () => el.classList.remove('show'));
+    el.append(' ', b);
+  }
   el.classList.toggle('err', !!err);
+  el.classList.toggle('cu-act', !!act);
   el.classList.add('show');
   clearTimeout(_toastT);
-  _toastT = setTimeout(() => el.classList.remove('show'), 3200);
+  _toastT = setTimeout(() => el.classList.remove('show'), act ? 12000 : 3200);
+}
+
+// GET JSON care NU confunda o eroare cu un raspuns gol: HTTP != 2xx sau o forma neasteptata
+// arunca, iar apelantul arata „indisponibil”, nu „nimic” (audit UX 2026-11-27 U01/U04).
+async function citesteJson(url, valid = null) {
+  const r = await fetch(url);
+  const d = r.ok ? await r.json() : null;
+  if (!d || d.error || (valid && !valid(d))) throw new Error(t('Eroare {status}', { status: r.status }));
+  return d;
 }
 
 /* ---------- limba interfetei ----------
@@ -430,4 +449,4 @@ for (const sel of document.querySelectorAll('select[multiple]')) bifeMultiple(se
 
 // numele camerei pentru afisare; „cam N” doar daca a disparut din configurare (audit UX-D)
 const numeCam = (id) => (S.cameras.find((c) => c.id === +id) || {}).name || t('cam {id}', { id });
-export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, clipReady, esc, fdia, gridFrame, html, icon, lista, numeCam, raw, runJob, streamEl, t, talkStart, talkStop, toast };
+export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, citesteJson, clipReady, esc, fdia, gridFrame, html, icon, lista, numeCam, raw, runJob, streamEl, t, talkStart, talkStop, toast };

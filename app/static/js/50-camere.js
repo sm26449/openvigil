@@ -809,24 +809,35 @@ function openCamPanel(c) {
   // cursorul e in camp nu declanseaza „change”, iar grupul scris se pierdea fara niciun semn
   // O singura salvare odata: dupa raspuns se reverifica valoarea din camp, ca o editare facuta
   // cat zbura cererea (curte -> alee -> curte) sa nu lase pe server valoarea intermediara (N07).
+  // starea salvarii langa camp (nu doar in mesajul de jos al panoului), legata accesibil (U19)
+  const gpStare = document.createElement('span');
+  gpStare.className = 'hint gp-stare'; gpStare.id = `gp-stare-${c.id}`;
+  gpStare.setAttribute('aria-live', 'polite');
+  gp.setAttribute('aria-describedby', gpStare.id);
+  const gpArata = (txt) => { gpStare.textContent = txt; };
   let gpTimer, gpZbor = false;
   const gpSalveaza = async () => {
     clearTimeout(gpTimer);
     if (gpZbor) return;                     // cererea in zbor reverifica singura la sfarsit
     const v = gp.value.trim();
-    if (v === (c.grup_parcare || '')) return;
+    if (v === (c.grup_parcare || '')) { if (gpStare.textContent === t('Nesalvat…')) gpArata(''); return; }
     gpZbor = true;
+    gpArata(t('Se salvează…'));
     const r = await post(`/api/cam/${c.id}/detect`, { grup_parcare: v });
     gpZbor = false;
-    if (!r || r.error) { flashP(t('Eroare la salvare')); return; }
+    if (!r || r.error) { gpArata(t('Nesalvat: modifică din nou câmpul ca să reîncerci')); flashP(t('Eroare la salvare')); return; }
     c.grup_parcare = v;
     if (gp.value.trim() !== v) { gpSalveaza(); return; }
-    flashP(t('Salvat'));
+    gpArata(t('Salvat'));
+    setTimeout(() => { if (gpStare.textContent === t('Salvat')) gpArata(''); }, 2500);
   };
-  gp.oninput = () => { clearTimeout(gpTimer); gpTimer = setTimeout(gpSalveaza, 800); };
+  gp.oninput = () => { clearTimeout(gpTimer); gpArata(t('Nesalvat…')); gpTimer = setTimeout(gpSalveaza, 800); };
   gp.onchange = gpSalveaza;
+  const gpWrap = document.createElement('div');
+  gpWrap.className = 'gp-wrap';
+  gpWrap.append(gp, gpStare);
   body.appendChild(section(t('Detecție AI (pe server)'), aiWrap,
-    field(t('Zona deservită'), gp, t('Locurile de parcare pe care le vede camera. Camerele cu aceeași zonă deservită văd aceleași mașini: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.'))));
+    field(t('Zona deservită'), gpWrap, t('Locurile de parcare pe care le vede camera. Camerele cu aceeași zonă deservită văd aceleași mașini: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.'))));
 
   // Detectii in firmware
   const sm = f.smart || {};

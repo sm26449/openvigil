@@ -5,7 +5,7 @@
    ==================================================================== */
 import { S } from './state.js';
 import { openSemanticReview } from './49-semantic-review.js';
-import { $, CAN_ACT, DET_RO, EV_RO, ME, bindMore, clipReady, esc, html, icon, lista, numeCam, raw, runJob, t, toast } from './00-core.js';
+import { $, CAN_ACT, DET_RO, EV_RO, ME, bindMore, citesteJson, clipReady, esc, html, icon, lista, numeCam, raw, runJob, t, toast } from './00-core.js';
 import { evPane, show, showEv } from './05-navigare.js';
 import { popupTile, post } from './10-live.js';
 import { closeHD } from './20-hd.js';
@@ -16,6 +16,7 @@ import { loadSettings } from './60-setari.js';
 import { aiPaneActiv, incarcaAiPane, loadAiStare } from './70-ai.js';
 /* ---------- panou de incidente: triaj in timp real ---------- */
 let incFilter = 'noi';
+const incFilterActiv = () => incFilter;
 /* lista se incarca progresiv: 30 de randuri, apoi inca 30 cand ajungi la capat (120 odata
    insemnau 16 ecrane de derulat pe telefon). Ordinea ramane cea de prioritate (critic sus). */
 const INC_PAS = 30;
@@ -82,13 +83,26 @@ function grupeazaInc(lista) {
 let incGrupRand = null;
 // verdictele operatorului intra in filtrul invatat doar dupa aprobarea adminului (audit Codex 03);
 // revs = {id: revizia vazuta}: un verdict schimbat intre timp de operator nu se aproba pe nevazute
-async function rezolvaPropuneri(revs, aproba) {
+// zona = randul sau bara de lot: butoanele ei stau blocate cat cererea e in zbor (fara dublu
+// click), iar la o eroare raman pe loc, cu mesajul langa ele, ca sa poata fi reincercate (U14)
+async function rezolvaPropuneri(revs, aproba, zona = null) {
+  const btns = zona ? [...zona.querySelectorAll('button')] : [];
+  if (btns.some((b) => b.disabled)) return;
+  for (const b of btns) b.disabled = true;
+  if (zona) zona.setAttribute('aria-busy', 'true');
   const d = await post('/api/incidents/aproba', { ids: Object.keys(revs), revs, aproba });
+  for (const b of btns) b.disabled = false;
+  if (zona) zona.removeAttribute('aria-busy');
   const dep = (d && d.depasite) ? d.depasite.length : 0;
-  if (d && (!d.error || dep)) {
-    toast((aproba ? t('{n} aprobate: intră în filtru', { n: d.n || 0 }) : t('{n} respinse', { n: d.n || 0 }))
-      + (dep ? ' · ' + t('{n} schimbate între timp de operator: verifică-le din nou', { n: dep }) : ''));
+  if (!d || (d.error && !dep)) {
+    if (zona) {
+      zona.querySelector('.inc-aproba-err')?.remove();
+      zona.insertAdjacentHTML('beforeend', html`<span class="inc-aproba-err inc-eroare" role="alert">${t('Aprobarea nu a fost confirmată. Încearcă din nou.')}</span>`);
+    }
+    return;
   }
+  toast((aproba ? t('{n} aprobate: intră în filtru', { n: d.n || 0 }) : t('{n} respinse', { n: d.n || 0 }))
+    + (dep ? ' · ' + t('{n} schimbate între timp de operator: verifică-le din nou', { n: dep }) : ''));
   incSig = ''; loadIncidents(); refreshIncBadge();
 }
 function leagaInc(container) {
@@ -124,7 +138,8 @@ function leagaInc(container) {
     };
   }
   for (const b of container.querySelectorAll('.inc-aproba, .inc-respinge')) {
-    b.onclick = () => rezolvaPropuneri({ [b.dataset.id]: b.dataset.rev || '' }, b.classList.contains('inc-aproba'));
+    b.onclick = () => rezolvaPropuneri({ [b.dataset.id]: b.dataset.rev || '' }, b.classList.contains('inc-aproba'),
+      b.closest('.inc-card'));
   }
   for (const b of container.querySelectorAll('.inc-ok, .inc-no, .inc-reopen')) {
     const stare = b.classList.contains('inc-ok') ? 'confirmat'
@@ -142,14 +157,47 @@ const EV_ICO = { persoana_necunoscuta: '👤', persoana: '👤', fata_falsa: '�
 // auto=true: apel din polling-ul de la 6s. Nu reconstruim lista daca nimic nu s-a schimbat
 // (altfel pierdeam scroll-ul, hover-ul si cate carduri erau desfasurate la fiecare tic — audit
 // #13); cand chiar s-a schimbat, pastram cate erau afisate si pozitia de scroll.
+// Raspuns valid de la /api/incidents: altfel e eroare, NU lista goala. Inainte un 500 arata
+// „0 de tratat · Liniște.” exact ca o coada goala reala (audit UX 2026-11-27 U01).
+const incValid = (d) => Array.isArray(d.incidente) && d.counts && typeof d.counts.noi === 'number';
+const incCerere = (qs) => citesteJson(`/api/incidents?${qs}`, incValid);
+// o singura cerere de lista in zbor; raspunsul unei cereri depasite (filtru schimbat intre timp)
+// se ignora — o cerere de 50 s nu mai poate suprascrie una noua (U03)
+let incZbor = false, incGen = 0, incOkLa = 0, incEroare = false;
+function incIndisponibil(pastreaza) {
+  incEroare = true;
+  const ora = incOkLa ? new Date(incOkLa).toTimeString().slice(0, 8) : '';
+  $('#inc-info').innerHTML = html`<span class="inc-eroare" role="alert">${pastreaza && ora
+    ? t('Incidentele nu s-au putut actualiza: lista e cea de la {ora}.', { ora })
+    : t('Incidentele nu s-au putut încărca.')}</span> <button type="button" id="inc-retry" class="link-btn">${t('Reîncearcă')}</button>`;
+  $('#inc-retry').onclick = () => loadIncidents();
+  if (!pastreaza) { incSig = ''; $('#inc-list').innerHTML = ''; }
+}
 async function loadIncidents(auto = false) {
+  if (auto && incZbor) return;
+  const gen = ++incGen;
+  incZbor = true;
+  let d;
   try {
     // cu gruparea, primele 60 de incidente puteau fi 3 carduri: „încarcă mai multe” cere
-    // pagini mai mari de la server (incLimit), pana la 480
+    // pagini mai mari de la server (incLimit), pana la 480. Minimum 120 si pe „de tratat”:
+    // acelasi raspuns tine si insigna, deci aceleasi critice ca refreshIncBadge.
     const qs = (incFilter === 'noi' ? 'noi=1&' : incFilter === 'acasa' ? 'acasa=1&'
-      : incFilter === 'propuse' ? 'propuse=1&' : '')
-      + `limit=${incFilter === 'noi' ? incLimit : Math.max(120, incLimit)}`;
-    const d = await (await fetch(`/api/incidents?${qs}`)).json();
+      : incFilter === 'propuse' ? 'propuse=1&' : '') + `limit=${Math.max(120, incLimit)}`;
+    d = await incCerere(qs);
+  } catch {
+    // la reimprospatarea automata pastram lista vazuta (cu ora ei); la o cerere noua (alt
+    // filtru, Reîncearcă) nu aratam lista altui filtru ca si cum ar fi raspunsul
+    if (gen === incGen) incIndisponibil(auto && !!incSig);
+    return;
+  } finally {
+    if (gen === incGen) incZbor = false;
+  }
+  if (gen !== incGen) return;
+  incOkLa = Date.now();
+  if (incEroare) { incEroare = false; incSig = ''; }   // revenit: refacem si mesajul de sus
+  if (incFilter === 'noi') aplicaInsigna(d);           // insigna din acelasi raspuns (U03)
+  try {
     // „De aprobat” apare doar adminului si doar cand are ce aproba (sau e deschis)
     const nProp = (d.counts || {}).propuse || 0;
     const bProp = $('#inc-f-propuse');
@@ -175,7 +223,8 @@ async function loadIncidents(auto = false) {
     $('#inc-info').textContent = incFilter === 'noi'
       ? (deTratat > inc.length ? t('{n} de tratat (sunt afișate primele {k})', { n: deTratat, k: inc.length }) : t('{n} de tratat', { n: deTratat }))
       : incFilter === 'propuse'
-        ? t('{n} verdicte ale operatorilor așteaptă aprobarea ta; aprobate, intră în filtrul învățat', { n: inc.length })
+        ? (inc.length === 1 ? t('Un verdict al unui operator așteaptă aprobarea ta.')
+          : t('{n} verdicte ale operatorilor așteaptă aprobarea ta.', { n: inc.length }))
       : incFilter === 'acasa'
         ? t('{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe', { n: inc.length })
         : t('{n} incidente', { n: inc.length });
@@ -248,18 +297,24 @@ async function loadIncidents(auto = false) {
     };
     incToate = incFilter === 'propuse' ? inc : grupeazaInc(inc); incArat = 0;
     const list = $('#inc-list');
-    list.innerHTML = inc.length ? '' : html`<p class="hint">${t('Niciun incident de tratat. Liniște.')}</p>`;
+    list.innerHTML = inc.length ? '' : html`<p class="hint">${incFilter === 'propuse'
+      ? t('Nicio propunere de aprobat.') : t('Niciun incident de tratat. Liniște.')}</p>`;
     if (inc.length) {
       arataInc();
       if (incFilter === 'propuse') {
         const bar = document.createElement('div');
         bar.className = 'inc-aproba-bar';
-        bar.innerHTML = html`<button type="button" class="inc-aproba-toate">${t('✓ Aprobă toate')}</button>
-          <button type="button" class="inc-respinge-toate">${t('✕ Respinge toate')}</button>`;
+        // domeniul lotului scris pe buton: exact propunerile incarcate, nu „toate” din istoric;
+        // la una singura bara de lot ar dubla butoanele randului (audit UX 2026-11-27 U10)
+        const total = nProp || inc.length, n = inc.length;
+        bar.innerHTML = html`<button type="button" class="inc-aproba-toate">${n < total
+          ? t('✓ Aprobă primele {n} din {total}', { n, total }) : t('✓ Aprobă toate cele {n}', { n })}</button>
+          <button type="button" class="inc-respinge-toate">${n < total
+          ? t('✕ Respinge primele {n} din {total}', { n, total }) : t('✕ Respinge toate cele {n}', { n })}</button>`;
         const revs = Object.fromEntries(inc.map((e) => [e.id, e.rev || '']));
-        bar.querySelector('.inc-aproba-toate').onclick = () => rezolvaPropuneri(revs, true);
-        bar.querySelector('.inc-respinge-toate').onclick = () => rezolvaPropuneri(revs, false);
-        list.prepend(bar);
+        bar.querySelector('.inc-aproba-toate').onclick = () => rezolvaPropuneri(revs, true, bar);
+        bar.querySelector('.inc-respinge-toate').onclick = () => rezolvaPropuneri(revs, false, bar);
+        if (n > 1) list.prepend(bar);
       }
       // la refresh automat re-desfasuram pana la cate erau, ca paginarea sa nu sara la 30
       while (auto && incArat < prevArat && incArat < incToate.length) arataInc();
@@ -500,12 +555,25 @@ function beep(times = 2) {
     }
   } catch {}
 }
+// Insigna + alarma la critic nou, dintr-un raspuns VALID de „de tratat”. O eroare nu mai
+// inseamna zero: insigna ramane cum era (estompata) si critice deja vazute nu se pierd, deci
+// la revenire acelasi incident nu suna din nou (audit UX 2026-11-27 U02).
+let badgeZbor = false;
 async function refreshIncBadge() {
-  if (!CAN_ACT) return;   // triajul e pentru admin/operator
-  try {
-    const d = await (await fetch('/api/incidents?noi=1&limit=120')).json();
-    const n = d.counts ? d.counts.noi : 0, crit = d.counts ? d.counts.critic_noi : 0;
+  if (!CAN_ACT || badgeZbor) return;   // triajul e pentru admin/operator; o cerere odata
+  badgeZbor = true;
+  try { aplicaInsigna(await incCerere('noi=1&limit=120')); } catch {
     const badge = $('#inc-badge');
+    badge.classList.add('vechi');
+    badge.title = t('Numărul incidentelor nu s-a putut actualiza');
+    if (badge.classList.contains('hidden')) { badge.textContent = '?'; badge.classList.remove('hidden'); }
+  } finally { badgeZbor = false; }
+}
+function aplicaInsigna(d) {
+  {
+    const n = d.counts.noi, crit = d.counts.critic_noi || 0;
+    const badge = $('#inc-badge');
+    badge.classList.remove('vechi');
     badge.textContent = n > 99 ? '99+' : n; badge.classList.toggle('hidden', !n);
     badge.title = t('{n} incidente de tratat', { n });
     badge.classList.toggle('crit', crit > 0);
@@ -513,16 +581,25 @@ async function refreshIncBadge() {
     const ids = new Set((d.incidente || []).filter((e) => e.sev === 'critic').map((e) => e.id));
     let nouCritic = false;
     for (const id of ids) if (!incKnown.has(id)) nouCritic = true;
+    const vazute = incKnown;
     incKnown = ids;
     if (nouCritic && Date.now() - lastCritic > 8000) {
       lastCritic = Date.now();
       beep(3);
-      const e = (d.incidente || []).find((x) => x.sev === 'critic');
-      if (e) toast(t('⚠ INCIDENT CRITIC: {tip} — {ora}', { tip: t(EV_TIP_RO[e.tip] || e.tip), ora: e.t.slice(11) }), false, true);
+      // cel NOU (nevazut), nu primul critic din lista; cu camera si drum direct la fisa (U12)
+      const e = (d.incidente || []).find((x) => x.sev === 'critic' && !vazute.has(x.id))
+        || (d.incidente || []).find((x) => x.sev === 'critic');
+      if (e) {
+        const det = e.eticheta || e.nume || e.numar || '';
+        toast(t('⚠ INCIDENT CRITIC: {tip} · {cam} — {ora}', { tip: t(EV_TIP_RO[e.tip] || e.tip),
+          cam: e.cam ? numeCam(e.cam) : '—', ora: e.t.slice(11) }), false, true,
+        e.cam ? { text: t('Vezi incidentul'), dataset: { fisa: JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip,
+          sev: e.sev, id: e.id, det, cine: e.nume || '', stare: e.stare, poza: e.poza || '' }) } } : null);
+      }
       $('#tab-ev').classList.add('flash'); setTimeout(() => $('#tab-ev').classList.remove('flash'), 4000);
       if (e && e.cam !== undefined) { popupTile(e.cam); hartaCritic(e.cam); }
     }
-  } catch {}
+  }
 }
 
 // Pornirea fiecarui ecran, intr-un SINGUR loc: o cheama si butoanele de tab, si rutarea pe
@@ -1322,5 +1399,5 @@ function leagaGlisare(container) {
   }
 }
 
-export { AL_ICO, AL_RO, EV_TIP_RO, alNume, evCompact, initView, verificaAbsenta, loadAlarms, loadIncidents, loadJournal, openCases, openClip, refreshIncBadge, storageData, wireClips };
+export { AL_ICO, AL_RO, EV_TIP_RO, alNume, evCompact, incFilterActiv, initView, verificaAbsenta, loadAlarms, loadIncidents, loadJournal, openCases, openClip, refreshIncBadge, storageData, wireClips };
 document.addEventListener('incident-schimbat', () => { loadIncidents(); refreshIncBadge(); });

@@ -128,15 +128,21 @@ def list_day(day, limit=None):
 
 
 _index = {}          # zi -> (moment, {cam: [(secunda_din_zi, fisier), ...] sortat})
-_INDEX_TTL = 30
+_INDEX_TTL = 30      # ziua de azi primeste cadre noi
+_INDEX_TTL_VECHI = 600   # zilele trecute se schimba doar la retentie
+_INDEX_MAX = 40      # zile tinute minte; cele mai vechi folosite ies primele
 
 
 def _index_zi(day):
-    """Cadrele unei zile indexate pe camera, refolosite 30 s (lista de incidente le cere la
-    fiecare reimprospatare; o zi poate avea mii de fisiere)."""
+    """Cadrele unei zile indexate pe camera, refolosite (lista de incidente le cere la
+    fiecare reimprospatare; o zi poate avea mii de fisiere). Incidentele netratate acopera des
+    10-20 de zile: cu 8 zile tinute minte si golire completa la depasire, indexul se refacea
+    la fiecare cerere (120 de listari de director, ~0,7 s din fiecare /api/incidents)."""
     now = time.time()
-    v = _index.get(day)
-    if v and now - v[0] < _INDEX_TTL:
+    v = _index.pop(day, None)
+    ttl = _INDEX_TTL if day >= time.strftime("%Y-%m-%d") else _INDEX_TTL_VECHI
+    if v and now - v[0] < ttl:
+        _index[day] = v          # reinserat la capat = folosit recent
         return v[1]
     idx = {}
     try:
@@ -148,8 +154,8 @@ def _index_zi(day):
         pass
     for lst in idx.values():
         lst.sort()
-    if len(_index) > 8:
-        _index.clear()
+    while len(_index) >= _INDEX_MAX:
+        _index.pop(next(iter(_index), None), None)   # tolerant la alt fir care a scos-o deja
     _index[day] = (now, idx)
     return idx
 
