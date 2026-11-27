@@ -805,12 +805,20 @@ function openCamPanel(c) {
   let dl = document.getElementById('parcare-list');
   if (!dl) { dl = document.createElement('datalist'); dl.id = 'parcare-list'; document.body.appendChild(dl); }
   dl.innerHTML = html`${[...new Set(S.cameras.map((x) => x.grup_parcare).filter(Boolean))].map((g) => html`<option value="${g}">`)}`;
-  gp.onchange = async () => {
-    const r = await post(`/api/cam/${c.id}/detect`, { grup_parcare: gp.value.trim() });
+  // salveaza si din tastare (cu o pauza), nu doar la „change”: panoul inchis cu Escape cat timp
+  // cursorul e in camp nu declanseaza „change”, iar grupul scris se pierdea fara niciun semn
+  let gpTimer;
+  const gpSalveaza = async () => {
+    clearTimeout(gpTimer);
+    const v = gp.value.trim();
+    if (v === (c.grup_parcare || '')) return;
+    const r = await post(`/api/cam/${c.id}/detect`, { grup_parcare: v });
     if (!r || r.error) { flashP(t('Eroare la salvare')); return; }
-    c.grup_parcare = gp.value.trim();
+    c.grup_parcare = v;
     flashP(t('Salvat'));
   };
+  gp.oninput = () => { clearTimeout(gpTimer); gpTimer = setTimeout(gpSalveaza, 800); };
+  gp.onchange = gpSalveaza;
   body.appendChild(section(t('Detecție AI (pe server)'), aiWrap,
     field(t('Aceeași parcare cu'), gp, t('Camerele cu același nume de grup văd aceleași locuri: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.'))));
 
