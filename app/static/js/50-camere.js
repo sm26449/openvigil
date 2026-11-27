@@ -468,9 +468,9 @@ function buildCamsTable() {
     const st = document.createElement('span');
     let stCls, stTxt;
     if (!p || p.rec === undefined || p.rec === null) { stCls = 's-unknown'; stTxt = t('se verifică'); }
-    else if (p.alarm) { stCls = 's-alarm'; stTxt = t('alarma'); }
+    else if (p.alarm) { stCls = 's-alarm'; stTxt = t('alarmă'); }
     else if (p.rec === false) { stCls = 's-down'; stTxt = t('nu scrie'); }
-    else { stCls = 's-ok'; stTxt = t('în regula'); }
+    else { stCls = 's-ok'; stTxt = t('în regulă'); }
     st.className = 'row-state ' + stCls;
     st.textContent = stTxt;
     st.dataset.cam = c.id;   // completat cu ultimul segment / golurile de azi (camSanatate)
