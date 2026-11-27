@@ -12,6 +12,7 @@ operatori nu trateaza acelasi lucru de doua ori si nimic nu se pierde.
 """
 import json
 import os
+import queue
 import re
 import threading
 import time
@@ -57,7 +58,7 @@ def set_state(event_id, stare, who=None):
         data = {k: v for k, v in data.items()
                 if v.get("cand", "9999")[:10] >= taiere or k == event_id}
         _write(data)
-    _invata_in_fundal([event_id], stare, who)
+        _invata_in_fundal([event_id], stare, who)
     return data.get(event_id, {"stare": "nou"})
 
 
@@ -111,8 +112,12 @@ def din_verdict(cam, t, eticheta, verdict, vid, cine=None, evenimente=None):
     if verdict not in ("ok", "gresit"):
         return []
     if evenimente is None:
+        # doar tipurile care pot primi verdictul: cele 200 de evenimente brute ale unei camere
+        # agitate (VMD) din 8 ore scoteau incidentul din fereastra (audit Codex 15)
         import jurnal
-        evenimente = jurnal.query(limit=200, cam=int(cam), since=t - 6 * 3600, until=t + 2 * 3600)
+        evenimente = [e for tip in TIPURI_VERDICT
+                      for e in jurnal.query(limit=200, tip=tip, cam=int(cam), since=t - 6 * 3600,
+                                            until=t + 2 * 3600)]
     ids = [e["id"] for e in evenimente
            if e.get("id") and int(e.get("cam") or -1) == int(cam) and potriveste(e, t, eticheta)]
     if not ids:
@@ -456,37 +461,95 @@ def randuri_invatare(e, stare, cine=None):
     return rand
 
 
+def _scrie_invatare(ids, stare, cine):
+    """Randurile deciziei in triaj_fp.jsonl. Intoarce (cate randuri, camerele atinse)."""
+    import jurnal
+    import scena_web
+    import scorer_fp
+    randuri = [r for e in jurnal.dupa_id(ids) for r in randuri_invatare(e, stare, cine)]
+    if not randuri:
+        return 0, set()
+    cale = os.path.join(scena_web.SCENA_DIR, scorer_fp.TRIAJ_FISIER)
+    os.makedirs(scena_web.SCENA_DIR, exist_ok=True)
+    with scena_web._fb_lock, open(cale, "a", encoding="utf-8") as f:
+        for r in randuri:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    return len(randuri), {r["cam"] for r in randuri}
+
+
+def _reincarca_filtrul(cams):
+    import scena_web
+    import scorer_fp
+    for cam in sorted(cams):
+        scorer_fp.incarca_din_feedback(scena_web.FEEDBACK, doar_cam=cam)
+
+
 def invata_filtrul(ids, stare, cine=None):
-    """Verdictul din triaj -> triaj_fp.jsonl + re-sincronizarea filtrului pe camerele atinse.
-    Niciodata nu arunca (triajul nu are voie sa pice din cauza invatarii)."""
+    """Verdictul din triaj -> triaj_fp.jsonl + re-sincronizarea filtrului pe camerele atinse,
+    pe loc (scripturi, teste). Triajul trece prin _invata_in_fundal. Niciodata nu arunca."""
     if not ids or stare not in ("fals", "confirmat", "nou"):
         return 0
     try:
-        import jurnal
-        import scena_web
-        import scorer_fp
-        randuri = [r for e in jurnal.dupa_id(ids) for r in randuri_invatare(e, stare, cine)]
-        if not randuri:
-            return 0
-        cale = os.path.join(scena_web.SCENA_DIR, scorer_fp.TRIAJ_FISIER)
-        os.makedirs(scena_web.SCENA_DIR, exist_ok=True)
-        with scena_web._fb_lock, open(cale, "a", encoding="utf-8") as f:
-            for r in randuri:
-                f.write(json.dumps(r, ensure_ascii=False) + "\n")
-        for cam in sorted({r["cam"] for r in randuri}):
-            scorer_fp.incarca_din_feedback(scena_web.FEEDBACK, doar_cam=cam)
-        logare.info(f"[incidente] triajul a invatat filtrul: {len(randuri)} locuri ({stare})")
-        return len(randuri)
+        n, cams = _scrie_invatare(ids, stare, cine)
+        _reincarca_filtrul(cams)
+        if n:
+            logare.info(f"[incidente] triajul a invatat filtrul: {n} locuri ({stare})")
+        return n
     except Exception as ex:
         logare.info(f"[incidente] invatarea din triaj a esuat: {str(ex)[:80]}")
         return 0
 
 
+# Un SINGUR fir invata, in ordinea in care s-au salvat deciziile: cu un fir per clic, „fals” urmat
+# repede de „Anuleaza” putea ajunge in fisier invers, iar filtrul tinea „fals” desi triajul arata
+# „nou” (audit Codex 02). Deciziile adunate intre timp refac filtrul o singura data pe camera (16).
+_coada_invata = queue.Queue()
+_invatator = None
+_invatator_lock = threading.Lock()
+INVATARE = {"ultima": 0.0, "eroare": None}     # starea firului (diagnostic)
+
+
 def _invata_in_fundal(ids, stare, cine):
+    """Pune decizia omului la coada invatarii. Chemata SUB _lock, imediat dupa scriere: ordinea
+    din coada e ordinea deciziilor."""
+    global _invatator
     if cine == "auto" or (cine or "").startswith(_DIN_VERDICT):
         return                                  # doar deciziile omului din triaj
-    threading.Thread(target=invata_filtrul, args=(list(ids), stare, cine), daemon=True,
-                     name="triaj-invata").start()
+    if stare not in ("fals", "confirmat", "nou") or not ids:
+        return
+    _coada_invata.put((list(ids), stare, cine))
+    with _invatator_lock:
+        if _invatator is None or not _invatator.is_alive():
+            _invatator = threading.Thread(target=_invata_bucla, daemon=True, name="triaj-invata")
+            _invatator.start()
+
+
+def _invata_lot(lot):
+    """Un lot de decizii, in ordine: randurile lor, apoi filtrul refacut o data pe camera."""
+    cams, n = set(), 0
+    for ids, stare, cine in lot:
+        k, c = _scrie_invatare(ids, stare, cine)
+        n, cams = n + k, cams | c
+    _reincarca_filtrul(cams)
+    return n
+
+
+def _invata_bucla():
+    while True:
+        lot = [_coada_invata.get()]
+        while True:
+            try:
+                lot.append(_coada_invata.get_nowait())
+            except queue.Empty:
+                break
+        try:
+            n = _invata_lot(lot)
+            INVATARE.update(ultima=time.time(), eroare=None)
+            if n:
+                logare.info(f"[incidente] triajul a invatat filtrul: {n} locuri din {len(lot)} decizii")
+        except Exception as ex:
+            INVATARE["eroare"] = str(ex)[:120]
+            logare.error(f"[incidente] invatarea din triaj a esuat: {str(ex)[:80]}")
 
 
 def set_state_bloc(ids, stare, who=None):
@@ -502,7 +565,7 @@ def set_state_bloc(ids, stare, who=None):
             else:
                 data[eid] = {"stare": stare, "cine": who, "cand": acum}
         _write(data)
-    _invata_in_fundal(ids, stare, who)
+        _invata_in_fundal(ids, stare, who)
     return len(ids)
 
 

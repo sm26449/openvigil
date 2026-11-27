@@ -2797,5 +2797,10 @@
   "Filtru învățat oprit": "Learned filter off",
   "Locurile pe care le-ai marcat de mai multe ori ca alarme false (✕ în triaj sau pe Telegram) nu mai dau alarme de om acolo; un ✓ în același loc anulează filtrul": "Spots you have marked several times as false alarms (✕ in triage or on Telegram) no longer raise person alarms there; a ✓ in the same spot cancels the filter",
   "Pornește filtrul învățat": "Turn on the learned filter",
-  "Ai marcat {n} incidente ca false pe camera asta în ultimele două săptămâni. Cu filtrul pornit, un loc marcat fals de cel puțin trei ori nu mai dă alarme de om acolo (un ✓ în același loc îl anulează).": "You marked {n} incidents on this camera as false in the last two weeks. With the filter on, a spot marked false at least three times no longer raises person alarms there (a ✓ in the same spot cancels it)."
+  "Ai marcat {n} incidente ca false pe camera asta în ultimele două săptămâni. Cu filtrul pornit, un loc marcat fals de cel puțin trei ori nu mai dă alarme de om acolo (un ✓ în același loc îl anulează).": "You marked {n} incidents on this camera as false in the last two weeks. With the filter on, a spot marked false at least three times no longer raises person alarms there (a ✓ in the same spot cancels it).",
+  "💾 Atenție: doar {liber} GB liberi pe discul cu {dir} ({cale}); sub {prag} GB scrierile încep să pice": "💾 Warning: only {liber} GB free on the disk holding {dir} ({cale}); below {prag} GB writes start to fail",
+  "🛑 Urmărirea obiectelor s-a blocat: nicio tură terminată de {s} s. Oamenii nu mai devin episoade. Vezi Stare → AI.": "🛑 Object tracking is stuck: no round finished for {s} s. People no longer become episodes. See Status → AI.",
+  "🧩 „Învață scena” s-a blocat: {n} candidați așteaptă de {s} s fără să se clasifice nimic. Obiectele noi din scenă nu mai sunt numite.": "🧩 “Learn the scene” is stuck: {n} candidates have been waiting for {s} s and nothing is being classified. New objects in the scene are no longer named.",
+  "✅ „Învață scena” clasifică din nou.": "✅ “Learn the scene” is classifying again.",
+  "zona trebuie să aibă colțuri în imagine și o suprafață, nu o linie": "the zone needs corners inside the image and an area, not a line"
 }

@@ -23,6 +23,7 @@ class _Scena:
 
     def __init__(self, cand):
         self.cand = cand
+        self.candidati = {cand.id: cand}
 
     def set_zona(self, z):
         pass
@@ -89,7 +90,8 @@ def test_firul_scena_clasifica_si_elibereaza_candidatul(monkeypatch, tmp_path):
                                           "yolo": None, "vocab": None})
     monkeypatch.setattr(ai_track.scena_fundal, "aplica", lambda *a: None)
     monkeypatch.setattr(ai_track, "_taci_necunoscut", lambda *a: False)
-    b._schimbare(3, np.zeros((360, 640, 3), np.uint8), 10.0, model=None)
+    import time
+    b._schimbare(3, np.zeros((360, 640, 3), np.uint8), time.time(), model=None)
 
     # o singura iteratie a firului: dupa job, oprim bucla lui
     def o_data(*a):
@@ -173,3 +175,84 @@ def test_alarma_urmarire_lenta_cu_prag_si_revenire():
     rez = [notify._urmarire_pas(st, ok) for _ in range(notify.URMARIRE_LENTA_DUPA)]
     assert rez[-1] == "revenita"
     assert notify._urmarire_pas(st, None) is None            # ai indisponibil: nimic
+
+
+# --- audit Codex 2026-11-27 ------------------------------------------------------------------
+def test_cadrul_inghetat_nu_mai_ajunge_in_bucla():
+    """17: cap.read() blocat lasa ultimul cadru pe loc; dat la fiecare tura, o singura observatie
+    devenea om „confirmat” dupa timp. Dupa CADRU_VECHI_S cititorul nu mai da nimic."""
+    r = ai_track.FrameReader(1)
+    r._frame, r._t = np.zeros((4, 4, 3), np.uint8), 100.0
+    assert r.latest(now=100.0 + ai_track.CADRU_VECHI_S - 0.1) is not None
+    assert r.latest(now=100.0 + ai_track.CADRU_VECHI_S + 0.1) is None
+
+
+def test_bucla_cazuta_opreste_cititoarele_si_firul_scenei(monkeypatch, tmp_path):
+    """10: o exceptie scapata din bucla lasa in viata cititoarele RTSP si ai-scena, iar sync()
+    pornea alta bucla peste ele."""
+    b, _ = _bucla(monkeypatch, tmp_path)
+
+    class _Cititor:
+        stop_flag = False
+    cit = _Cititor()
+    b.readers[3] = cit
+    monkeypatch.setattr(ai_track, "_get_model", lambda: None)
+    monkeypatch.setattr(b, "_scena_lucrator", lambda model: None)
+
+    def crapa(model):
+        raise KeyError("cam_cfg")
+    monkeypatch.setattr(b, "_bucla", crapa)
+    b.run()
+    assert b.stop_flag and cit.stop_flag
+
+
+def test_progresul_bucla_blocata_si_scena_blocata(monkeypatch, tmp_path):
+    """04 + 18: /health spune de cand n-a mai terminat bucla o tura si de cand asteapta coada
+    scenei; alerta foloseste varsta cand e mai mare decat tura medie."""
+    import notify
+    b, _ = _bucla(monkeypatch, tmp_path)
+    b.tura_la, b.scena_la = 1000.0, 1000.0
+    assert b.progres(now=1030.0) == {"tura_varsta_s": 30.0, "scena_blocata_s": 0.0}
+    b._scena_coada.put_nowait("job")
+    assert b.progres(now=1400.0)["scena_blocata_s"] == 400.0
+    assert notify.tura_efectiva({"tura_s": 0.35, "tura_varsta_s": 0.2}) == 0.35
+    assert notify.tura_efectiva({"tura_s": 0.35, "tura_varsta_s": 90}) == 90
+    assert notify.tura_efectiva({}) is None
+
+
+def test_scena_blocata_alerteaza_o_data_si_revine(monkeypatch):
+    import escaladare
+    import notify
+    trimise = []
+    monkeypatch.setattr(escaladare, "alerta", lambda tip, text, **k: trimise.append((tip, k.get("rezolvat"))))
+    monkeypatch.setattr(notify, "_scena_blocata", {"lenta": False, "peste": 0, "sub": 0})
+    for _ in range(notify.URMARIRE_LENTA_DUPA + 2):
+        notify._check_scena({"scena_blocata_s": notify.SCENA_BLOCATA_S + 1, "scena_coada": 24})
+    for _ in range(notify.URMARIRE_LENTA_DUPA):
+        notify._check_scena({"scena_blocata_s": 0.0})
+    assert trimise == [("nvr_scena_blocata", False), ("nvr_scena_blocata", True)]
+
+
+def test_jobul_vechi_nu_ia_cadrul_hd_de_acum(monkeypatch, tmp_path):
+    """09: cu coada plina, cadrul HD cerut la clasificare arata alt moment; jobul vechi se
+    decupeaza din cadrul predat, iar candidatul disparut intre timp nu se mai clasifica."""
+    b, cand = _bucla(monkeypatch, tmp_path)
+    sc = b.schimbare[3]
+    cerute, clasificate = [], []
+    monkeypatch.setattr(ai_track.detect, "_fetch_frame", lambda c, suf="": cerute.append(c))
+    monkeypatch.setattr(ai_track.scena_clasa, "clasifica",
+                        lambda crop, *a: clasificate.append(crop.shape) or {
+                            "eticheta": "om", "incredere": 0.9, "sursa": "yolo", "yolo": None, "vocab": None})
+    monkeypatch.setattr(ai_track.scena_fundal, "aplica", lambda *a: None)
+    monkeypatch.setattr(ai_track, "_taci_necunoscut", lambda *a: False)
+    monkeypatch.setattr(ai_track.detect, "amprenta", lambda: "test")
+    b.emit_fn = lambda *a: None
+    cadru = np.full((360, 640, 3), 50, np.uint8)
+    import time
+    vechi = time.time() - 30
+    b._scena_clasifica(3, sc, cand, cand.nbox(sc.w, sc.h), cadru, vechi, None)
+    assert cerute == [] and clasificate                    # din cadrul predat, fara HD
+    sc.candidati.clear()
+    clasificate.clear()
+    b._scena_clasifica(3, sc, cand, cand.nbox(sc.w, sc.h), cadru, time.time(), None)
+    assert cerute == [] and clasificate == []              # disparut: nimic

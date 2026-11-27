@@ -791,7 +791,8 @@ def _confirm_intrus(cam_id, ev, tstamp):
     if lbl == "person" and nume is None and img is not None:
         try:
             import faces
-            nume = faces.known_face(img)
+            import detect
+            nume = faces.known_face(img, (chenare or {}).get(detect.OAMENI))
         except Exception:
             nume = None
     if lbl == "person":

@@ -33,6 +33,33 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   — apoi suna la prima plecare.
 
 ### Reparat
+- **O față cunoscută nu mai disculpă un străin.** La o alarmă de perimetru, o față din familie
+  recunoscută oriunde în cadru anula alarma, chiar dacă necunoscutul din zonă era altcineva. Acum
+  fiecare om din zonă trebuie să aibă fața lui recunoscută; altfel e intrus.
+- **Zona de detecție se validează la salvare.** O zonă fără suprafață (colțuri pe aceeași linie,
+  același punct, colțuri în afara imaginii) se salva și apoi tăia toți intrușii camerei.
+- **Triajul „Acasă” tratează și grupurile** („toate false” dădea „nu există”).
+- **Dublurile de parcare rămân dubluri** și când triajul, rezumatul sau „Cât ai lipsit” recalculează
+  severitatea (redeveneau incidente).
+- **Verdictele de pe Telegram își găsesc incidentul și pe o cameră agitată** (se căutau printre
+  ultimele 200 de evenimente brute, nu printre incidentele de om).
+- **Învățarea din triaj păstrează ordinea deciziilor.** „Fals” urmat repede de „Anulează” putea
+  ajunge în filtru invers: triajul arăta „nou”, filtrul tăia în continuare locul. Un singur fir învață
+  acum în ordine și reface filtrul o dată pe cameră pentru un lot de decizii.
+- **Urmărirea blocată nu mai pare sănătoasă.** Starea AI arăta ultima durată bună a unei ture chiar
+  când bucla stătea; acum se vede și de cât timp n-a mai terminat o tură, iar alerta pleacă și pentru
+  blocaj. „Învață scena” blocată are alerta ei (`nvr_scena_blocata`).
+- **Un cadru înghețat nu mai „confirmă” un om.** Când fluxul unei camere se oprea fără să se închidă,
+  același cadru era analizat la fiecare tură și o singură observație devenea episod.
+- **„Învață scena” nu mai decupează alt moment.** Cu coada plină, cadrul HD cerut la clasificare era
+  de la alt moment decât cel în care s-a văzut obiectul; un obiect dispărut între timp nu se mai
+  clasifică.
+- **Bucla de urmărire căzută își oprește firele**, în loc să lase cititoarele de flux în viață lângă
+  bucla nouă.
+- **Supravegherea camerelor nu mai moare dintr-o configurare ilizibilă**, iar un fir de supraveghere
+  oprit face serviciul „unhealthy” (îl vede paznicul gazdei).
+- **Fiecare disc folosit e verificat**, nu doar cel al datelor: un disc separat pentru poze, scenă sau
+  index are alerta lui.
 - **Securitate: o sesiune fără jeton CSRF nu mai trece de verificare.** Garda compara antetul cu
   jetonul sesiunii, iar două valori goale erau egale. Azi orice autentificare pune jetonul, deci nu
   era exploatabil, dar protecția nu mai depinde de asta.

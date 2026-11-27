@@ -98,8 +98,8 @@ def test_disc_la_pornire_inchide_episodul_vechi(canal, monkeypatch):
     import collections
     _, spre, bot, raspuns = canal
     raspuns["r"] = {"status": "not_found", "episode": "not_found"}
-    monkeypatch.setattr(notify, "_disk_vazut", False)
-    monkeypatch.setattr(notify, "_disk_alerted", 0)
+    monkeypatch.setattr(notify, "_disc", {})
+    monkeypatch.setattr(notify, "volume_de_verificat", lambda baza: [("data", baza, 100)])
     monkeypatch.setattr("shutil.disk_usage", lambda p: collections.namedtuple("u", "free")(10**13))
     monkeypatch.setattr(escaladare.threading, "Thread",
                         lambda target, **kw: type("T", (), {"start": lambda self: target()})())
@@ -108,3 +108,28 @@ def test_disc_la_pornire_inchide_episodul_vechi(canal, monkeypatch):
     assert [(p["type"], p.get("status"), p["idempotency_key"]) for p in spre] == \
         [("nvr_disc_plin", "resolved", "openvigil:disc")]
     assert bot == []                           # not_found + fara rezerva -> tacere
+
+
+def test_fiecare_disc_folosit_e_masurat_o_data():
+    """Audit Codex 11: un disc separat al pozelor / scenei se umplea fara alerta."""
+    disc = {"/d": 1, "/d/recordings": 2, "/d/snapshots": 3, "/d/scena": 3, "/d/faces": 1}
+
+    def dev(c):
+        if c not in disc:
+            raise FileNotFoundError(c)
+        return disc[c]
+    v = notify.volume_de_verificat("/d", dev=dev)
+    assert [x[0] for x in v] == ["recordings", "data", "snapshots"]
+    assert v[0][2] > v[1][2] == v[2][2] == notify.DISC_MIN_GB_ALTE
+
+
+def test_discul_pozelor_plin_are_episodul_lui(canal, monkeypatch):
+    _, spre, bot, raspuns = canal
+    raspuns["r"] = {"status": "sent"}
+    monkeypatch.setattr(notify, "_disc", {})
+    monkeypatch.setattr(escaladare.threading, "Thread",
+                        lambda target, **kw: type("T", (), {"start": lambda self: target()})())
+    notify._check_un_disc("snapshots", "/x/snapshots", 1.0, notify.DISC_MIN_GB_ALTE)
+    notify._check_un_disc("snapshots", "/x/snapshots", 1.0, notify.DISC_MIN_GB_ALTE)   # o data / 12 h
+    deschise = [p for p in spre if p.get("status") != "resolved"]
+    assert len(deschise) == 1 and deschise[0]["idempotency_key"] == "openvigil:disc-snapshots"

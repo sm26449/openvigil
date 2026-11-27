@@ -145,6 +145,8 @@ def api_zone(cam_id):
     pts = (request.get_json(silent=True) or {}).get("points")
     if pts is not None and (not isinstance(pts, list) or len(pts) < 3):
         return jsonify({"error": t("minim 3 puncte")}), 400
+    if pts is not None and not detect.zona_valida(pts):
+        return jsonify({"error": t("zona trebuie să aibă colțuri în imagine și o suprafață, nu o linie")}), 400
     detect.set_zone(cam_id, pts)
     return jsonify({"ok": True})
 

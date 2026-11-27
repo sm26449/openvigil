@@ -205,8 +205,13 @@ def _cam_name(cam_id):
 
 # ---- watchdog: camere standalone + NVR (offline/online) + spatiu pe disc ----
 _states = {}  # cam_id / "nvr" -> True (online) / False
-_disk_alerted = 0
-_disk_vazut = False
+# Fiecare director mare poate sta pe alt disc (*_DIR in .env): se masoara FIECARE disc folosit,
+# nu doar cel al lui data/ — un disc separat al pozelor sau al scenei se umplea fara alerta
+# (audit Codex 11). Discul inregistrarilor pastreaza pragul lor (inainte de stergerea automata).
+DIRECTOARE_DATE = ("recordings", "", "snapshots", "scena", "semantic", "faces", "dataset",
+                   "finetune", "arhiva", "backup")
+DISC_MIN_GB_ALTE = 5          # celelalte discuri: sub atat scrierile (poze, index) incep sa pice
+_disc = {}                    # eticheta -> {"alertat": t, "vazut": bool}
 
 
 def _inchide_episod(tip, episod, **context):
@@ -222,27 +227,60 @@ def offline_ids():
     return [cid for cid, ok in _states.items() if not ok]
 
 
+def volume_de_verificat(baza, dev=None):
+    """[(eticheta, cale, prag_gb)]: cate unul pe disc (dupa st_dev), inregistrarile primele.
+    `dev(cale)` e injectabil (teste); directoarele inexistente se sar."""
+    import config as C
+    dev = dev or (lambda c: os.stat(c).st_dev)
+    out, vazute = [], set()
+    for sub in DIRECTOARE_DATE:
+        cale = os.path.join(baza, sub) if sub else baza
+        try:
+            d = dev(cale)
+        except OSError:
+            continue
+        if d in vazute:
+            continue
+        vazute.add(d)
+        prag = C.RECORD_MIN_FREE_GB * 2 if sub in ("recordings", "") and not out else DISC_MIN_GB_ALTE
+        out.append((sub or "data", cale, prag))
+    return out
+
+
 def _check_disk():
-    """Alerta cand spatiul liber se apropie de pragul de stergere (max 1 mesaj / 12h)."""
-    global _disk_alerted, _disk_vazut
+    """Alerta cand spatiul liber al unui disc folosit se apropie de prag (max 1 mesaj / 12h / disc)."""
     import shutil as sh
+    for eticheta, cale, prag in volume_de_verificat(os.path.join(ROOT, "data")):
+        try:
+            free_gb = sh.disk_usage(cale).free / 2**30
+        except OSError:
+            continue
+        _check_un_disc(eticheta, cale, free_gb, prag)
+
+
+def _check_un_disc(eticheta, cale, free_gb, limit):
     import config as C
     import escaladare
-    free_gb = sh.disk_usage(os.path.join(ROOT, "data")).free / 2**30
-    limit = C.RECORD_MIN_FREE_GB * 2
-    if not _disk_vazut:
-        _disk_vazut = True
+    st = _disc.setdefault(eticheta, {"alertat": 0, "vazut": False})
+    # discul inregistrarilor (primul) pastreaza episodul vechi „disc”; celelalte au episodul lor
+    episod = "disc" if eticheta in ("recordings", "data") else f"disc-{eticheta}"
+    if not st["vazut"]:
+        st["vazut"] = True
         if free_gb >= limit:
-            _inchide_episod("nvr_disc_plin", "disc", liber=f"{free_gb:.0f}")
-    if free_gb < limit and time.time() - _disk_alerted > 12 * 3600:
-        _disk_alerted = time.time()
-        escaladare.alerta("nvr_disc_plin", t("💾 Atenție: doar {liber} GB liberi pe disc (sub {prag} GB încep să se șteargă înregistrările vechi)",
-                          liber=f"{free_gb:.0f}", prag=C.RECORD_MIN_FREE_GB),
-                          episod="disc", revenire="nvr_disc_ok", liber=f"{free_gb:.0f}")
-    elif _disk_alerted and free_gb >= limit * 1.1:    # histerezis: nu oscila la prag
-        _disk_alerted = 0
+            _inchide_episod("nvr_disc_plin", episod, liber=f"{free_gb:.0f}")
+    if free_gb < limit and time.time() - st["alertat"] > 12 * 3600:
+        st["alertat"] = time.time()
+        if episod == "disc":
+            text = t("💾 Atenție: doar {liber} GB liberi pe disc (sub {prag} GB încep să se șteargă înregistrările vechi)",
+                     liber=f"{free_gb:.0f}", prag=C.RECORD_MIN_FREE_GB)
+        else:
+            text = t("💾 Atenție: doar {liber} GB liberi pe discul cu {dir} ({cale}); sub {prag} GB scrierile încep să pice",
+                     liber=f"{free_gb:.0f}", dir=eticheta, cale=cale, prag=limit)
+        escaladare.alerta("nvr_disc_plin", text, episod=episod, revenire="nvr_disc_ok", liber=f"{free_gb:.0f}")
+    elif st["alertat"] and free_gb >= limit * 1.1:    # histerezis: nu oscila la prag
+        st["alertat"] = 0
         escaladare.alerta("nvr_disc_plin", t("💾 Spațiu pe disc din nou suficient: {liber} GB liberi",
-                          liber=f"{free_gb:.0f}"), episod="disc", rezolvat=True, liber=f"{free_gb:.0f}")
+                          liber=f"{free_gb:.0f}"), episod=episod, rezolvat=True, liber=f"{free_gb:.0f}")
 
 
 def _check_nvr():
@@ -333,6 +371,7 @@ _urmarire = {"lenta": False, "peste": 0, "sub": 0}
 def _urmarire_pas(stare, tura_s):
     """Pur si testabil: actualizeaza `stare` cu o masuratoare; intoarce "lenta", "revenita" sau None."""
     if tura_s is None:
+        stare["peste"] = stare["sub"] = 0     # o intrerupere nu leaga masuratorile de dinainte si de dupa
         return None
     if tura_s > URMARIRE_LENTA_S:
         stare["peste"] += 1
@@ -349,24 +388,60 @@ def _urmarire_pas(stare, tura_s):
     return None
 
 
+def tura_efectiva(h):
+    """Pur: durata de raportat dintr-un /health al ai: tura medie, sau cat a trecut de la ultima
+    tura terminata daca e mai mult (bucla blocata isi pastra tura buna, audit Codex 04)."""
+    tura, varsta = h.get("tura_s"), h.get("tura_varsta_s")
+    if tura is None:
+        return None
+    return max(float(tura), float(varsta or 0))
+
+
+SCENA_BLOCATA_S = 300     # coada „Invata scena” care asteapta atat fara sa se termine nimic
+_scena_blocata = {"lenta": False, "peste": 0, "sub": 0}
+
+
 def _check_urmarire():
     import ai_client
     if not ai_client.remote():
         return
     h = ai_client.health() or {}
-    tura = h.get("tura_s")
+    tura = tura_efectiva(h)
     ce = _urmarire_pas(_urmarire, tura)
+    if ce:
+        import escaladare
+        if ce == "lenta" and tura > URMARIRE_LENTA_S * 10:
+            text = t("🛑 Urmărirea obiectelor s-a blocat: nicio tură terminată de {s} s. Oamenii nu mai devin episoade. Vezi Stare → AI.",
+                     s=f"{tura:.0f}")
+        elif ce == "lenta":
+            text = t("🐢 Urmărirea obiectelor e lentă: o tură durează {s} s (normal sub {prag} s). Oamenii care trec prin cadru pot scăpa neurmăriți (fără episoade). Vezi Stare → AI.",
+                     s=f"{tura:.1f}", prag=f"{URMARIRE_LENTA_S:.1f}")
+        else:
+            text = t("✅ Urmărirea obiectelor merge din nou normal ({s} s pe tură).", s=f"{tura:.1f}")
+        logare.info(f"[notify] urmarire {ce}: tura {tura} s")
+        escaladare.alerta("nvr_urmarire_lenta", text, episod="urmarire", rezolvat=(ce == "revenita"),
+                          revenire="nvr_urmarire_revenita", tura_s=tura)
+    _check_scena(h)
+
+
+def _check_scena(h):
+    """Firul „ai-scena” blocat: coada are lucru, dar nu se termina nimic (audit Codex 18)."""
+    v = h.get("scena_blocata_s")
+    if v is None:
+        return
+    # aceeasi masina de stari ca urmarirea: pragul e SCENA_BLOCATA_S, nu durata unei ture
+    ce = _urmarire_pas(_scena_blocata, URMARIRE_LENTA_S + 1 if v > SCENA_BLOCATA_S else 0.0)
     if not ce:
         return
     import escaladare
     if ce == "lenta":
-        text = t("🐢 Urmărirea obiectelor e lentă: o tură durează {s} s (normal sub {prag} s). Oamenii care trec prin cadru pot scăpa neurmăriți (fără episoade). Vezi Stare → AI.",
-                 s=f"{tura:.1f}", prag=f"{URMARIRE_LENTA_S:.1f}")
+        text = t("🧩 „Învață scena” s-a blocat: {n} candidați așteaptă de {s} s fără să se clasifice nimic. Obiectele noi din scenă nu mai sunt numite.",
+                 n=h.get("scena_coada", "?"), s=f"{v:.0f}")
     else:
-        text = t("✅ Urmărirea obiectelor merge din nou normal ({s} s pe tură).", s=f"{tura:.1f}")
-    logare.info(f"[notify] urmarire {ce}: tura {tura} s")
-    escaladare.alerta("nvr_urmarire_lenta", text, episod="urmarire", rezolvat=(ce == "revenita"),
-                      revenire="nvr_urmarire_revenita", tura_s=tura)
+        text = t("✅ „Învață scena” clasifică din nou.")
+    logare.info(f"[notify] scena {ce}: {v} s")
+    escaladare.alerta("nvr_scena_blocata", text, episod="scena", rezolvat=(ce == "revenita"),
+                      revenire="nvr_scena_revenita")
 
 
 # Debounce: offline abia dupa atatea maturi esuate LA RAND (~2 min). Un singur
@@ -553,34 +628,62 @@ def _watchdog():
             # watchdog-ul care moare tacut = exact defectiunea pe care o pazeste
             logare.info(f"[notify] watchdog: {str(e)[:80]}")
         try:
-            with open(EXT_FILE) as f:
-                cams = json.load(f)
-        except (FileNotFoundError, ValueError):
-            cams = []
-        # + camerele de pe NVR accesate direct (watchdog pe fiecare)
-        try:
-            with open(os.path.join(ROOT, "data", "nvrcams.json")) as f:
-                cams += [{"id": int(ch), "name": t("canal {ch} ({model})", ch=ch, model=e.get('model', '?')), **e}
-                         for ch, e in json.load(f).items()]
-        except (FileNotFoundError, ValueError):
-            pass
-        import drivers
-        for cam in cams:
-            try:
-                # ISAPI deviceInfo sau ONVIF GetDeviceInformation
-                _verifica_cam(cam, drivers.ping(cam), time.time())
-            except Exception as e:
-                logare.info(f"[notify] watchdog cam{cam.get('id')}: {str(e)[:80]}")
-        ids = {c["id"] for c in cams}
-        for cid in list(_states):
-            if cid != "nvr" and cid not in ids:
-                del _states[cid]
-                _fails.pop(cid, None)
-        d = _cazute()
-        if any(int(k) not in ids for k in d):    # camera stearsa din configurare: uitam de ea
-            _scrie_cazute({k: v for k, v in d.items() if int(k) in ids})
+            _watchdog_camere()
+        except Exception as e:
+            # o configurare ilizibila (drepturi, camera fara id) nu are voie sa opreasca firul:
+            # cu el s-ar opri si verificarile de disc, fluxuri si AI (audit Codex 05)
+            logare.error(f"[notify] watchdog camere: {type(e).__name__}: {str(e)[:80]}")
+        global WATCHDOG_ULTIMA
+        WATCHDOG_ULTIMA = time.time()
         time.sleep(60)
 
 
+WATCHDOG_ULTIMA = 0.0     # ultima iteratie incheiata a firului cam-watchdog (/healthz)
+WATCHDOG_PORNIT = 0.0
+WATCHDOG_MORT_DUPA = 600  # o iteratie dureaza ~1-2 min (ping la camere + 60 s pauza)
+
+
+def watchdog_viu(now=None):
+    """None daca firul nu ruleaza in procesul asta; altfel a terminat o iteratie de curand?
+    Un fir mort face /healthz 503 -> containerul „unhealthy” -> paznicul gazdei afla."""
+    if not WATCHDOG_PORNIT:
+        return None
+    now = time.time() if now is None else now
+    return now - (WATCHDOG_ULTIMA or WATCHDOG_PORNIT) < WATCHDOG_MORT_DUPA
+
+
+def _watchdog_camere():
+    try:
+        with open(EXT_FILE) as f:
+            cams = json.load(f)
+    except (FileNotFoundError, ValueError):
+        cams = []
+    # + camerele de pe NVR accesate direct (watchdog pe fiecare)
+    try:
+        with open(os.path.join(ROOT, "data", "nvrcams.json")) as f:
+            cams += [{"id": int(ch), "name": t("canal {ch} ({model})", ch=ch, model=e.get('model', '?')), **e}
+                     for ch, e in json.load(f).items()]
+    except (FileNotFoundError, ValueError):
+        pass
+    cams = [c for c in cams if isinstance(c, dict) and c.get("id") is not None]
+    import drivers
+    for cam in cams:
+        try:
+            # ISAPI deviceInfo sau ONVIF GetDeviceInformation
+            _verifica_cam(cam, drivers.ping(cam), time.time())
+        except Exception as e:
+            logare.info(f"[notify] watchdog cam{cam.get('id')}: {str(e)[:80]}")
+    ids = {c["id"] for c in cams}
+    for cid in list(_states):
+        if cid != "nvr" and cid not in ids:
+            del _states[cid]
+            _fails.pop(cid, None)
+    d = _cazute()
+    if any(int(k) not in ids for k in d):    # camera stearsa din configurare: uitam de ea
+        _scrie_cazute({k: v for k, v in d.items() if int(k) in ids})
+
+
 def start_watchdog():
+    global WATCHDOG_PORNIT
+    WATCHDOG_PORNIT = time.time()
     threading.Thread(target=_watchdog, daemon=True, name="cam-watchdog").start()

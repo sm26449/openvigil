@@ -20,6 +20,7 @@ pozitional (destul pentru cam 6). Vectorii se trimit ca text `'[...]'::vector`, 
 depind de inregistrarea tipului pe conexiune.
 """
 import json
+import threading
 import time
 
 import db
@@ -215,7 +216,18 @@ def suprima(cam, eticheta, regim, box, emb=None):
     return scor(cam, eticheta, regim, box, emb)["suprima"]
 
 
+_sync_lock = threading.Lock()    # o singura reconstructie odata: sursele se citesc SUB lock, altfel
+                                 # doua reconstructii paralele (triaj + Telegram) puteau publica o
+                                 # stare depasita (audit Codex 02)
+
+
 def incarca_din_feedback(cale, embed_fn=None, doar_cam=None):
+    """Vezi _incarca_din_feedback; serializata."""
+    with _sync_lock:
+        return _incarca_din_feedback(cale, embed_fn=embed_fn, doar_cam=doar_cam)
+
+
+def _incarca_din_feedback(cale, embed_fn=None, doar_cam=None):
     """Reconstruieste memoria din data/scena/feedback.jsonl (verdictele pe detectii).
 
     DEDUP dupa `id`: ultimul verdict al unei detectii conteaza (ca in scena_web.feedback_citeste).

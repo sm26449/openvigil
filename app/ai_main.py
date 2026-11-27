@@ -302,6 +302,7 @@ def health():
                     # cadenta urmaririi: tura medie recenta (s) si candidatii scenei in asteptare
                     "tura_s": round(loop.tura_s, 2) if loop else None,
                     "scena_coada": loop._scena_coada.qsize() if loop else 0,
+                    **(loop.progres() if loop else {}),
                     "reid": reid.snapshot()})
 
 
@@ -809,7 +810,7 @@ def detect_confirm():
     if "person" in gasit and img is not None:
         try:
             import faces
-            nume = faces.known_face(img)
+            nume = faces.known_face(img, (chenare or {}).get(detect.OAMENI))
         except Exception as e:
             logare.info(f"[nvr-ai] known_face cam{cam_id}: {str(e)[:60]}")
     out = {"gasit": gasit, "nume": nume, "chenare": chenare}

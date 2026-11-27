@@ -84,3 +84,23 @@ def test_masina_din_curte_e_intrus(confirma):
 def test_conteaza_unde_calca_nu_centrul(confirma):
     # centrul chenarului (y=0,38) e peste gard, picioarele (y=0,52) in curte -> intrus
     assert confirma([OM_LA_GARD], CURTE) == {"person": 0.8}
+
+
+def test_confirmarea_da_toti_oamenii_din_zona(confirma, monkeypatch):
+    """Face ID trebuie sa vada fiecare om din zona (audit Codex 01): confirmarea ii da pe toti,
+    iar omul de dincolo de zona nu intra in lista."""
+    monkeypatch.setattr(detect, "_get_model", lambda: _Model([MASINA_IN_CURTE, OM_LA_GARD]))
+    monkeypatch.setattr(detect, "cam_cfg", lambda cid: {})
+    found, _, chenare = detect._run_confirm(np.zeros((H, W, 3), np.uint8), 640, cam_id=8)
+    assert len(chenare[detect.OAMENI]) == 1 and "person" in found
+
+
+def test_o_fata_cunoscuta_nu_disculpa_alt_om():
+    import faces
+    tata = ("tata", 0.15, 0.25)                         # fata lui, in stanga sus
+    om_tata, strain = [0.1, 0.2, 0.1, 0.4], [0.6, 0.3, 0.1, 0.4]
+    assert faces.nume_pentru_oameni([tata], [om_tata]) == "tata"
+    assert faces.nume_pentru_oameni([tata], [strain]) is None          # tata in afara zonei
+    assert faces.nume_pentru_oameni([tata], [om_tata, strain]) is None  # strainul ramane intrus
+    assert faces.nume_pentru_oameni([], [om_tata]) is None
+    assert faces.nume_pentru_oameni([tata], None) == "tata"            # apel vechi, fara chenare

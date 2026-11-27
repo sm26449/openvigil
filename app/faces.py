@@ -164,10 +164,14 @@ def match(embedding, threshold=None):
     return None, best_sim
 
 
-def known_face(img):
+def known_face(img, oameni=None):
     """Numele unei persoane CUNOSCUTE (din biblioteca) gasite in cadru, sau None.
     Pentru gating-ul de intrus: o fata de familie nu e intrus. None si daca Face ID
-    e oprit, biblioteca e goala, sau fata e prea departe/intoarsa ca sa fie citita."""
+    e oprit, biblioteca e goala, sau fata e prea departe/intoarsa ca sa fie citita.
+
+    oameni = chenarele [x, y, w, h] normalizate ale oamenilor care au confirmat intrusul: atunci
+    FIECARE trebuie sa aiba o fata cunoscuta in chenarul lui. Altfel o fata de familie oriunde in
+    cadru disculpa un necunoscut din zona (audit Codex 01, 2026-11-27)."""
     if not enabled() or not _load_embeddings():
         return None                 # oprit sau biblioteca goala -> nimeni cunoscut
     try:
@@ -176,11 +180,30 @@ def known_face(img):
             found = _detect(img)
     except Exception:
         return None
+    h, w = img.shape[:2]
+    cunoscute = []                  # (nume, centrul fetei normalizat)
     for f in found:
         name, _ = match(f.normed_embedding)
         if name:
-            return name
-    return None
+            x1, y1, x2, y2 = (float(v) for v in f.bbox)
+            cunoscute.append((name, (x1 + x2) / 2 / w, (y1 + y2) / 2 / h))
+    return nume_pentru_oameni(cunoscute, oameni)
+
+
+def nume_pentru_oameni(cunoscute, oameni):
+    """Pur: numele daca fiecare om din `oameni` are o fata cunoscuta in chenarul lui, altfel None.
+    Fara `oameni` (apel vechi): prima fata cunoscuta din cadru."""
+    if not cunoscute:
+        return None
+    if not oameni:
+        return cunoscute[0][0]
+    nume = None
+    for x, y, bw, bh in oameni:
+        n = next((nm for nm, cx, cy in cunoscute if x <= cx <= x + bw and y <= cy <= y + bh), None)
+        if n is None:
+            return None             # un om din zona fara fata cunoscuta = intrus
+        nume = nume or n
+    return nume
 
 
 def _rebuild_person(name):

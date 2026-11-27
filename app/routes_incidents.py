@@ -75,7 +75,9 @@ def api_incident_state_bloc():
     if not isinstance(ids, list) or not ids or len(ids) > 500:
         return jsonify({"error": t("lista de incidente lipsește sau e prea lungă")}), 400
     vis = _visible_ids()
+    # si cele din triajul „Acasa” (coborate doar de mod): altfel un grup de acolo dadea 404
     cunoscute = {e["id"]: e.get("cam") for e in incidents_mod.feed(limit=None, visible=vis)}
+    cunoscute.update({e["id"]: e.get("cam") for e in incidents_mod.coborate_acasa(visible=vis)})
     permise = [i for i in ids if isinstance(i, str) and i in cunoscute]
     if not permise:
         return jsonify({"error": t("nu există")}), 404

@@ -74,15 +74,37 @@ def test_alte_tipuri_nu_invata():
     assert incidents.randuri_invatare(dict(EP, tip="parcare_sfarsit"), "fals") == []
 
 
+def _coada_goala(monkeypatch):
+    import queue
+    q = queue.Queue()
+    monkeypatch.setattr(incidents, "_coada_invata", q)
+    monkeypatch.setattr(incidents, "_invatator", type("T", (), {"is_alive": lambda s: True})())
+    return q
+
+
 def test_doar_deciziile_omului_invata(monkeypatch):
-    pornite = []
-    monkeypatch.setattr(incidents.threading, "Thread",
-                        lambda target, args, **k: type("T", (), {"start": lambda s: pornite.append(args)})())
+    q = _coada_goala(monkeypatch)
     incidents._invata_in_fundal(["a"], "fals", "auto")
     incidents._invata_in_fundal(["a"], "fals", incidents._DIN_VERDICT + "telegram")
-    assert pornite == []
+    assert q.empty()
     incidents._invata_in_fundal(["a"], "fals", "stefan")
-    assert pornite == [(["a"], "fals", "stefan")]
+    assert q.get_nowait() == (["a"], "fals", "stefan")
+
+
+def test_fals_apoi_anuleaza_ramane_anulat(monkeypatch):
+    """Audit Codex 02: deciziile se invata in ordinea lor, iar filtrul se reface o data pe camera."""
+    q = _coada_goala(monkeypatch)
+    monkeypatch.setattr(incidents, "_write", lambda d: None)
+    monkeypatch.setattr(incidents, "_load", lambda: {})
+    incidents.set_state("ep1", "fals", who="stefan")
+    incidents.set_state_bloc(["ep1"], "nou", who="stefan")
+    lot = [q.get_nowait(), q.get_nowait()]
+    assert [x[1] for x in lot] == ["fals", "nou"]
+    scrise, refacute = [], []
+    monkeypatch.setattr(incidents, "_scrie_invatare", lambda ids, st, c: (scrise.append(st) or 1, {16}))
+    monkeypatch.setattr(incidents, "_reincarca_filtrul", lambda cams: refacute.append(sorted(cams)))
+    assert incidents._invata_lot(lot) == 2
+    assert scrise == ["fals", "nou"] and refacute == [[16]]
 
 
 def test_filtrul_citeste_si_triajul_si_ora_detectiei(monkeypatch, tmp_path):

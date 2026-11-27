@@ -315,8 +315,9 @@ def event_severity(e, fara_mod=False):
     date = {}
     if e.get("subtip"):
         date["tip"] = e["subtip"]
+    # orice camp de care depinde severity() trebuie trecut aici, altfel recitirea il uita
     for k in ("eticheta", "nume", "numar", "durata_sec", "comportament", "pierdut", "vazut_ultima",
-              "confirmat_la"):
+              "confirmat_la", "dublura_de"):
         if e.get(k) is not None:
             date[k] = e[k]
     hhmm = (e.get("t") or "")[11:16] or None

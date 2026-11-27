@@ -898,8 +898,13 @@ def sanatate():
             out["inregistrare"] = time.time() - ultim < 600
     except Exception:
         out["inregistrare"] = False
+    try:
+        import notify
+        out["supraveghere"] = notify.watchdog_viu()   # firul cam-watchdog (None = nu ruleaza aici)
+    except Exception:
+        out["supraveghere"] = None
     out["ok"] = (out["go2rtc"] and out["jurnal"] and out["inregistrare"] is not False
-                 and not out["blocat"])
+                 and not out["blocat"] and out["supraveghere"] is not False)
     return out
 
 

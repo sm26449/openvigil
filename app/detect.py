@@ -200,6 +200,9 @@ def amprenta():
 INTRUS_CLASE = {"person", "car", "truck", "bus", "motorcycle"}
 
 
+OAMENI = "oameni"      # cheia din chenarele confirmarii cu TOTI oamenii din zona (Face ID)
+
+
 def _run_confirm(img, imgsz, cam_id=None):
     """YOLO pe un cadru -> (dict {eticheta: incredere pt. clasele de intrus}, adnotat,
     dict {eticheta: [x, y, w, h] normalizat al celui mai sigur chenar}).
@@ -231,7 +234,7 @@ def _run_confirm(img, imgsz, cam_id=None):
     # pe drumul de dincolo de gard era „intrus masina” (13 incidente false, 14–21 nov 2026), fiindca
     # zona din camera acoperea tot cadrul. Fara zona desenata: tot cadrul, ca inainte.
     zona = cam_cfg(cam_id).get("zone") if cam_id is not None else None
-    found, chenare = {}, {}
+    found, chenare, oameni = {}, {}, []
     for bx in boxes:
         if bx["lbl"] not in INTRUS_CLASE:
             continue
@@ -242,10 +245,14 @@ def _run_confirm(img, imgsz, cam_id=None):
         if cam_id is not None and bx["lbl"] in stationar.VEHICULE and \
                 stationar.suprapune(cam_id, (bx["x"], bx["y"], bx["w"], bx["h"])):
             continue
+        if bx["lbl"] == "person":
+            oameni.append([round(bx[k], 4) for k in ("x", "y", "w", "h")])
         if bx["conf"] >= found.get(bx["lbl"], 0.0):
             found[bx["lbl"]] = bx["conf"]
             # chenarul ajunge in eveniment: triajul il invata ca loc fals (scorer_fp)
             chenare[bx["lbl"]] = [round(bx[k], 4) for k in ("x", "y", "w", "h")]
+    if oameni:
+        chenare[OAMENI] = oameni           # toti oamenii din zona: fiecare trece prin Face ID
     return found, (res.plot() if found else None), chenare
 
 
@@ -906,6 +913,23 @@ def set_zone(cam_id, points):
         entry.pop("zone", None)
     cfg[str(cam_id)] = entry
     save_cfg(cfg)
+
+
+ZONA_ARIE_MIN = 0.002   # din cadru (~0,2%): sub atat e o linie sau un punct, nu o zona
+
+
+def zona_valida(points):
+    """Pur: lista de puncte [x, y] finite in [0, 1], cu suprafata (formula lui Gauss). O zona
+    „salvata” dar fara arie (puncte in linie) taia toti intrusii camerei (audit Codex 12)."""
+    import math
+    try:
+        pts = [(float(p[0]), float(p[1])) for p in points]
+    except (TypeError, ValueError, IndexError, KeyError):
+        return False
+    if len(pts) < 3 or not all(math.isfinite(v) and 0 <= v <= 1 for p in pts for v in p):
+        return False
+    arie = abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]))) / 2
+    return arie >= ZONA_ARIE_MIN
 
 
 def _in_zone(poly, x, y):

@@ -39,6 +39,7 @@ RTSP = track.RTSP
 _model = None
 _init_lock = threading.Lock()
 SCENA_COADA = 24        # candidati „Invata scena” care asteapta clasificarea (peste: reluati mai tarziu)
+SCENA_HD_PROASPAT_S = 2.0   # un job mai vechi de atat se decupeaza din cadrul predat, nu din HD
 _predict_lock = threading.Lock()   # serializeaza predict-ul (bucla batch + detectia de clip)
 _cam_trackers = {}                 # cam_id -> BYTETracker (starea camerei)
 _clase = {}
@@ -222,6 +223,9 @@ class CamTrack(track.Tracker):
             logare.info(f"[ai-track] cam{self.cam_id} emit: {str(e)[:60]}")
 
 
+CADRU_VECHI_S = 3.0   # un cadru mai vechi = fluxul s-a oprit (cap.read() blocat), nu imagine noua
+
+
 class FrameReader(threading.Thread):
     """Citeste continuu stream-ul RTSP al unei camere si tine DOAR ultimul cadru.
     Decode ~1ms; decupleaza rata camerei (25 fps) de rata de procesare (4 fps)."""
@@ -230,10 +234,16 @@ class FrameReader(threading.Thread):
         self.cam_id = cam_id
         self.stop_flag = False
         self._frame = None
+        self._t = 0.0                  # cand a sosit ultimul cadru (time.monotonic)
         self._lock = threading.Lock()
 
-    def latest(self):
+    def latest(self, now=None):
+        """Ultimul cadru, sau None daca e mai vechi de CADRU_VECHI_S: cand cap.read() se blocheaza,
+        acelasi cadru dat la fiecare tura facea din O observatie un om „confirmat” (audit Codex 17)."""
+        now = time.monotonic() if now is None else now
         with self._lock:
+            if self._frame is None or now - self._t > CADRU_VECHI_S:
+                return None
             return self._frame
 
     def run(self):
@@ -251,6 +261,7 @@ class FrameReader(threading.Thread):
                     break
                 with self._lock:
                     self._frame = f
+                    self._t = time.monotonic()
             cap.release()
             with self._lock:
                 self._frame = None
@@ -276,6 +287,18 @@ class BatchLoop(threading.Thread):
         self._scena_coada = queue.Queue(maxsize=SCENA_COADA)
         self._scena_aruncate = 0
         self.tura_s = 0.0              # durata medie recenta a unei ture (EMA) -> /health
+        # progresul real (time.monotonic): o bucla blocata in predict sau fara cadre pastra
+        # tura_s de dinainte si parea sanatoasa (audit Codex 04); la fel firul ai-scena (18)
+        self.tura_la = time.monotonic()
+        self.scena_la = time.monotonic()
+
+    def progres(self, now=None):
+        """{tura_varsta_s, scena_blocata_s}: de cand n-a mai terminat bucla o tura si de cand
+        asteapta coada scenei fara ca firul ei sa termine ceva (0 cand coada e goala)."""
+        now = time.monotonic() if now is None else now
+        coada = self._scena_coada.qsize()
+        return {"tura_varsta_s": round(now - self.tura_la, 1),
+                "scena_blocata_s": round(now - self.scena_la, 1) if coada else 0.0}
 
     def _sync(self, want):
         for c in list(self.readers):
@@ -292,10 +315,24 @@ class BatchLoop(threading.Thread):
                 self.cams[c] = CamTrack(c, self.emit_fn)
 
     def run(self):
-        model = _get_model()
-        threading.Thread(target=self._scena_lucrator, args=(model,), daemon=True,
-                         name="ai-scena").start()
-        logare.info("[ai-track] bucla batch pornita")
+        # orice iesire (oprire voita SAU exceptie scapata) opreste tot ce a pornit bucla: altfel
+        # sync() porneste alta bucla, iar cititoarele RTSP si firul ai-scena ale celei moarte
+        # raman in viata si se inmultesc la fiecare repornire (audit Codex 10)
+        try:
+            model = _get_model()
+            threading.Thread(target=self._scena_lucrator, args=(model,), daemon=True,
+                             name="ai-scena").start()
+            logare.info("[ai-track] bucla batch pornita")
+            self._bucla(model)
+        except Exception as e:
+            logare.error(f"[ai-track] bucla batch a cazut: {type(e).__name__}: {str(e)[:120]}")
+        finally:
+            self.stop_flag = True
+            for r in list(self.readers.values()):
+                r.stop_flag = True
+            logare.info("[ai-track] bucla batch oprita")
+
+    def _bucla(self, model):
         while not self.stop_flag:
             t0 = time.time()
             ids = sorted(track.enabled_cams())
@@ -312,6 +349,7 @@ class BatchLoop(threading.Thread):
                 if c not in schimbare_cams:
                     del self.schimbare[c]
             if not ids:
+                self.tura_la = time.monotonic()   # nimic de urmarit e o stare voita, nu blocaj
                 time.sleep(1)
                 continue
             frames = {c: self.readers[c].latest() for c in ids}
@@ -404,11 +442,9 @@ class BatchLoop(threading.Thread):
             # tura intreaga arata daca ceva din bucla o franeaza (vezi _scena_schimbare)
             metrici.record("tracking_tura", dt)
             self.tura_s = dt if not self.tura_s else 0.95 * self.tura_s + 0.05 * dt
+            self.tura_la = time.monotonic()
             if dt < FRAME_INTERVAL:
                 time.sleep(FRAME_INTERVAL - dt)
-        for r in self.readers.values():
-            r.stop_flag = True
-        logare.info("[ai-track] bucla batch oprita")
 
 
 def _fp16():
@@ -496,17 +532,24 @@ def _scena_lucrator(self, model):
             logare.info(f"[scena] cam{c} clasificare: {str(e)[:80]}")
         finally:
             cand.in_lucru = False
+            self.scena_la = time.monotonic()
 
 
 def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
     """Un candidat matur: decupaj (din HD daca se poate), modele, verdictele omului, emitere."""
     import cv2
+    if cand.id not in sc.candidati:
+        return                             # a disparut cat a stat in coada: nimic de clasificat
     # decupajul din fluxul principal: un om la 30 m are 15 px pe substream si 100+ pe HD;
-    # cadrul HD se cere o data la 2 s per camera (go2rtc il decodeaza din fluxul deja deschis)
-    t_hd, hd = self._hd.get(c, (0, None))
-    if time.time() - t_hd > 2:
-        hd = detect._fetch_frame(c, "_main")
-        self._hd[c] = (time.time(), hd)
+    # cadrul HD se cere o data la 2 s per camera (go2rtc il decodeaza din fluxul deja deschis).
+    # Doar pentru un job PROASPAT: cu coada plina, cadrul HD de acum arata alt moment decat cel
+    # in care s-a vazut candidatul (alt obiect / fundalul, audit Codex 09) -> cadrul predat.
+    hd = None
+    if time.time() - now <= SCENA_HD_PROASPAT_S:
+        t_hd, hd = self._hd.get(c, (0, None))
+        if time.time() - t_hd > 2:
+            hd = detect._fetch_frame(c, "_main")
+            self._hd[c] = (time.time(), hd)
     try:
         import rules
         e_noapte = rules._is_night()
