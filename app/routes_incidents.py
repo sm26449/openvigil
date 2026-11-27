@@ -38,12 +38,19 @@ def api_incidents():
     toate = incidents_mod.feed(limit=None, visible=vis)
     if request.args.get("acasa"):
         lista = incidents_mod.coborate_acasa(visible=vis)
+    elif request.args.get("propuse"):
+        if (current_user() or {}).get("role") != "admin":
+            return jsonify({"error": t("doar administratorul aprobă")}), 403
+        lista = incidents_mod.propuneri(visible=vis)
     else:
         lista = [e for e in toate if e["stare"] == "nou"] if request.args.get("noi") else toate
     pagina = lista[:min(480, max(1, request.args.get("limit", 60, type=int)))]
+    counts = incidents_mod.counts(visible=vis, toate=toate)
+    if (current_user() or {}).get("role") == "admin":
+        counts["propuse"] = sum(1 for v in incidents_mod._load().values() if v.get("propunere"))
     return jsonify({
         "incidente": incidents_mod.adauga_poze(pagina),
-        "counts": incidents_mod.counts(visible=vis, toate=toate)})
+        "counts": counts})
 
 
 @bp.route("/api/incidents/precizie")
@@ -82,11 +89,26 @@ def api_incident_state_bloc():
     if not permise:
         return jsonify({"error": t("nu există")}), 404
     try:
-        n = incidents_mod.set_state_bloc(permise, stare, who=(current_user() or {}).get("user"))
+        u = current_user() or {}
+        n = incidents_mod.set_state_bloc(permise, stare, who=u.get("user"), rol=u.get("role"))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     audit.log("incidente " + str(stare), t("{n} incidente", n=n))
     return jsonify({"ok": True, "n": n, "ignorate": len(ids) - len(permise)})
+
+
+@bp.route("/api/incidents/aproba", methods=["POST"])
+def api_incidents_aproba():
+    """Body: {ids: [...], aproba: true|false}. Doar adminul (garda): verdictele operatorului intra
+    in filtrul invatat abia acum (aprobare) sau raman doar stare de triaj (respingere)."""
+    body = request.get_json(silent=True) or {}
+    ids = body.get("ids") or []
+    if not isinstance(ids, list) or not ids or len(ids) > 500 or not all(isinstance(i, str) for i in ids):
+        return jsonify({"error": t("lista de incidente lipsește sau e prea lungă")}), 400
+    da = bool(body.get("aproba", True))
+    n = incidents_mod.aproba(ids, (current_user() or {}).get("user"), da=da)
+    audit.log("propuneri filtru " + ("aprobate" if da else "respinse"), t("{n} incidente", n=n))
+    return jsonify({"ok": True, "n": n})
 
 
 @bp.route("/api/incidents/<eid>/stare", methods=["POST"])
@@ -101,7 +123,8 @@ def api_incident_state(eid):
             return jsonify({"error": t("nu există")}), 404
     stare = (request.get_json(silent=True) or {}).get("stare")
     try:
-        st = incidents_mod.set_state(eid, stare, who=(current_user() or {}).get("user"))
+        u = current_user() or {}
+        st = incidents_mod.set_state(eid, stare, who=u.get("user"), rol=u.get("role"))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     audit.log("incident " + str(stare), eid)

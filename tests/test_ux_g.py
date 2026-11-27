@@ -108,12 +108,16 @@ def test_stare_bloc_doar_incidentele_vizibile(monkeypatch):
     app.register_blueprint(ri.bp)
     monkeypatch.setattr(ri, "_visible_ids", lambda: {6})
     monkeypatch.setattr(ri.incidents_mod, "feed", lambda limit=None, visible=None: [{"id": "a", "cam": 6}])
+    # triajul „Acasa” (audit Codex 08): si incidentele de acolo se trateaza pe grupuri
+    monkeypatch.setattr(ri.incidents_mod, "coborate_acasa", lambda visible=None: [{"id": "c", "cam": 6}])
     puse = {}
-    monkeypatch.setattr(ri.incidents_mod, "set_state_bloc", lambda ids, stare, who=None: puse.update(ids=ids) or len(ids))
-    monkeypatch.setattr(ri, "current_user", lambda: {"user": "op"})
+    monkeypatch.setattr(ri.incidents_mod, "set_state_bloc",
+                        lambda ids, stare, who=None, rol=None: puse.update(ids=ids, rol=rol) or len(ids))
+    monkeypatch.setattr(ri, "current_user", lambda: {"user": "op", "role": "operator"})
     monkeypatch.setattr(ri.audit, "log", lambda *a, **k: None)
-    r = app.test_client().post("/api/incidents/stare-bloc", json={"ids": ["a", "b"], "stare": "fals"})
-    assert r.status_code == 200 and r.json["n"] == 1 and r.json["ignorate"] == 1 and puse["ids"] == ["a"]
+    r = app.test_client().post("/api/incidents/stare-bloc", json={"ids": ["a", "b", "c"], "stare": "fals"})
+    assert r.status_code == 200 and r.json["n"] == 2 and r.json["ignorate"] == 1
+    assert puse["ids"] == ["a", "c"] and puse["rol"] == "operator"
 
 
 

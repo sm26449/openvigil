@@ -1517,6 +1517,11 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
   cursor: pointer; white-space: nowrap; }
 .inc-ok:hover { background: var(--ok, #4caf7d); color: #fff; border-color: transparent; }
 .inc-no:hover { background: var(--text-3, #888); color: #fff; border-color: transparent; }
+.inc-aproba:hover { background: var(--ok, #4caf7d); color: #fff; border-color: transparent; }
+.inc-respinge:hover { background: var(--text-3, #888); color: #fff; border-color: transparent; }
+.inc-aproba-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.inc-aproba-bar button { border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+  border-radius: 6px; padding: 6px 12px; min-height: 32px; font-size: var(--fs-sm); cursor: pointer; }
 body.viewer #tab-inc { display: none !important; }
 
 /* ---------- Contul meu (dialog nativ): 2FA, push, dispozitive ---------- */

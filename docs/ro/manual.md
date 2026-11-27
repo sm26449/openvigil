@@ -613,6 +613,11 @@ de la acel moment (episodul de prezenta, intrusul, fata necunoscuta de pe aceeas
 face confirmat, doar ✕ il fac fals, iar o decizie luata in triaj nu se suprascrie. *⋯ → 🎯 Precizie*
 arata, pe 7/14/30 de zile, cat de des au avut dreptate incidentele, pe tip si pe camera (incidentele
 fara verdict nu intra in procent).
+Un „fals” sau „confirmat” dat in triaj invata si filtrul invatat (locurile unde detectorul greseste).
+Verdictele unui cont **operator** schimba starea incidentului, dar intra in filtru abia dupa ce le
+aproba adminul: filtrul *De aprobat* (vizibil doar adminului, cand are ce aproba) le arata, cu
+„✓ aprobă” / „✕ respinge” pe fiecare sau pe toate. Altfel un operator ar putea face sistemul orb
+intr-un loc al camerelor lui.
 Adresa paginii spune mereu unde esti (`#live`, `#ev/...`, `#pb/...`, `#hd/<cam>`): un link
 primit pe Telegram deschide direct momentul (cu `web_url` din Setari → Notificari,
 notificarile primesc legatura), iar Inapoi pe telefon inchide overlay-ul HD.

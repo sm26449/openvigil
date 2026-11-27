@@ -33,6 +33,10 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   — apoi suna la prima plecare.
 
 ### Reparat
+- **Verdictele operatorului intră în filtrul învățat doar cu aprobarea adminului.** Triajul învăța
+  filtrul din orice cont cu drept de triaj, deci un operator putea face sistemul orb într-un loc al
+  camerelor lui. Acum verdictul lui schimbă starea incidentului, iar adminul îl aprobă sau îl
+  respinge din filtrul nou *De aprobat* al triajului.
 - **O față cunoscută nu mai disculpă un străin.** La o alarmă de perimetru, o față din familie
   recunoscută oriunde în cadru anula alarma, chiar dacă necunoscutul din zonă era altcineva. Acum
   fiecare om din zonă trebuie să aibă fața lui recunoscută; altfel e intrus.

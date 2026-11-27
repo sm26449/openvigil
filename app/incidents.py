@@ -41,7 +41,14 @@ def _save(data):
         _write(data)
 
 
-def set_state(event_id, stare, who=None):
+def _propune(rol):
+    """Decizia contului asta doar PROPUNE invatarea filtrului? Operatorul trateaza incidente, dar
+    nu are voie sa faca sistemul orb intr-un loc (paznicul care isi acopera singur un colt): un
+    adminul aproba (audit Codex 03). rol None = apel intern (scripturi, automatizari) = de incredere."""
+    return rol is not None and rol != "admin"
+
+
+def set_state(event_id, stare, who=None, rol=None):
     """Marcheaza un incident: confirmat / fals / nou (dez-confirmare)."""
     if stare not in STARI:
         raise ValueError(t("stare necunoscută: {stare}", stare=stare))
@@ -52,13 +59,16 @@ def set_state(event_id, stare, who=None):
         else:
             data[event_id] = {"stare": stare, "cine": who,
                               "cand": time.strftime("%Y-%m-%d %H:%M:%S")}
+            if _propune(rol):
+                data[event_id]["propunere"] = True
         # curatare: starile mai vechi de ACK_KEEP_DAYS se uita (jurnalul le taie oricum)
         taiere = time.strftime("%Y-%m-%d",
                                time.localtime(time.time() - ACK_KEEP_DAYS * 86400))
         data = {k: v for k, v in data.items()
                 if v.get("cand", "9999")[:10] >= taiere or k == event_id}
         _write(data)
-        _invata_in_fundal([event_id], stare, who)
+        if not _propune(rol):
+            _invata_in_fundal([event_id], stare, who)
     return data.get(event_id, {"stare": "nou"})
 
 
@@ -245,6 +255,8 @@ def annotate(events):
         e["stare"] = st["stare"] if st else "nou"
         if st:
             e["tratat_de"] = st.get("cine")
+            if st.get("propunere"):
+                e["propunere"] = True
     return events
 
 
@@ -552,7 +564,7 @@ def _invata_bucla():
             logare.error(f"[incidente] invatarea din triaj a esuat: {str(ex)[:80]}")
 
 
-def set_state_bloc(ids, stare, who=None):
+def set_state_bloc(ids, stare, who=None, rol=None):
     """Aceeasi stare pe mai multe incidente, intr-o singura scriere (grupurile din triaj)."""
     if stare not in STARI:
         raise ValueError(t("stare necunoscută: {stare}", stare=stare))
@@ -564,9 +576,44 @@ def set_state_bloc(ids, stare, who=None):
                 data.pop(eid, None)
             else:
                 data[eid] = {"stare": stare, "cine": who, "cand": acum}
+                if _propune(rol):
+                    data[eid]["propunere"] = True
         _write(data)
-        _invata_in_fundal(ids, stare, who)
+        if not _propune(rol):
+            _invata_in_fundal(ids, stare, who)
     return len(ids)
+
+
+def propuneri(visible=None):
+    """Incidentele tratate de un operator care asteapta aprobarea adminului pentru filtru,
+    cele mai noi primele."""
+    import jurnal
+    ack = _load()
+    ids = [k for k, v in ack.items() if v.get("propunere")]
+    evs = [e for e in jurnal.dupa_id(ids) if visible is None or e.get("cam") in visible]
+    annotate(evs)
+    evs.sort(key=lambda e: e.get("t", ""), reverse=True)
+    return evs
+
+
+def aproba(ids, admin, da=True):
+    """Adminul aproba (verdictul intra in filtru) sau respinge (starea ramane, filtrul nu se
+    atinge) propunerile date. Intoarce cate a rezolvat."""
+    grupe = {}
+    with _lock:
+        data = _load()
+        for eid in ids:
+            st = data.get(eid)
+            if not st or not st.get("propunere"):
+                continue
+            st.pop("propunere")
+            st["aprobat_de" if da else "respins_de"] = admin
+            grupe.setdefault((st["stare"], st.get("cine")), []).append(eid)
+        _write(data)
+        if da:
+            for (stare, cine), lot in grupe.items():
+                _invata_in_fundal(lot, stare, f"{cine} ✓ {admin}")
+    return sum(len(v) for v in grupe.values())
 
 
 def counts(visible=None, toate=None):

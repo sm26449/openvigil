@@ -80,6 +80,12 @@ function grupeazaInc(lista) {
   return grupuri.flatMap((g) => (g.length >= GRUP_MIN ? [{ grup: g }] : g));
 }
 let incGrupRand = null;
+// verdictele operatorului intra in filtrul invatat doar dupa aprobarea adminului (audit Codex 03)
+async function rezolvaPropuneri(ids, aproba) {
+  const d = await post('/api/incidents/aproba', { ids, aproba });
+  if (d && !d.error) toast(aproba ? t('{n} aprobate: intră în filtru', { n: d.n }) : t('{n} respinse', { n: d.n }));
+  incSig = ''; loadIncidents(); refreshIncBadge();
+}
 function leagaInc(container) {
   wireClips(container);
   wireDosar(container);
@@ -112,6 +118,9 @@ function leagaInc(container) {
       box.querySelector('button')?.focus();
     };
   }
+  for (const b of container.querySelectorAll('.inc-aproba, .inc-respinge')) {
+    b.onclick = () => rezolvaPropuneri([b.dataset.id], b.classList.contains('inc-aproba'));
+  }
   for (const b of container.querySelectorAll('.inc-ok, .inc-no, .inc-reopen')) {
     const stare = b.classList.contains('inc-ok') ? 'confirmat'
       : b.classList.contains('inc-no') ? 'fals' : 'nou';
@@ -132,9 +141,17 @@ async function loadIncidents(auto = false) {
   try {
     // cu gruparea, primele 60 de incidente puteau fi 3 carduri: „încarcă mai multe” cere
     // pagini mai mari de la server (incLimit), pana la 480
-    const qs = (incFilter === 'noi' ? 'noi=1&' : incFilter === 'acasa' ? 'acasa=1&' : '')
+    const qs = (incFilter === 'noi' ? 'noi=1&' : incFilter === 'acasa' ? 'acasa=1&'
+      : incFilter === 'propuse' ? 'propuse=1&' : '')
       + `limit=${incFilter === 'noi' ? incLimit : Math.max(120, incLimit)}`;
     const d = await (await fetch(`/api/incidents?${qs}`)).json();
+    // „De aprobat” apare doar adminului si doar cand are ce aproba (sau e deschis)
+    const nProp = (d.counts || {}).propuse || 0;
+    const bProp = $('#inc-f-propuse');
+    if (bProp) {
+      bProp.classList.toggle('hidden', !nProp && incFilter !== 'propuse');
+      bProp.textContent = nProp ? t('De aprobat ({n})', { n: nProp }) : t('De aprobat');
+    }
     const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
     let inc = d.incidente || [];
     if (incFilter === 'critic') inc = inc.filter((e) => e.sev === 'critic');
@@ -152,6 +169,8 @@ async function loadIncidents(auto = false) {
     incTotal = incFilter === 'noi' ? deTratat : inc.length;
     $('#inc-info').textContent = incFilter === 'noi'
       ? (deTratat > inc.length ? t('{n} de tratat (sunt afișate primele {k})', { n: deTratat, k: inc.length }) : t('{n} de tratat', { n: deTratat }))
+      : incFilter === 'propuse'
+        ? t('{n} verdicte ale operatorilor așteaptă aprobarea ta; aprobate, intră în filtrul învățat', { n: inc.length })
       : incFilter === 'acasa'
         ? t('{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe', { n: inc.length })
         : t('{n} incidente', { n: inc.length });
@@ -161,7 +180,10 @@ async function loadIncidents(auto = false) {
       const cam = e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—';
       const tratat = e.stare !== 'nou'
         ? html`<span class="inc-done inc-${e.stare}">${e.stare === 'confirmat' ? t('✓ tratat') : t('✕ fals')}${e.tratat_de ? ' · ' + e.tratat_de : ''}</span>` : '';
-      const act = e.stare === 'nou' ? html`
+      const propus = e.propunere ? html`<span class="inc-done">${t('așteaptă aprobarea adminului pentru filtru')}</span>` : '';
+      const act = incFilter === 'propuse' ? html`
+        <button class="inc-aproba" data-id="${e.id}" title="${t('Verdictul intră în filtrul învățat')}">${t('✓ aprobă')}</button>
+        <button class="inc-respinge" data-id="${e.id}" title="${t('Starea rămâne, filtrul nu se schimbă')}">${t('✕ respinge')}</button>` : e.stare === 'nou' ? html`
         <button class="inc-ok" data-id="${e.id}" title="${t('Am tratat')}">${t('✓ confirm')}</button>
         <button class="inc-no" data-id="${e.id}" title="${t('Alarma falsă')}">${t('✕ fals')}</button>` : html`
         <button class="inc-reopen" data-id="${e.id}" title="${t('Redeschide')}">↺</button>`;
@@ -187,7 +209,7 @@ async function loadIncidents(auto = false) {
         <div class="inc-main">
           <div class="inc-top"><b>${t(EV_TIP_RO[e.tip] || e.tip)}</b>${det ? ' · ' + det : ''}
             <span class="inc-when">${cand(e.t)} · ${cam}</span></div>
-          ${tratat}
+          ${tratat}${propus}
         </div>
         ${traseu}
         ${e.cam ? html`<button class="clip-btn link-btn" data-cam="${e.cam}" data-t="${evClipT(e)}"
@@ -219,11 +241,21 @@ async function loadIncidents(auto = false) {
           <button class="inc-grup-no" title="${t('Tot grupul e alarmă falsă')}">${t('✕ fals toate')}</button></div>` : ''}
       </div>`;
     };
-    incToate = grupeazaInc(inc); incArat = 0;
+    incToate = incFilter === 'propuse' ? inc : grupeazaInc(inc); incArat = 0;
     const list = $('#inc-list');
     list.innerHTML = inc.length ? '' : html`<p class="hint">${t('Niciun incident de tratat. Liniște.')}</p>`;
     if (inc.length) {
       arataInc();
+      if (incFilter === 'propuse') {
+        const bar = document.createElement('div');
+        bar.className = 'inc-aproba-bar';
+        bar.innerHTML = html`<button type="button" class="inc-aproba-toate">${t('✓ Aprobă toate')}</button>
+          <button type="button" class="inc-respinge-toate">${t('✕ Respinge toate')}</button>`;
+        const ids = inc.map((e) => e.id);
+        bar.querySelector('.inc-aproba-toate').onclick = () => rezolvaPropuneri(ids, true);
+        bar.querySelector('.inc-respinge-toate').onclick = () => rezolvaPropuneri(ids, false);
+        list.prepend(bar);
+      }
       // la refresh automat re-desfasuram pana la cate erau, ca paginarea sa nu sara la 30
       while (auto && incArat < prevArat && incArat < incToate.length) arataInc();
       list.scrollTop = scrollTop;

@@ -174,3 +174,34 @@ def test_triajul_acasa_arata_doar_ce_a_coborat_modul(monkeypatch):
     monkeypatch.setattr(incidents, "_load", lambda: {"a1": {"stare": "fals", "cine": "stefan"}})
     jurnal["episod"] = []
     assert [e["stare"] for e in incidents.coborate_acasa()] == ["fals"]
+
+
+def _stare_in_memorie(monkeypatch):
+    mem = {}
+    monkeypatch.setattr(incidents, "_load", lambda: {k: dict(v) for k, v in mem.items()})
+    monkeypatch.setattr(incidents, "_write", lambda d: (mem.clear(), mem.update(d)))
+    return mem
+
+
+def test_operatorul_propune_adminul_aproba(monkeypatch):
+    """Audit Codex 03: operatorul trateaza incidente, dar filtrul (care poate face sistemul orb
+    intr-un loc) invata din verdictul lui abia dupa aprobarea adminului."""
+    q = _coada_goala(monkeypatch)
+    mem = _stare_in_memorie(monkeypatch)
+    incidents.set_state_bloc(["e1", "e2"], "fals", who="paznic", rol="operator")
+    assert q.empty() and mem["e1"]["propunere"] and mem["e1"]["stare"] == "fals"
+    incidents.set_state("e3", "fals", who="stefan", rol="admin")
+    assert q.get_nowait() == (["e3"], "fals", "stefan") and "propunere" not in mem["e3"]
+    assert incidents.aproba(["e1", "e3"], "stefan") == 1               # e3 nu era propunere
+    assert q.get_nowait() == (["e1"], "fals", "paznic ✓ stefan")
+    assert "propunere" not in mem["e1"] and mem["e1"]["aprobat_de"] == "stefan"
+    assert incidents.aproba(["e2"], "stefan", da=False) == 1           # respinsa: filtrul neatins
+    assert q.empty() and mem["e2"]["stare"] == "fals" and mem["e2"]["respins_de"] == "stefan"
+    assert incidents.aproba(["e2"], "stefan") == 0                     # nu se aproba de doua ori
+
+
+def test_anularea_operatorului_nu_atinge_filtrul(monkeypatch):
+    q = _coada_goala(monkeypatch)
+    _stare_in_memorie(monkeypatch)
+    incidents.set_state("e1", "nou", who="paznic", rol="operator")
+    assert q.empty()

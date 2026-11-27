@@ -2802,5 +2802,19 @@
   "🛑 Urmărirea obiectelor s-a blocat: nicio tură terminată de {s} s. Oamenii nu mai devin episoade. Vezi Stare → AI.": "🛑 Object tracking is stuck: no round finished for {s} s. People no longer become episodes. See Status → AI.",
   "🧩 „Învață scena” s-a blocat: {n} candidați așteaptă de {s} s fără să se clasifice nimic. Obiectele noi din scenă nu mai sunt numite.": "🧩 “Learn the scene” is stuck: {n} candidates have been waiting for {s} s and nothing is being classified. New objects in the scene are no longer named.",
   "✅ „Învață scena” clasifică din nou.": "✅ “Learn the scene” is classifying again.",
-  "zona trebuie să aibă colțuri în imagine și o suprafață, nu o linie": "the zone needs corners inside the image and an area, not a line"
+  "zona trebuie să aibă colțuri în imagine și o suprafață, nu o linie": "the zone needs corners inside the image and an area, not a line",
+  "doar administratorul aprobă": "only the administrator can approve",
+  "Verdictele operatorilor care așteaptă aprobarea ta: aprobate, intră în filtrul învățat": "Operators' verdicts waiting for your approval: once approved, they go into the learned filter",
+  "De aprobat": "To approve",
+  "{n} aprobate: intră în filtru": "{n} approved: they go into the filter",
+  "{n} respinse": "{n} rejected",
+  "De aprobat ({n})": "To approve ({n})",
+  "{n} verdicte ale operatorilor așteaptă aprobarea ta; aprobate, intră în filtrul învățat": "{n} operator verdicts are waiting for your approval; once approved, they go into the learned filter",
+  "așteaptă aprobarea adminului pentru filtru": "waiting for the admin's approval for the filter",
+  "Verdictul intră în filtrul învățat": "The verdict goes into the learned filter",
+  "✓ aprobă": "✓ approve",
+  "Starea rămâne, filtrul nu se schimbă": "The state stays, the filter does not change",
+  "✕ respinge": "✕ reject",
+  "✓ Aprobă toate": "✓ Approve all",
+  "✕ Respinge toate": "✕ Reject all"
 }

@@ -618,6 +618,11 @@ from that moment (the presence episode, the intruder, the unknown face on the sa
 it confirmed, only ✕ make it false, and a decision taken in triage is never overwritten. *⋯ → 🎯 Precision*
 shows, over 7/14/30 days, how often incidents were right, by type and by camera (incidents without a
 verdict don't count towards the percentage).
+A "false" or "confirmed" given in triage also teaches the learned filter (the spots where the
+detector is wrong). Verdicts from an **operator** account change the incident's state, but go into
+the filter only after the admin approves them: the *To approve* filter (shown only to the admin,
+when there is something to approve) lists them, with "✓ approve" / "✕ reject" per item or for all.
+Otherwise an operator could make the system blind in one spot of their cameras.
 The page address always says where you are (`#live`, `#ev/...`, `#pb/...`, `#hd/<cam>`): a link
 received on Telegram opens the moment directly (with `web_url` from Settings → Notifications,
 notifications get the link), and Back on a phone closes the HD overlay.
