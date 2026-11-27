@@ -807,14 +807,20 @@ function openCamPanel(c) {
   dl.innerHTML = html`${[...new Set(S.cameras.map((x) => x.grup_parcare).filter(Boolean))].map((g) => html`<option value="${g}">`)}`;
   // salveaza si din tastare (cu o pauza), nu doar la „change”: panoul inchis cu Escape cat timp
   // cursorul e in camp nu declanseaza „change”, iar grupul scris se pierdea fara niciun semn
-  let gpTimer;
+  // O singura salvare odata: dupa raspuns se reverifica valoarea din camp, ca o editare facuta
+  // cat zbura cererea (curte -> alee -> curte) sa nu lase pe server valoarea intermediara (N07).
+  let gpTimer, gpZbor = false;
   const gpSalveaza = async () => {
     clearTimeout(gpTimer);
+    if (gpZbor) return;                     // cererea in zbor reverifica singura la sfarsit
     const v = gp.value.trim();
     if (v === (c.grup_parcare || '')) return;
+    gpZbor = true;
     const r = await post(`/api/cam/${c.id}/detect`, { grup_parcare: v });
+    gpZbor = false;
     if (!r || r.error) { flashP(t('Eroare la salvare')); return; }
     c.grup_parcare = v;
+    if (gp.value.trim() !== v) { gpSalveaza(); return; }
     flashP(t('Salvat'));
   };
   gp.oninput = () => { clearTimeout(gpTimer); gpTimer = setTimeout(gpSalveaza, 800); };

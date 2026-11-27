@@ -47,7 +47,7 @@ def api_incidents():
     pagina = lista[:min(480, max(1, request.args.get("limit", 60, type=int)))]
     counts = incidents_mod.counts(visible=vis, toate=toate)
     if (current_user() or {}).get("role") == "admin":
-        counts["propuse"] = sum(1 for v in incidents_mod._load().values() if v.get("propunere"))
+        counts["propuse"] = len(incidents_mod.propuneri(visible=vis))   # aceeasi lista ca filtrul
     return jsonify({
         "incidente": incidents_mod.adauga_poze(pagina),
         "counts": counts})
@@ -99,16 +99,22 @@ def api_incident_state_bloc():
 
 @bp.route("/api/incidents/aproba", methods=["POST"])
 def api_incidents_aproba():
-    """Body: {ids: [...], aproba: true|false}. Doar adminul (garda): verdictele operatorului intra
-    in filtrul invatat abia acum (aprobare) sau raman doar stare de triaj (respingere)."""
+    """Body: {ids: [...], revs: {id: revizie}, aproba: true|false}. Doar adminul (garda): verdictele
+    operatorului intra in filtrul invatat abia acum (aprobare) sau raman doar stare de triaj
+    (respingere). Revizia e cea afisata: o propunere schimbata intre timp -> `depasite`, 409 daca
+    nu s-a putut rezolva nimic (audit Codex N02)."""
     body = request.get_json(silent=True) or {}
-    ids = body.get("ids") or []
+    ids, revs = body.get("ids") or [], body.get("revs")
     if not isinstance(ids, list) or not ids or len(ids) > 500 or not all(isinstance(i, str) for i in ids):
         return jsonify({"error": t("lista de incidente lipsește sau e prea lungă")}), 400
+    if not isinstance(revs, dict):
+        return jsonify({"error": t("lipsește revizia propunerilor afișate")}), 400
     da = bool(body.get("aproba", True))
-    n = incidents_mod.aproba(ids, (current_user() or {}).get("user"), da=da)
+    n, depasite = incidents_mod.aproba(ids, (current_user() or {}).get("user"), da=da, revs=revs)
     audit.log("propuneri filtru " + ("aprobate" if da else "respinse"), t("{n} incidente", n=n))
-    return jsonify({"ok": True, "n": n})
+    if depasite and not n:
+        return jsonify({"error": t("propunerile s-au schimbat între timp"), "n": 0, "depasite": depasite}), 409
+    return jsonify({"ok": True, "n": n, "depasite": depasite})
 
 
 @bp.route("/api/incidents/<eid>/stare", methods=["POST"])

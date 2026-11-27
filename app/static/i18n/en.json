@@ -2819,5 +2819,8 @@
   "✕ Respinge toate": "✕ Reject all",
   "ex. curte": "e.g. yard",
   "Zona deservită": "Served area",
-  "Locurile de parcare pe care le vede camera. Camerele cu aceeași zonă deservită văd aceleași mașini: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.": "The parking spots this camera sees. Cameras with the same served area see the same cars: an arrival or departure seen by several of them is a single incident. Empty = the camera stands alone."
+  "Locurile de parcare pe care le vede camera. Camerele cu aceeași zonă deservită văd aceleași mașini: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.": "The parking spots this camera sees. Cameras with the same served area see the same cars: an arrival or departure seen by several of them is a single incident. Empty = the camera stands alone.",
+  "lipsește revizia propunerilor afișate": "the revision of the displayed proposals is missing",
+  "propunerile s-au schimbat între timp": "the proposals changed in the meantime",
+  "{n} schimbate între timp de operator: verifică-le din nou": "{n} changed by the operator in the meantime: check them again"
 }

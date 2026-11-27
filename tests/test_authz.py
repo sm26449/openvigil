@@ -63,5 +63,5 @@ def test_doar_adminul_aproba_propunerile_de_filtru(monkeypatch, rol, cod):
     c = server.app.test_client()
     with c.session_transaction() as s:
         s["csrf"] = "j"
-    r = c.post("/api/incidents/aproba", json={"ids": ["e1"]}, headers={"X-CSRF": "j"})
+    r = c.post("/api/incidents/aproba", json={"ids": ["e1"], "revs": {"e1": ""}}, headers={"X-CSRF": "j"})
     assert r.status_code == cod

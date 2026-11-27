@@ -187,6 +187,24 @@ def test_cadrul_inghetat_nu_mai_ajunge_in_bucla():
     assert r.latest(now=100.0 + ai_track.CADRU_VECHI_S + 0.1) is None
 
 
+def test_aceeasi_captura_ajunge_o_singura_data_la_tracker():
+    """Audit Codex N03: in cele 3 s de prospetime, sase ture pe aceeasi captura confirmau un om
+    (track.confirmat: 3 cadre pe 2,4 s). Acum o captura e data trackerului o singura data."""
+    import track
+    r = ai_track.FrameReader(1)
+    r._frame, r._t, r._seq = np.zeros((4, 4, 3), np.uint8), 100.0, 7
+    folosite, n = {}, 0
+    for t in (100, 100.5, 101, 101.5, 102, 102.5):
+        valid, seq = ai_track.cadre_noi({1: r.ultimul(now=t)}, folosite)
+        folosite.update(seq)
+        n += len(valid)
+    assert n == 1
+    assert not track.confirmat({"n": n, "t0": 100, "last": 102.5})
+    r._seq = 8                                                   # captura noua: trece
+    assert len(ai_track.cadre_noi({1: r.ultimul(now=102.6)}, folosite)[0]) == 1
+    assert ai_track.cadre_noi({1: r.ultimul(now=110)}, {})[0] == []   # veche: nimic
+
+
 def test_bucla_cazuta_opreste_cititoarele_si_firul_scenei(monkeypatch, tmp_path):
     """10: o exceptie scapata din bucla lasa in viata cititoarele RTSP si ai-scena, iar sync()
     pornea alta bucla peste ele."""
@@ -212,12 +230,41 @@ def test_progresul_bucla_blocata_si_scena_blocata(monkeypatch, tmp_path):
     import notify
     b, _ = _bucla(monkeypatch, tmp_path)
     b.tura_la, b.scena_la = 1000.0, 1000.0
-    assert b.progres(now=1030.0) == {"tura_varsta_s": 30.0, "scena_blocata_s": 0.0}
+    assert b.progres(now=1030.0)["tura_varsta_s"] == 0.0 and b.progres()["pornire"]   # model in incarcare
+    b.pornita = True
+    assert b.progres(now=1030.0) == {"tura_varsta_s": 30.0, "scena_blocata_s": 0.0,
+                                     "scena_erori": 0, "pornire": False}
     b._scena_coada.put_nowait("job")
     assert b.progres(now=1400.0)["scena_blocata_s"] == 400.0
     assert notify.tura_efectiva({"tura_s": 0.35, "tura_varsta_s": 0.2}) == 0.35
     assert notify.tura_efectiva({"tura_s": 0.35, "tura_varsta_s": 90}) == 90
     assert notify.tura_efectiva({}) is None
+
+
+def test_jobul_scenei_blocat_se_vede_si_cu_coada_goala(monkeypatch, tmp_path):
+    """Audit Codex N06: un singur job agatat (coada goala) parea liber; erorile la rand miscau
+    ceasul ca o reusita; lucrul venit dupa repaus parea blocat de la inceputul repausului."""
+    b, _ = _bucla(monkeypatch, tmp_path)
+    b.pornita, b.scena_la, b._scena_job_la = True, 1000.0, 1100.0
+    assert b.progres(now=1500.0)["scena_blocata_s"] == 400.0         # de la inceputul jobului
+    b._scena_job_la = None
+    assert b.progres(now=1500.0)["scena_blocata_s"] == 0.0
+
+    class _Cand:
+        id, in_lucru = 1, False
+    b.stop_flag = False
+    joburi = iter([(3, None, _Cand(), None, None, 0.0)] * 2)
+
+    def get(timeout=1):
+        try:
+            return next(joburi)
+        except StopIteration:
+            b.stop_flag = True
+            raise ai_track.queue.Empty
+    monkeypatch.setattr(b._scena_coada, "get", get)
+    monkeypatch.setattr(b, "_scena_clasifica", lambda *a: 1 / 0)
+    b._scena_lucrator(None)
+    assert b.scena_erori == 2 and b.scena_la == 1000.0               # erorile nu sunt progres
 
 
 def test_scena_blocata_alerteaza_o_data_si_revine(monkeypatch):
@@ -256,3 +303,35 @@ def test_jobul_vechi_nu_ia_cadrul_hd_de_acum(monkeypatch, tmp_path):
     clasificate.clear()
     b._scena_clasifica(3, sc, cand, cand.nbox(sc.w, sc.h), cadru, time.time(), None)
     assert cerute == [] and clasificate == []              # disparut: nimic
+
+
+def test_ai_indisponibil_rupe_seria_turelor_lente(monkeypatch):
+    """Audit Codex N09: patru ture lente, ai repornit, o tura lenta = nu „lenta”."""
+    import ai_client
+    import escaladare
+    import notify
+    trimise = []
+    monkeypatch.setattr(escaladare, "alerta", lambda *a, **k: trimise.append(a))
+    monkeypatch.setattr(notify, "_urmarire", {"lenta": False, "peste": 0, "sub": 0})
+    lent = {"tura_s": 5.0, "tura_varsta_s": 0.1, "scena_blocata_s": 0.0}
+    sus = {"v": True}
+    monkeypatch.setattr(ai_client, "remote", lambda: sus["v"])
+    monkeypatch.setattr(ai_client, "health", lambda: lent)
+    for _ in range(notify.URMARIRE_LENTA_DUPA - 1):
+        notify._check_urmarire()
+    sus["v"] = False
+    notify._check_urmarire()                      # repornire: seria se rupe
+    sus["v"] = True
+    notify._check_urmarire()
+    assert trimise == [] and notify._urmarire["peste"] == 1
+
+
+def test_erorile_la_rand_ale_scenei_alerteaza(monkeypatch):
+    import escaladare
+    import notify
+    trimise = []
+    monkeypatch.setattr(escaladare, "alerta", lambda tip, text, **k: trimise.append(tip))
+    monkeypatch.setattr(notify, "_scena_blocata", {"lenta": False, "peste": 0, "sub": 0})
+    for _ in range(notify.URMARIRE_LENTA_DUPA):
+        notify._check_scena({"scena_blocata_s": 0.0, "scena_erori": notify.SCENA_ERORI_MAX})
+    assert trimise == ["nvr_scena_blocata"]

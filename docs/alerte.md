@@ -32,7 +32,7 @@ ce a răspuns serviciul.
 | `nvr_cadere` | posibilă cădere a unei persoane (setarea `alert_service_type`) | — |
 | `nvr_container_cazut` | paznicul gazdei: un container a căzut sau stă blocat | — |
 | `nvr_urmarire_lenta` → `nvr_urmarire_revenita` | urmărirea obiectelor merge mai rar de o tură la 1,2 s, 5 minute la rând, sau s-a blocat (nicio tură terminată) — oamenii pot scăpa neurmăriți / revine | `openvigil:urmarire` |
-| `nvr_scena_blocata` → `nvr_scena_revenita` | „Învață scena” are candidați în așteptare, dar nu mai termină niciunul de peste 5 minute / revine | `openvigil:scena` |
+| `nvr_scena_blocata` → `nvr_scena_revenita` | „Învață scena” are lucru (în coadă sau în curs), dar nu mai termină reușit niciun candidat de peste 5 minute, sau pică de 5 ori la rând / revine | `openvigil:scena` |
 
 ## Contractul
 

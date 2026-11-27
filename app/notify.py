@@ -250,20 +250,22 @@ def volume_de_verificat(baza, dev=None):
 def _check_disk():
     """Alerta cand spatiul liber al unui disc folosit se apropie de prag (max 1 mesaj / 12h / disc)."""
     import shutil as sh
-    for eticheta, cale, prag in volume_de_verificat(os.path.join(ROOT, "data")):
+    for i, (eticheta, cale, prag) in enumerate(volume_de_verificat(os.path.join(ROOT, "data"))):
         try:
             free_gb = sh.disk_usage(cale).free / 2**30
         except OSError:
             continue
-        _check_un_disc(eticheta, cale, free_gb, prag)
+        _check_un_disc(eticheta, cale, free_gb, prag, principal=(i == 0))
 
 
-def _check_un_disc(eticheta, cale, free_gb, limit):
+def _check_un_disc(eticheta, cale, free_gb, limit, principal=False):
     import config as C
     import escaladare
     st = _disc.setdefault(eticheta, {"alertat": 0, "vazut": False})
-    # discul inregistrarilor (primul) pastreaza episodul vechi „disc”; celelalte au episodul lor
-    episod = "disc" if eticheta in ("recordings", "data") else f"disc-{eticheta}"
+    # DOAR primul disc (al inregistrarilor) pastreaza episodul vechi „disc”; cu recordings si data
+    # pe discuri diferite, amandoua il foloseau, iar revenirea unuia inchidea alerta celuilalt
+    # (audit Codex N04)
+    episod = "disc" if principal else f"disc-{eticheta}"
     if not st["vazut"]:
         st["vazut"] = True
         if free_gb >= limit:
@@ -398,14 +400,19 @@ def tura_efectiva(h):
 
 
 SCENA_BLOCATA_S = 300     # coada „Invata scena” care asteapta atat fara sa se termine nimic
+SCENA_ERORI_MAX = 5       # sau atatea clasificari esuate la rand
 _scena_blocata = {"lenta": False, "peste": 0, "sub": 0}
 
 
 def _check_urmarire():
     import ai_client
-    if not ai_client.remote():
+    h = (ai_client.health() or {}) if ai_client.remote() else {}
+    if not h:
+        # ai indisponibil / repornit: seriile nu leaga masuratori din doua vieti ale buclei, iar
+        # patru ture lente de dinainte plus una dupa nu fac „lenta” (audit Codex N09)
+        _urmarire_pas(_urmarire, None)
+        _urmarire_pas(_scena_blocata, None)
         return
-    h = ai_client.health() or {}
     tura = tura_efectiva(h)
     ce = _urmarire_pas(_urmarire, tura)
     if ce:
@@ -429,6 +436,8 @@ def _check_scena(h):
     v = h.get("scena_blocata_s")
     if v is None:
         return
+    if (h.get("scena_erori") or 0) >= SCENA_ERORI_MAX:
+        v = max(v, SCENA_BLOCATA_S + 1)    # fiecare clasificare pica: tot nimic nu se numeste (N06)
     # aceeasi masina de stari ca urmarirea: pragul e SCENA_BLOCATA_S, nu durata unei ture
     ce = _urmarire_pas(_scena_blocata, URMARIRE_LENTA_S + 1 if v > SCENA_BLOCATA_S else 0.0)
     if not ce:

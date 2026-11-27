@@ -191,19 +191,32 @@ def known_face(img, oameni=None):
 
 
 def nume_pentru_oameni(cunoscute, oameni):
-    """Pur: numele daca fiecare om din `oameni` are o fata cunoscuta in chenarul lui, altfel None.
+    """Pur: numele daca fiecare om din `oameni` are O FATA CUNOSCUTA A LUI in chenar, altfel None.
+    Fiecare fata acopera un singur om (potrivire unu-la-unu): cu chenare suprapuse, fata cuiva din
+    familie aflata in intersectie scotea din alarma si strainul de langa el (audit Codex N01).
     Fara `oameni` (apel vechi): prima fata cunoscuta din cadru."""
     if not cunoscute:
         return None
     if not oameni:
         return cunoscute[0][0]
-    nume = None
-    for x, y, bw, bh in oameni:
-        n = next((nm for nm, cx, cy in cunoscute if x <= cx <= x + bw and y <= cy <= y + bh), None)
-        if n is None:
-            return None             # un om din zona fara fata cunoscuta = intrus
-        nume = nume or n
-    return nume
+    # pentru fiecare om, fetele cunoscute al caror centru e in chenarul lui
+    cand = [[i for i, (_, cx, cy) in enumerate(cunoscute) if x <= cx <= x + bw and y <= cy <= y + bh]
+            for x, y, bw, bh in oameni]
+    fata_om = {}                    # indexul fetei -> omul care o foloseste
+
+    def potriveste(om, vazute):     # drum de crestere (Kuhn): cel mult cativa oameni, cateva fete
+        for i in cand[om]:
+            if i in vazute:
+                continue
+            vazute.add(i)
+            if i not in fata_om or potriveste(fata_om[i], vazute):
+                fata_om[i] = om
+                return True
+        return False
+
+    if not all(potriveste(om, set()) for om in range(len(oameni))):
+        return None                 # un om din zona fara o fata cunoscuta numai a lui = intrus
+    return cunoscute[min(fata_om, key=lambda i: fata_om[i])][0]
 
 
 def _rebuild_person(name):

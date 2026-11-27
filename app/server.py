@@ -1242,6 +1242,7 @@ def main():
     def _reaplica_verdicte():
         try:
             import incidents
+            incidents.porneste_invatarea()   # deciziile din triaj ramase neinvatate la oprire
             n = incidents.reaplica_verdicte()
             if n:
                 logare.info(f"[incidente] {n} verdicte de pe Telegram aplicate in triaj")

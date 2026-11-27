@@ -233,7 +233,7 @@ def _run_confirm(img, imgsz, cam_id=None):
     # CALCA obiectul (mijlocul laturii de jos: picioare / roti), nu doar ce e. Fara asta, o masina
     # pe drumul de dincolo de gard era „intrus masina” (13 incidente false, 14–21 nov 2026), fiindca
     # zona din camera acoperea tot cadrul. Fara zona desenata: tot cadrul, ca inainte.
-    zona = cam_cfg(cam_id).get("zone") if cam_id is not None else None
+    zona = zona_activa(cam_id, cam_cfg(cam_id)) if cam_id is not None else None
     found, chenare, oameni = {}, {}, []
     for bx in boxes:
         if bx["lbl"] not in INTRUS_CLASE:
@@ -476,7 +476,7 @@ class CamState:
                     prag_vreme = 0.0
         except Exception:
             prag_vreme = 0.0
-        return {"zone": cfg.get("zone"), "invata": bool(cfg.get("scorer_fp")),
+        return {"zone": zona_activa(self.cam_id, cfg), "invata": bool(cfg.get("scorer_fp")),
                 "semantic": bool(cfg.get("scorer_semantic")),
                 "noapte": noapte, "e_noapte": bool(prag_noapte) and noapte,
                 "prag_noapte": prag_noapte, "prag_vreme": prag_vreme}
@@ -929,6 +929,8 @@ def zona_valida(points):
     „salvata” dar fara arie (puncte in linie) taia toti intrusii camerei (audit Codex 12)."""
     import math
     try:
+        if any(len(p) != 2 for p in points):   # [x, y, z] trecea, apoi set_zone cadea (N10)
+            return False
         pts = [(float(p[0]), float(p[1])) for p in points]
     except (TypeError, ValueError, IndexError, KeyError):
         return False
@@ -936,6 +938,23 @@ def zona_valida(points):
         return False
     arie = abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]))) / 2
     return arie >= ZONA_ARIE_MIN
+
+
+_zona_rea_anuntata = set()
+
+
+def zona_activa(cam_id, cfg):
+    """Zona de folosit: cea salvata, daca e valida; altfel None (tot cadrul). O zona veche fara
+    suprafata, salvata inainte de validare, taia toti intrusii camerei pe tacute (audit Codex N10):
+    mai bine o alarma in plus decat un om ratat. Se anunta o data in jurnalul serviciului."""
+    zona = (cfg or {}).get("zone")
+    if not zona or zona_valida(zona):
+        return zona or None
+    if cam_id not in _zona_rea_anuntata:
+        _zona_rea_anuntata.add(cam_id)
+        logare.error(f"[detect] cam{cam_id}: zona de detectie salvata e invalida (fara suprafata) — "
+                     f"ignorata, tot cadrul conteaza; redeseneaz-o din fisa camerei")
+    return None
 
 
 def _in_zone(poly, x, y):

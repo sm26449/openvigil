@@ -12,7 +12,6 @@ operatori nu trateaza acelasi lucru de doua ori si nimic nu se pierde.
 """
 import json
 import os
-import queue
 import re
 import threading
 import time
@@ -48,6 +47,11 @@ def _propune(rol):
     return rol is not None and rol != "admin"
 
 
+def _rev():
+    """Revizia unei propuneri: adminul aproba exact verdictul pe care l-a vazut (audit Codex N02)."""
+    return f"{time.time_ns():x}"
+
+
 def set_state(event_id, stare, who=None, rol=None):
     """Marcheaza un incident: confirmat / fals / nou (dez-confirmare)."""
     if stare not in STARI:
@@ -60,7 +64,7 @@ def set_state(event_id, stare, who=None, rol=None):
             data[event_id] = {"stare": stare, "cine": who,
                               "cand": time.strftime("%Y-%m-%d %H:%M:%S")}
             if _propune(rol):
-                data[event_id]["propunere"] = True
+                data[event_id].update(propunere=True, rev=_rev())
         # curatare: starile mai vechi de ACK_KEEP_DAYS se uita (jurnalul le taie oricum)
         taiere = time.strftime("%Y-%m-%d",
                                time.localtime(time.time() - ACK_KEEP_DAYS * 86400))
@@ -255,8 +259,9 @@ def annotate(events):
         e["stare"] = st["stare"] if st else "nou"
         if st:
             e["tratat_de"] = st.get("cine")
-            if st.get("propunere"):
-                e["propunere"] = True
+            if st.get("propunere") and e.get("tip") in INVATA_TIPURI:
+                e["propunere"] = True       # doar ce poate invata filtrul cere aprobare (N12)
+                e["rev"] = st.get("rev", "")
     return events
 
 
@@ -515,25 +520,47 @@ def invata_filtrul(ids, stare, cine=None):
 # Un SINGUR fir invata, in ordinea in care s-au salvat deciziile: cu un fir per clic, „fals” urmat
 # repede de „Anuleaza” putea ajunge in fisier invers, iar filtrul tinea „fals” desi triajul arata
 # „nou” (audit Codex 02). Deciziile adunate intre timp refac filtrul o singura data pe camera (16).
-_coada_invata = queue.Queue()
+# Coada e pe DISC, scrisa sub _lock odata cu starea din triaj: o oprire a serverului sau o eroare
+# (PG indisponibil) nu mai pierde o decizie acceptata, mai ales o anulare care ridica o suprimare
+# (audit Codex N11). Reluarea e sigura: randurile au id-uri deterministe, ultimul cuvant castiga.
+COADA_FILE = os.path.join(ROOT, "data", "triaj_invata.json")
+LOT_MAX = 50                  # cate decizii intr-un lot (un lot = o refacere a filtrului pe camera)
+PAUZA_MAX = 300               # reincercarea dupa erori: 15 s, dublata, cel mult 5 min
 _invatator = None
 _invatator_lock = threading.Lock()
-INVATARE = {"ultima": 0.0, "eroare": None}     # starea firului (diagnostic)
+_trezire = threading.Event()
+INVATARE = {"ultima": 0.0, "eroare": None, "restante": 0}     # starea firului (diagnostic)
+
+
+def _coada_load():
+    return store.load_json(COADA_FILE, []) or []
+
+
+def _coada_write(items):
+    store.atomic_write_json(COADA_FILE, items, mode=0o600)
 
 
 def _invata_in_fundal(ids, stare, cine):
     """Pune decizia omului la coada invatarii. Chemata SUB _lock, imediat dupa scriere: ordinea
     din coada e ordinea deciziilor."""
-    global _invatator
     if cine == "auto" or (cine or "").startswith(_DIN_VERDICT):
         return                                  # doar deciziile omului din triaj
     if stare not in ("fals", "confirmat", "nou") or not ids:
         return
-    _coada_invata.put((list(ids), stare, cine))
+    coada = _coada_load()
+    coada.append({"ids": list(ids), "stare": stare, "cine": cine})
+    _coada_write(coada)
+    porneste_invatarea()
+
+
+def porneste_invatarea():
+    """Porneste (sau trezeste) firul invatarii; la pornirea serverului reia restantele de pe disc."""
+    global _invatator
     with _invatator_lock:
         if _invatator is None or not _invatator.is_alive():
             _invatator = threading.Thread(target=_invata_bucla, daemon=True, name="triaj-invata")
             _invatator.start()
+    _trezire.set()
 
 
 def _invata_lot(lot):
@@ -546,22 +573,37 @@ def _invata_lot(lot):
     return n
 
 
+def invata_restantele():
+    """Un pas al firului: primul lot din coada de pe disc; il scoate DOAR dupa ce filtrul s-a
+    refacut. Intoarce cate decizii a aplicat; arunca la eroare (lotul ramane pentru reincercare)."""
+    with _lock:
+        lot = _coada_load()[:LOT_MAX]
+    if not lot:
+        INVATARE["restante"] = 0
+        return 0
+    n = _invata_lot([(x["ids"], x["stare"], x.get("cine")) for x in lot])
+    with _lock:                       # intre timp s-au putut adauga decizii doar LA COADA
+        rest = _coada_load()[len(lot):]
+        _coada_write(rest)
+    INVATARE.update(ultima=time.time(), eroare=None, restante=len(rest))
+    if n:
+        logare.info(f"[incidente] triajul a invatat filtrul: {n} locuri din {len(lot)} decizii")
+    return len(lot)
+
+
 def _invata_bucla():
+    pauza = 0
     while True:
-        lot = [_coada_invata.get()]
-        while True:
-            try:
-                lot.append(_coada_invata.get_nowait())
-            except queue.Empty:
-                break
+        _trezire.wait(timeout=pauza or None)
+        _trezire.clear()
         try:
-            n = _invata_lot(lot)
-            INVATARE.update(ultima=time.time(), eroare=None)
-            if n:
-                logare.info(f"[incidente] triajul a invatat filtrul: {n} locuri din {len(lot)} decizii")
+            if invata_restantele():
+                _trezire.set()            # mai pot fi restante (lot plin sau adaugate intre timp)
+            pauza = 0
         except Exception as ex:
+            pauza = min(PAUZA_MAX, max(15, pauza * 2))
             INVATARE["eroare"] = str(ex)[:120]
-            logare.error(f"[incidente] invatarea din triaj a esuat: {str(ex)[:80]}")
+            logare.error(f"[incidente] invatarea din triaj a esuat, reincerc in {pauza} s: {str(ex)[:80]}")
 
 
 def set_state_bloc(ids, stare, who=None, rol=None):
@@ -577,7 +619,7 @@ def set_state_bloc(ids, stare, who=None, rol=None):
             else:
                 data[eid] = {"stare": stare, "cine": who, "cand": acum}
                 if _propune(rol):
-                    data[eid]["propunere"] = True
+                    data[eid].update(propunere=True, rev=_rev())
         _write(data)
         if not _propune(rol):
             _invata_in_fundal(ids, stare, who)
@@ -592,28 +634,35 @@ def propuneri(visible=None):
     ids = [k for k, v in ack.items() if v.get("propunere")]
     evs = [e for e in jurnal.dupa_id(ids) if visible is None or e.get("cam") in visible]
     annotate(evs)
+    evs = [e for e in evs if e.get("propunere")]
     evs.sort(key=lambda e: e.get("t", ""), reverse=True)
     return evs
 
 
-def aproba(ids, admin, da=True):
+def aproba(ids, admin, da=True, revs=None):
     """Adminul aproba (verdictul intra in filtru) sau respinge (starea ramane, filtrul nu se
-    atinge) propunerile date. Intoarce cate a rezolvat."""
-    grupe = {}
+    atinge) propunerile date. `revs` = {id: revizia vazuta}: o propunere schimbata intre timp de
+    operator (alta revizie) nu se aproba pe nevazute (audit Codex N02). Intoarce
+    (cate a rezolvat, id-urile depasite)."""
+    grupe, depasite = {}, []
     with _lock:
         data = _load()
         for eid in ids:
             st = data.get(eid)
             if not st or not st.get("propunere"):
                 continue
+            if revs is not None and revs.get(eid) != st.get("rev", ""):
+                depasite.append(eid)
+                continue
             st.pop("propunere")
+            st.pop("rev", None)
             st["aprobat_de" if da else "respins_de"] = admin
             grupe.setdefault((st["stare"], st.get("cine")), []).append(eid)
         _write(data)
         if da:
             for (stare, cine), lot in grupe.items():
                 _invata_in_fundal(lot, stare, f"{cine} ✓ {admin}")
-    return sum(len(v) for v in grupe.values())
+    return sum(len(v) for v in grupe.values()), depasite
 
 
 def counts(visible=None, toate=None):

@@ -65,11 +65,24 @@ def test_dublura_ramane_info_la_recitire(monkeypatch):
     ([[0, 0], [float("nan"), 0], [1, 1]], False),
     ([[0, 0], ["x", 0], [1, 1]], False),
     ([[0, 0], [1], [1, 1]], False),
+    ([[0, 0, 0], [1, 0, 0], [1, 1, 0]], False),                    # triplete (N10)
 ])
 def test_zona_valida(pts, ok):
     pytest.importorskip("numpy")
     import detect
     assert detect.zona_valida(pts) is ok
+
+
+def test_zona_veche_invalida_nu_mai_taie_intrusii():
+    """Audit Codex N10: o zona in linie salvata inainte de validare era folosita la citire si
+    elimina toate confirmarile camerei; acum se ignora (tot cadrul), cea valida ramane."""
+    pytest.importorskip("numpy")
+    import detect
+    linie = [[0.1, 0.5], [0.5, 0.5], [0.9, 0.5]]
+    buna = [[0, 0.2], [1, 0.2], [1, 1], [0, 1]]
+    assert detect.zona_activa(99, {"zone": linie}) is None
+    assert detect.zona_activa(99, {"zone": buna}) == buna
+    assert detect.zona_activa(99, {}) is None
 
 
 # --- 15: verdictul de pe Telegram isi gaseste incidentul si pe o camera agitata ---------------

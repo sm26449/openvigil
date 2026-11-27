@@ -80,10 +80,15 @@ function grupeazaInc(lista) {
   return grupuri.flatMap((g) => (g.length >= GRUP_MIN ? [{ grup: g }] : g));
 }
 let incGrupRand = null;
-// verdictele operatorului intra in filtrul invatat doar dupa aprobarea adminului (audit Codex 03)
-async function rezolvaPropuneri(ids, aproba) {
-  const d = await post('/api/incidents/aproba', { ids, aproba });
-  if (d && !d.error) toast(aproba ? t('{n} aprobate: intră în filtru', { n: d.n }) : t('{n} respinse', { n: d.n }));
+// verdictele operatorului intra in filtrul invatat doar dupa aprobarea adminului (audit Codex 03);
+// revs = {id: revizia vazuta}: un verdict schimbat intre timp de operator nu se aproba pe nevazute
+async function rezolvaPropuneri(revs, aproba) {
+  const d = await post('/api/incidents/aproba', { ids: Object.keys(revs), revs, aproba });
+  const dep = (d && d.depasite) ? d.depasite.length : 0;
+  if (d && (!d.error || dep)) {
+    toast((aproba ? t('{n} aprobate: intră în filtru', { n: d.n || 0 }) : t('{n} respinse', { n: d.n || 0 }))
+      + (dep ? ' · ' + t('{n} schimbate între timp de operator: verifică-le din nou', { n: dep }) : ''));
+  }
   incSig = ''; loadIncidents(); refreshIncBadge();
 }
 function leagaInc(container) {
@@ -119,7 +124,7 @@ function leagaInc(container) {
     };
   }
   for (const b of container.querySelectorAll('.inc-aproba, .inc-respinge')) {
-    b.onclick = () => rezolvaPropuneri([b.dataset.id], b.classList.contains('inc-aproba'));
+    b.onclick = () => rezolvaPropuneri({ [b.dataset.id]: b.dataset.rev || '' }, b.classList.contains('inc-aproba'));
   }
   for (const b of container.querySelectorAll('.inc-ok, .inc-no, .inc-reopen')) {
     const stare = b.classList.contains('inc-ok') ? 'confirmat'
@@ -182,8 +187,8 @@ async function loadIncidents(auto = false) {
         ? html`<span class="inc-done inc-${e.stare}">${e.stare === 'confirmat' ? t('✓ tratat') : t('✕ fals')}${e.tratat_de ? ' · ' + e.tratat_de : ''}</span>` : '';
       const propus = e.propunere ? html`<span class="inc-done">${t('așteaptă aprobarea adminului pentru filtru')}</span>` : '';
       const act = incFilter === 'propuse' ? html`
-        <button class="inc-aproba" data-id="${e.id}" title="${t('Verdictul intră în filtrul învățat')}">${t('✓ aprobă')}</button>
-        <button class="inc-respinge" data-id="${e.id}" title="${t('Starea rămâne, filtrul nu se schimbă')}">${t('✕ respinge')}</button>` : e.stare === 'nou' ? html`
+        <button class="inc-aproba" data-id="${e.id}" data-rev="${e.rev || ''}" title="${t('Verdictul intră în filtrul învățat')}">${t('✓ aprobă')}</button>
+        <button class="inc-respinge" data-id="${e.id}" data-rev="${e.rev || ''}" title="${t('Starea rămâne, filtrul nu se schimbă')}">${t('✕ respinge')}</button>` : e.stare === 'nou' ? html`
         <button class="inc-ok" data-id="${e.id}" title="${t('Am tratat')}">${t('✓ confirm')}</button>
         <button class="inc-no" data-id="${e.id}" title="${t('Alarma falsă')}">${t('✕ fals')}</button>` : html`
         <button class="inc-reopen" data-id="${e.id}" title="${t('Redeschide')}">↺</button>`;
@@ -251,9 +256,9 @@ async function loadIncidents(auto = false) {
         bar.className = 'inc-aproba-bar';
         bar.innerHTML = html`<button type="button" class="inc-aproba-toate">${t('✓ Aprobă toate')}</button>
           <button type="button" class="inc-respinge-toate">${t('✕ Respinge toate')}</button>`;
-        const ids = inc.map((e) => e.id);
-        bar.querySelector('.inc-aproba-toate').onclick = () => rezolvaPropuneri(ids, true);
-        bar.querySelector('.inc-respinge-toate').onclick = () => rezolvaPropuneri(ids, false);
+        const revs = Object.fromEntries(inc.map((e) => [e.id, e.rev || '']));
+        bar.querySelector('.inc-aproba-toate').onclick = () => rezolvaPropuneri(revs, true);
+        bar.querySelector('.inc-respinge-toate').onclick = () => rezolvaPropuneri(revs, false);
         list.prepend(bar);
       }
       // la refresh automat re-desfasuram pana la cate erau, ca paginarea sa nu sara la 30

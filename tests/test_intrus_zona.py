@@ -104,3 +104,14 @@ def test_o_fata_cunoscuta_nu_disculpa_alt_om():
     assert faces.nume_pentru_oameni([tata], [om_tata, strain]) is None  # strainul ramane intrus
     assert faces.nume_pentru_oameni([], [om_tata]) is None
     assert faces.nume_pentru_oameni([tata], None) == "tata"            # apel vechi, fara chenare
+
+
+def test_o_fata_acopera_un_singur_om_si_cu_chenare_suprapuse():
+    """Audit Codex N01: fata din intersectia a doua chenare nu-i scoate din alarma pe amandoi."""
+    import faces
+    a, b = [0.1, 0.1, 0.3, 0.7], [0.2, 0.1, 0.3, 0.7]          # se suprapun pe x 0,2–0,4
+    assert faces.nume_pentru_oameni([("tata", 0.3, 0.2)], [a, b]) is None
+    # doua fete cunoscute, amandoua in intersectie: fiecare om primeste cate una
+    assert faces.nume_pentru_oameni([("tata", 0.3, 0.2), ("maria", 0.35, 0.3)], [a, b]) in ("tata", "maria")
+    # prima fata incape la ambii, a doua doar la primul: potrivirea o muta pe prima la al doilea
+    assert faces.nume_pentru_oameni([("tata", 0.25, 0.2), ("maria", 0.12, 0.3)], [a, b]) is not None

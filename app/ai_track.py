@@ -235,6 +235,7 @@ class FrameReader(threading.Thread):
         self.stop_flag = False
         self._frame = None
         self._t = 0.0                  # cand a sosit ultimul cadru (time.monotonic)
+        self._seq = 0                  # numarul capturii: acelasi cadru nu se numara de doua ori
         self._lock = threading.Lock()
 
     def latest(self, now=None):
@@ -245,6 +246,15 @@ class FrameReader(threading.Thread):
             if self._frame is None or now - self._t > CADRU_VECHI_S:
                 return None
             return self._frame
+
+    def ultimul(self, now=None):
+        """(cadru, numar_captura) atomic; cadrul None ca la latest(). Bucla nu da acelasi numar de
+        doua ori trackerului: sase ture pe aceeasi captura confirmau un om (audit Codex N03)."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            if self._frame is None or now - self._t > CADRU_VECHI_S:
+                return None, self._seq
+            return self._frame, self._seq
 
     def run(self):
         import cv2
@@ -262,10 +272,22 @@ class FrameReader(threading.Thread):
                 with self._lock:
                     self._frame = f
                     self._t = time.monotonic()
+                    self._seq += 1
             cap.release()
             with self._lock:
                 self._frame = None
             time.sleep(3)
+
+
+def cadre_noi(cadre, folosite):
+    """Pur: din {cam: (cadru, numar)} -> ([(cam, cadru)] doar capturile inca nefolosite,
+    {cam: numar} de marcat dupa o inferenta reusita). O camera fara captura noua sare tura."""
+    valid, seq = [], {}
+    for c, (f, n) in cadre.items():
+        if f is not None and folosite.get(c) != n:
+            valid.append((c, f))
+            seq[c] = n
+    return valid, seq
 
 
 class BatchLoop(threading.Thread):
@@ -283,6 +305,7 @@ class BatchLoop(threading.Thread):
         self._scena_scris = {}         # cam_id -> cand am scris ultima data harta pe disc
         self._zona_citita = {}         # cam_id -> cand am recitit zona de detectie (detect.json)
         self._nec_tacut = {}           # cam_id -> cati „necunoscut" am tacut (vreme rea + noapte)
+        self._seq_folosit = {}         # cam_id -> numarul ultimei capturi date trackerului
         # candidatii „Invata scena” maturi -> firul ai-scena (HD + clasificare in afara buclei)
         self._scena_coada = queue.Queue(maxsize=SCENA_COADA)
         self._scena_aruncate = 0
@@ -290,15 +313,27 @@ class BatchLoop(threading.Thread):
         # progresul real (time.monotonic): o bucla blocata in predict sau fara cadre pastra
         # tura_s de dinainte si parea sanatoasa (audit Codex 04); la fel firul ai-scena (18)
         self.tura_la = time.monotonic()
-        self.scena_la = time.monotonic()
+        self.scena_la = time.monotonic()   # ultima clasificare REUSITA sau momentul cand a sosit
+                                           # lucru intr-o coada goala (repausul nu e blocaj)
+        self._scena_job_la = None          # de cand lucreaza firul la jobul curent (None = liber)
+        self.scena_erori = 0               # clasificari esuate la rand
+        self.pornita = False               # modelul incarcat, bucla in lucru (nu „blocata” la pornire)
 
     def progres(self, now=None):
-        """{tura_varsta_s, scena_blocata_s}: de cand n-a mai terminat bucla o tura si de cand
-        asteapta coada scenei fara ca firul ei sa termine ceva (0 cand coada e goala)."""
+        """{tura_varsta_s, scena_blocata_s, scena_erori, pornire}: de cand n-a mai terminat bucla
+        o tura (0 cat se incarca modelul), si de cand are firul scenei lucru fara sa termine reusit
+        ceva: jobul in lucru (si cu coada goala), sau coada care asteapta (audit Codex N06)."""
         now = time.monotonic() if now is None else now
-        coada = self._scena_coada.qsize()
-        return {"tura_varsta_s": round(now - self.tura_la, 1),
-                "scena_blocata_s": round(now - self.scena_la, 1) if coada else 0.0}
+        job = self._scena_job_la
+        if job is not None:
+            blocata = now - min(job, self.scena_la if self._scena_coada.qsize() else job)
+        elif self._scena_coada.qsize():
+            blocata = now - self.scena_la
+        else:
+            blocata = 0.0
+        return {"tura_varsta_s": round(now - self.tura_la, 1) if self.pornita else 0.0,
+                "scena_blocata_s": round(blocata, 1), "scena_erori": self.scena_erori,
+                "pornire": not self.pornita}
 
     def _sync(self, want):
         for c in list(self.readers):
@@ -320,6 +355,8 @@ class BatchLoop(threading.Thread):
         # raman in viata si se inmultesc la fiecare repornire (audit Codex 10)
         try:
             model = _get_model()
+            self.tura_la = self.scena_la = time.monotonic()   # incarcarea modelului nu e blocaj
+            self.pornita = True
             threading.Thread(target=self._scena_lucrator, args=(model,), daemon=True,
                              name="ai-scena").start()
             logare.info("[ai-track] bucla batch pornita")
@@ -352,11 +389,11 @@ class BatchLoop(threading.Thread):
                 self.tura_la = time.monotonic()   # nimic de urmarit e o stare voita, nu blocaj
                 time.sleep(1)
                 continue
-            frames = {c: self.readers[c].latest() for c in ids}
+            cadre = {c: self.readers[c].ultimul() for c in ids}
             now = time.time()
-            valid = [(c, f) for c in ids if frames.get(c) is not None for f in [frames[c]]]
+            valid, seq_noi = cadre_noi(cadre, self._seq_folosit)
             for c in ids:                    # camerele fara cadru: inchide track-urile
-                if frames.get(c) is None:
+                if cadre[c][0] is None:
                     for obj in self.cams[c].expire(now):
                         self.cams[c]._emit(obj)
             if not valid:
@@ -373,6 +410,7 @@ class BatchLoop(threading.Thread):
                 logare.info(f"[ai-track] predict: {str(e)[:80]}")
                 time.sleep(0.3)
                 continue
+            self._seq_folosit.update(seq_noi)
             for (c, frame), res in zip(valid, results):
                 ct = self.cams[c]
                 ct._wh = (frame.shape[1], frame.shape[0])
@@ -481,7 +519,7 @@ def _scena_schimbare(self, c, frame, now, model):
         # aceeasi zona de detectie ca la YOLO (desenata in fisa camerei): ce e in afara ei nu
         # devine candidat, deci nu consuma clasificari
         self._zona_citita[c] = now
-        sc.set_zona(detect.cam_cfg(c).get("zone"))
+        sc.set_zona(detect.zona_activa(c, detect.cam_cfg(c)))
         try:
             import vreme
             sc.set_vreme_rea(vreme.citeste().get("rea"))   # pe ploaie: mai multe cadre pana la clasificare
@@ -495,6 +533,8 @@ def _scena_schimbare(self, c, frame, now, model):
     # cat e acolo (in_lucru), feed() nu-l mai da inca o data.
     for cand in maturi:
         cand.in_lucru = True
+        if self._scena_coada.empty() and self._scena_job_la is None:
+            self.scena_la = time.monotonic()   # lucru dupa repaus: ceasul porneste de acum
         try:
             self._scena_coada.put_nowait((c, sc, cand, cand.nbox(sc.w, sc.h), frame, now))
         except queue.Full:
@@ -525,14 +565,23 @@ def _scena_lucrator(self, model):
         except queue.Empty:
             continue
         c, sc, cand, nbox, frame, now = job
+        self._scena_job_la = time.monotonic()
         try:
             with metrici.cronometru("scena_clasificare"):
                 self._scena_clasifica(c, sc, cand, nbox, frame, now, model)
+            self.scena_erori = 0
+            self.scena_la = time.monotonic()   # doar reusita misca ceasul (N06)
         except Exception as e:
+            self.scena_erori += 1
             logare.info(f"[scena] cam{c} clasificare: {str(e)[:80]}")
         finally:
             cand.in_lucru = False
-            self.scena_la = time.monotonic()
+            self._scena_job_la = None
+
+
+def _scena_valabil(self, c, sc, cand):
+    """Jobul inca are sens: camera e tot vegheata de ACEEASI scena si candidatul exista."""
+    return self.schimbare.get(c) is sc and cand.id in sc.candidati
 
 
 def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
@@ -550,6 +599,11 @@ def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
         if time.time() - t_hd > 2:
             hd = detect._fetch_frame(c, "_main")
             self._hd[c] = (time.time(), hd)
+        # cererea HD poate dura pana la 8 s: un cadru sosit prea tarziu arata alt moment (N08)
+        if time.time() - now > SCENA_HD_PROASPAT_S + 2:
+            hd = None
+    if not self._scena_valabil(c, sc, cand):
+        return                             # camera oprita / candidatul disparut in timpul cererii
     try:
         import rules
         e_noapte = rules._is_night()
@@ -595,6 +649,7 @@ def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
 BatchLoop._schimbare = _scena_schimbare
 BatchLoop._scena_lucrator = _scena_lucrator
 BatchLoop._scena_clasifica = _scena_clasifica
+BatchLoop._scena_valabil = _scena_valabil
 
 _loop = None
 

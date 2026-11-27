@@ -74,12 +74,30 @@ def test_alte_tipuri_nu_invata():
     assert incidents.randuri_invatare(dict(EP, tip="parcare_sfarsit"), "fals") == []
 
 
-def _coada_goala(monkeypatch):
-    import queue
-    q = queue.Queue()
-    monkeypatch.setattr(incidents, "_coada_invata", q)
-    monkeypatch.setattr(incidents, "_invatator", type("T", (), {"is_alive": lambda s: True})())
-    return q
+class _Coada:
+    """Coada de invatare de pe disc, citita ca o coada: get_nowait() da (ids, stare, cine)."""
+    def __init__(self, cale):
+        self.cale = cale
+
+    def _items(self):
+        return incidents._coada_load()
+
+    def empty(self):
+        return not self._items()
+
+    def get_nowait(self):
+        items = self._items()
+        incidents._coada_write(items[1:])
+        x = items[0]
+        return (x["ids"], x["stare"], x["cine"])
+
+
+def _coada_goala(monkeypatch, tmp_path=None):
+    import tempfile
+    d = tmp_path or tempfile.mkdtemp()
+    monkeypatch.setattr(incidents, "COADA_FILE", os.path.join(str(d), "triaj_invata.json"))
+    monkeypatch.setattr(incidents, "porneste_invatarea", lambda: None)
+    return _Coada(incidents.COADA_FILE)
 
 
 def test_doar_deciziile_omului_invata(monkeypatch):
@@ -192,12 +210,60 @@ def test_operatorul_propune_adminul_aproba(monkeypatch):
     assert q.empty() and mem["e1"]["propunere"] and mem["e1"]["stare"] == "fals"
     incidents.set_state("e3", "fals", who="stefan", rol="admin")
     assert q.get_nowait() == (["e3"], "fals", "stefan") and "propunere" not in mem["e3"]
-    assert incidents.aproba(["e1", "e3"], "stefan") == 1               # e3 nu era propunere
+    assert incidents.aproba(["e1", "e3"], "stefan") == (1, [])         # e3 nu era propunere
     assert q.get_nowait() == (["e1"], "fals", "paznic ✓ stefan")
     assert "propunere" not in mem["e1"] and mem["e1"]["aprobat_de"] == "stefan"
-    assert incidents.aproba(["e2"], "stefan", da=False) == 1           # respinsa: filtrul neatins
+    assert incidents.aproba(["e2"], "stefan", da=False) == (1, [])     # respinsa: filtrul neatins
     assert q.empty() and mem["e2"]["stare"] == "fals" and mem["e2"]["respins_de"] == "stefan"
-    assert incidents.aproba(["e2"], "stefan") == 0                     # nu se aproba de doua ori
+    assert incidents.aproba(["e2"], "stefan") == (0, [])               # nu se aproba de doua ori
+
+
+def test_aprobarea_cere_verdictul_vazut(monkeypatch):
+    """Audit Codex N02: adminul vede „confirmat”, operatorul il schimba in „fals” inainte de clic;
+    aprobarea veche nu aplica suprimarea pe nevazute, iar propunerea noua ramane de aprobat."""
+    q = _coada_goala(monkeypatch)
+    mem = _stare_in_memorie(monkeypatch)
+    incidents.set_state("e1", "confirmat", who="paznic", rol="operator")
+    vazut = mem["e1"]["rev"]
+    incidents.set_state("e1", "fals", who="paznic", rol="operator")
+    assert incidents.aproba(["e1"], "stefan", revs={"e1": vazut}) == (0, ["e1"])
+    assert q.empty() and mem["e1"]["propunere"] and mem["e1"]["stare"] == "fals"
+    assert incidents.aproba(["e1"], "stefan", revs={"e1": mem["e1"]["rev"]}) == (1, [])
+    assert q.get_nowait() == (["e1"], "fals", "paznic ✓ stefan")
+
+
+def test_doar_tipurile_care_invata_cer_aprobare(monkeypatch):
+    """Audit Codex N12: o parcare tratata de operator nu apare „De aprobat” (filtrul n-ar invata)."""
+    mem = _stare_in_memorie(monkeypatch)
+    _coada_goala(monkeypatch)
+    incidents.set_state_bloc(["ep", "pk"], "fals", who="paznic", rol="operator")
+    evs = incidents.annotate([{"id": "ep", "tip": "episod"}, {"id": "pk", "tip": "parcare_sfarsit"}])
+    assert [bool(e.get("propunere")) for e in evs] == [True, False]
+    assert evs[0]["rev"] == mem["ep"]["rev"]
+
+
+def test_invatarea_supravietuieste_erorii_si_repornirii(monkeypatch, tmp_path):
+    """Audit Codex N11 + durabilitate: PG cade la primul din doua verdicte; nimic nu se pierde, iar
+    la reluare (fara clic nou, ca dupa o repornire) ambele ajung in filtru, in ordine."""
+    _coada_goala(monkeypatch, tmp_path)
+    _stare_in_memorie(monkeypatch)
+    incidents.set_state("e1", "fals", who="stefan")
+    incidents.set_state("e1", "nou", who="stefan")                 # anularea care ridica suprimarea
+    scrise, pg = [], {"jos": True}
+
+    def scrie(ids, st, c):
+        if pg["jos"]:
+            raise RuntimeError("PG indisponibil")
+        scrise.append(st)
+        return 1, {16}
+    monkeypatch.setattr(incidents, "_scrie_invatare", scrie)
+    monkeypatch.setattr(incidents, "_reincarca_filtrul", lambda cams: None)
+    with pytest.raises(RuntimeError):
+        incidents.invata_restantele()
+    assert len(incidents._coada_load()) == 2                         # lotul a ramas pe disc
+    pg["jos"] = False
+    assert incidents.invata_restantele() == 2
+    assert scrise == ["fals", "nou"] and incidents._coada_load() == []
 
 
 def test_anularea_operatorului_nu_atinge_filtrul(monkeypatch):

@@ -133,3 +133,23 @@ def test_discul_pozelor_plin_are_episodul_lui(canal, monkeypatch):
     notify._check_un_disc("snapshots", "/x/snapshots", 1.0, notify.DISC_MIN_GB_ALTE)   # o data / 12 h
     deschise = [p for p in spre if p.get("status") != "resolved"]
     assert len(deschise) == 1 and deschise[0]["idempotency_key"] == "openvigil:disc-snapshots"
+
+
+def test_revenirea_unui_disc_nu_inchide_alerta_altuia(canal, monkeypatch):
+    """Audit Codex N04: recordings si data pe discuri diferite foloseau amandoua episodul „disc”;
+    discul sanatos, masurat dupa cel plin, inchidea alerta celui plin in aceeasi verificare."""
+    import collections
+    _, spre, bot, raspuns = canal
+    raspuns["r"] = {"status": "sent"}
+    monkeypatch.setattr(notify, "_disc", {})
+    monkeypatch.setattr(notify, "volume_de_verificat",
+                        lambda baza: [("recordings", "/r", 100), ("data", "/d", notify.DISC_MIN_GB_ALTE)])
+    liber = {"/r": 10**13, "/d": 2**30}                       # recordings ok, data aproape plin
+    monkeypatch.setattr("shutil.disk_usage", lambda p: collections.namedtuple("u", "free")(liber[p]))
+    monkeypatch.setattr(escaladare.threading, "Thread",
+                        lambda target, **kw: type("T", (), {"start": lambda self: target()})())
+    notify._check_disk()
+    chei = {(p["idempotency_key"], p.get("status")) for p in spre}
+    assert ("openvigil:disc-data", "resolved") not in chei
+    assert any(k == "openvigil:disc-data" and s != "resolved" for k, s in chei)
+    assert {k for k, _ in chei} == {"openvigil:disc", "openvigil:disc-data"}

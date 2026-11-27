@@ -40,6 +40,22 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **O față cunoscută nu mai disculpă un străin.** La o alarmă de perimetru, o față din familie
   recunoscută oriunde în cadru anula alarma, chiar dacă necunoscutul din zonă era altcineva. Acum
   fiecare om din zonă trebuie să aibă fața lui recunoscută; altfel e intrus.
+  O față acoperă un singur om: cu doi oameni suprapuși, fața unuia nu-l mai acoperă și pe celălalt.
+- **Aceeași captură nu mai confirmă un om.** Cât fluxul unei camere era lent, același cadru ajungea
+  în urmărire la fiecare tură și o singură observație devenea om „confirmat”. Acum fiecare captură
+  se folosește o singură dată.
+- **Învățarea din triaj nu mai pierde decizii.** O eroare (baza de date indisponibilă) sau o oprire
+  a serverului pierdea deciziile încă neînvățate, inclusiv o anulare care ridica o suprimare. Acum
+  deciziile stau pe disc până intră în filtru și se reiau singure. Adminul aprobă exact verdictul
+  pe care îl vede: dacă operatorul îl schimbă între timp, aprobarea veche e refuzată. În *De
+  aprobat* apar doar incidentele din care filtrul învață (episoade și intruși).
+- **Discurile separate au fiecare alerta lor.** Cu înregistrările și datele pe discuri diferite,
+  revenirea unuia închidea alerta celuilalt, încă plin.
+- **Alertele de blocaj ale urmăririi și ale „Învață scena” sunt mai exacte:** fără alarmă falsă la
+  pornire, cât se încarcă modelul, sau după o repornire a serviciului AI; un job de scenă agățat și
+  erorile repetate se văd și ele.
+- **O zonă de detecție veche, fără suprafață, nu mai taie toate alarmele camerei**: e ignorată
+  (contează tot cadrul) și apare în jurnalul serviciului, ca să fie redesenată.
 - **Zona de detecție se validează la salvare.** O zonă fără suprafață (colțuri pe aceeași linie,
   același punct, colțuri în afara imaginii) se salva și apoi tăia toți intrușii camerei.
 - **Triajul „Acasă” tratează și grupurile** („toate false” dădea „nu există”).
