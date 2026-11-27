@@ -2818,6 +2818,6 @@
   "✓ Aprobă toate": "✓ Approve all",
   "✕ Respinge toate": "✕ Reject all",
   "ex. curte": "e.g. yard",
-  "Aceeași parcare cu": "Same parking as",
-  "Camerele cu același nume de grup văd aceleași locuri: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.": "Cameras with the same group name see the same spots: an arrival or departure seen by several of them is a single incident. Empty = the camera is on its own."
+  "Zona deservită": "Served area",
+  "Locurile de parcare pe care le vede camera. Camerele cu aceeași zonă deservită văd aceleași mașini: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.": "The parking spots this camera sees. Cameras with the same served area see the same cars: an arrival or departure seen by several of them is a single incident. Empty = the camera stands alone."
 }

@@ -97,7 +97,7 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   zonă (mijlocul laturii de jos a chenarului). Până acum, dacă zona setată în cameră acoperea tot
   cadrul, orice mașină care trecea pe drum devenea intrus. Fără zonă desenată, nu se schimbă nimic.
 - **O mașină văzută de mai multe camere nu mai dă câte un incident pe fiecare.** Camerele care văd
-  aceleași locuri se pun în același grup din panoul camerei („Aceeași parcare cu”). Aceeași sosire
+  aceleași locuri se pun în același grup din panoul camerei („Zona deservită”). Aceeași sosire
   sau plecare anunțată de altă cameră din grup în cel mult 5 minute de prima e consemnată ca
   dublură („… — aceeași cu cea de pe Camera X”, fără incident); incidentul rămâne pe prima cameră.
   Pe o curte văzută din cinci unghiuri, o plecare reală dădea cinci incidente. Fără grup, fiecare

@@ -820,7 +820,7 @@ function openCamPanel(c) {
   gp.oninput = () => { clearTimeout(gpTimer); gpTimer = setTimeout(gpSalveaza, 800); };
   gp.onchange = gpSalveaza;
   body.appendChild(section(t('Detecție AI (pe server)'), aiWrap,
-    field(t('Aceeași parcare cu'), gp, t('Camerele cu același nume de grup văd aceleași locuri: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.'))));
+    field(t('Zona deservită'), gp, t('Locurile de parcare pe care le vede camera. Camerele cu aceeași zonă deservită văd aceleași mașini: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.'))));
 
   // Detectii in firmware
   const sm = f.smart || {};

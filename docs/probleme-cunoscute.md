@@ -89,7 +89,7 @@ locul de parcare.
 **Ce face sistemul (2.2.0).** O tranziție de același fel pe altă cameră **din același grup de
 parcare**, la cel mult 5 minute de prima, e consemnată ca dublură („… — aceeași cu cea de pe
 Camera X”, fără incident). **Ce faci:** în panoul fiecărei camere care vede locurile de parcare,
-scrie același nume la „Aceeași parcare cu” (de exemplu „curte”). Fără grup, camerele nu se
+scrie același nume la „Zona deservită” (de exemplu „curte”). Fără grup, camerele nu se
 comasează între ele: două plecări reale din locuri diferite rămân două incidente.
 
 ## 5. Mașina parcată „plecată” la amurg sau cu soarele în obiectiv
