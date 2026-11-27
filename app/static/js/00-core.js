@@ -69,6 +69,10 @@ function toast(msg, err = false, urgent = false, act = null) {
     b.addEventListener('click', () => el.classList.remove('show'));
     el.append(' ', b);
   }
+  // cu buton, mesajul sta 12 s si poate acoperi comenzi (pe telefonul culcat): o atingere pe el
+  // il inchide, butonul lui isi face treaba
+  el.onclick = act ? (e) => { if (!e.target.closest('.toast-act')) el.classList.remove('show'); } : null;
+  el.title = act ? t('Atinge ca să închizi') : '';
   el.classList.toggle('err', !!err);
   el.classList.toggle('cu-act', !!act);
   el.classList.add('show');

@@ -60,6 +60,11 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Calibrarea și limita proprietății merg și de la tastatură:** țintă mutată cu săgețile, Enter /
   Spațiu pune punctul, lista perechilor (alegi una și o muți, sau o ștergi).
 - **Pagina publică de verificare** spune exact ce lipsește când nu alegi nici fișier, nici amprentă.
+- **Un singur set de culori, umbre și înălțimi în interfață.** Textul pe butoane și peste video,
+  fundalul video, voalurile de sub ferestre (5 nuanțe → 2), umbrele (3 roluri) și înălțimile
+  controalelor (24 / 32 / 36 / 44 px) vin din variabile; dispar patru variabile folosite fără să fi
+  fost definite (roșul critic avea două nuanțe). Pe telefonul culcat, alarma critică apare sus în
+  dreapta, nu peste linia de timp, și se închide la o atingere.
 - **Aprobarea propunerilor:** butoanele de lot spun câte aprobă („toate cele 5”, „primele 120 din
   300”) și lipsesc când e o singură propunere; butoanele se blochează cât cererea e în zbor, iar o
   aprobare neconfirmată rămâne pe loc, cu mesajul lângă ea. Butoanele de verdict au 44 px pe ecranele

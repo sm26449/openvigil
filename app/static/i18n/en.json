@@ -2854,5 +2854,6 @@
   "Punctele din cadru: săgețile mută ținta, Enter pune punctul": "Points in the frame: the arrow keys move the target, Enter places the point",
   "Punctele de pe plan: săgețile mută ținta, Enter pune punctul": "Points on the plan: the arrow keys move the target, Enter places the point",
   "De la tastatură: săgețile mută ținta (Shift = pas mare), Spațiu pune colțul.": "With the keyboard: the arrow keys move the target (Shift = big step), Space places the corner.",
-  "+ Colț la țintă": "+ Corner at target"
+  "+ Colț la țintă": "+ Corner at target",
+  "Atinge ca să închizi": "Tap to dismiss"
 }
