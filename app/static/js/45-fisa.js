@@ -45,13 +45,28 @@ function openFisa(ev) {
   const iv = `channel=${ev.cam}&start=${evCompact(ev.t, -15)}&end=${evCompact(ev.t, 15)}`;
   $('#fisa-export').href = `/api/export?${iv}&watermark=1`;
   $('#fisa-sec').value = fisaSec(ev.t);
-  dlg.showModal();
+  $('#fisa-urm').classList.add('hidden');
+  const mai = dlg.querySelector('.fisa-mai'); if (mai) mai.open = false;
+  if (!dlg.open) dlg.showModal();
+}
+
+// urmatorul incident NETRATAT de dupa acesta, din lista de triaj afisata (datele fisei lui),
+// calculat inainte de verdict: dupa verdict lista se reincarca si cardul curent dispare (U18)
+function fisaUrmator(id) {
+  const carduri = [...document.querySelectorAll('#inc-list .inc-card[data-id]')];
+  const i = carduri.findIndex((c) => c.dataset.id === String(id));
+  for (const c of carduri.slice(i + 1)) {
+    const b = c.querySelector('.fisa-btn');
+    if (b && c.querySelector('.inc-ok')) return b.dataset.fisa;
+  }
+  return null;
 }
 
 function fisaInchide() { const d = $('#fisa'); if (d && d.open) d.close(); }
 
 $('#fisa') && (() => {
   $('#fisa-close').onclick = fisaInchide;
+  $('#fisa-print').onclick = () => window.print();
   $('#fisa').onclick = (e) => { if (e.target.id === 'fisa') fisaInchide(); };
   $('#fisa-play').onclick = () => { if (!fisaEv) return; fisaInchide(); location.hash = `#pb/${fisaEv.cam}/${fisaEv.t.slice(0, 10)}/${fisaSec(fisaEv.t)}`; };
   $('#fisa-clip').onclick = () => { if (!fisaEv) return; fisaInchide(); openClip(+fisaEv.cam, fisaEv.t, fisaCe(fisaEv) + ' — ' + fisaEv.t); };
@@ -64,8 +79,13 @@ $('#fisa') && (() => {
   for (const [id, stare] of [['fisa-ok', 'confirmat'], ['fisa-fals', 'fals']]) {
     $('#' + id).onclick = async () => {
       if (!fisaEv || !fisaEv.id) return;
+      const urm = fisaUrmator(fisaEv.id);
       const d = await post(`/api/incidents/${fisaEv.id}/stare`, { stare });
-      if (d && !d.error) { fisaEv.stare = stare; openFisa(fisaEv); document.dispatchEvent(new CustomEvent('incident-schimbat')); }
+      if (d && !d.error) {
+        fisaEv.stare = stare; openFisa(fisaEv); document.dispatchEvent(new CustomEvent('incident-schimbat'));
+        const b = $('#fisa-urm');
+        if (urm) { b.dataset.fisa = urm; b.classList.remove('hidden'); b.focus(); }
+      }
     };
   }
   $('#fisa-regula').onclick = () => {

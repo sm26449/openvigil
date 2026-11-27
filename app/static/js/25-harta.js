@@ -490,7 +490,7 @@ $('#harta-del').onclick = async () => {
   if (!confirm(t('Ștergi planul „{nume}” cu imaginea și pozițiile lui?', { nume: p.nume }))) return;
   const r = await fetch(`/api/harta/${p.id}`, { method: 'DELETE' });
   const d = await r.json();
-  if (d.error) { alert(t('Eroare: {err}', { err: d.error })); return; }
+  if (d.error) { toast(t('Eroare: {err}', { err: d.error }), true); return; }
   hartaPid = ''; loadHarta();
 };
 $('#harta-upload').onclick = () => { if (hartaPlan()) $('#harta-file').click(); else toast(t('Fă întâi un plan'), true); };
@@ -500,7 +500,7 @@ $('#harta-file').onchange = async () => {
   const r = await fetch(`/api/harta/${p.id}/imagine`, { method: 'POST', headers: { 'Content-Type': f.type }, body: f });
   const d = await r.json();
   $('#harta-file').value = '';
-  if (d.error) { alert(t('Eroare: {err}', { err: d.error })); return; }
+  if (d.error) { toast(t('Eroare: {err}', { err: d.error }), true); return; }
   p._v = Date.now();
   loadHarta().then(() => { hartaPlan()._v = p._v; renderHarta(); });
 };

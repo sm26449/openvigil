@@ -12,6 +12,9 @@ import { amprentaMontaj, eroriCalibrare, proiect } from './24-harta-metrica.js';
    plus eroarea fiecarei perechi. Salvarea: POST /api/harta {id, cam, calibrare: {perechi}}. */
 const NS = 'http://www.w3.org/2000/svg';
 const MAX = 12;
+// tastatura (audit UX 2026-11-27 U08): un cursor per imagine (sageti + Enter = punct) si o pereche
+// aleasa din lista, mutata cu sagetile pe imaginea care are focusul
+let cur = { 0: [0.5, 0.5], 2: [0.5, 0.5] }, sel = null, focusOff = null;
 let cal = null;   // {plan, cam, perechi: [[cx,cy,px,py]], astept: [cx,cy] | null, h, eroare, erori, eroriM, met, onSalvat}
 
 // onSalvat(plan): planul intreg intors de server (cu masura), pe care harta il preia
@@ -19,6 +22,7 @@ function openCalibrare(plan, cam, onSalvat) {
   const poz = (plan.camere || {})[cam.id] || {};
   cal = { plan, cam, perechi: ((poz.calibrare || {}).perechi || []).map((p) => [...p]), astept: null,
           h: null, eroare: null, erori: [], eroriM: [], met: plan.metrica, poz, onSalvat };
+  cur = { 0: [0.5, 0.5], 2: [0.5, 0.5] }; sel = null;
   $('#harta-cal-title').textContent = t('Calibrează {nume} pe „{plan}”', { nume: `${cam.id}. ${cam.name}`, plan: plan.nume });
   const ci = $('#harta-cal-cam-img'), pi = $('#harta-cal-plan-img');
   ci.onload = pi.onload = desen;
@@ -56,7 +60,7 @@ function desen() {
         const q = proiect(cal.h, p[0], p[1]);
         if (q) el(svg, 'line', { class: 'hc-err', x1: x, y1: y, x2: q[0] * W, y2: q[1] * H, 'stroke-width': 2 * k });
       }
-      const c = el(svg, 'circle', { class: 'hc-pct' + (rau ? ' rau' : ''), cx: x, cy: y, r: 9 * k, 'stroke-width': 1.5 * k });
+      const c = el(svg, 'circle', { class: 'hc-pct' + (rau ? ' rau' : '') + (sel === i ? ' ales' : ''), cx: x, cy: y, r: (sel === i ? 12 : 9) * k, 'stroke-width': 1.5 * k });
       c.dataset.i = i; c.dataset.off = off;
       el(svg, 'text', { class: 'hc-nr', x, y, 'font-size': 11 * k }, String(i + 1));
     });
@@ -64,8 +68,32 @@ function desen() {
       el(svg, 'circle', { class: 'hc-pct astept', cx: cal.astept[0] * W, cy: cal.astept[1] * H, r: 9 * k, 'stroke-width': 1.5 * k });
       el(svg, 'text', { class: 'hc-nr', x: cal.astept[0] * W, y: cal.astept[1] * H, 'font-size': 11 * k }, String(cal.perechi.length + 1));
     }
+    if (focusOff === off && sel === null) {   // cursorul tastaturii, doar cat imaginea are focusul
+      const [x, y] = [cur[off][0] * W, cur[off][1] * H], r = 14 * k;
+      el(svg, 'path', { class: 'hc-cursor', d: `M${x - r},${y} H${x + r} M${x},${y - r} V${y + r}`, 'stroke-width': 2 * k });
+    }
   }
+  lista();
   stare();
+}
+
+// lista perechilor: alegi una (apoi o muti cu sagetile pe oricare imagine) sau o stergi
+function lista() {
+  const box = $('#harta-cal-lista'); if (!box) return;
+  box.replaceChildren(...cal.perechi.map((p, i) => {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'link-btn' + (sel === i ? ' on' : '');
+    b.setAttribute('aria-pressed', sel === i ? 'true' : 'false');
+    const er = cal.eroriM[i] != null ? t(' · ~{m} m', { m: cal.eroriM[i].toFixed(1).replace('.', ',') }) : '';
+    b.textContent = t('Perechea {n}', { n: i + 1 }) + er;
+    b.onclick = () => { sel = sel === i ? null : i; desen(); };
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'link-btn'; x.textContent = '✕';
+    x.setAttribute('aria-label', t('Șterge perechea {n}', { n: i + 1 }));
+    x.onclick = () => { cal.perechi.splice(i, 1); sel = null; proba(); };
+    li.append(b, x); return li;
+  }));
 }
 
 /* Pe plan, ca reper cand alegi punctele: unde e camera si zona pe care ar vedea-o dupa montaj
@@ -107,7 +135,8 @@ function stare() {
   const err = cal.eroare == null ? '' : cal.met
     ? t('eroare maximă ~{m} m', { m: Math.max(...cal.eroriM).toFixed(1).replace('.', ',') })
     : t('eroare maximă {p}% din plan', { p: (cal.eroare * 100).toFixed(1).replace('.', ',') });
-  $('#harta-cal-pas').textContent = cal.astept ? t('Punctul {n}: acum clic pe același loc pe plan.', { n: n + 1 })
+  $('#harta-cal-pas').textContent = sel !== null ? t('Perechea {n} aleasă: mut-o cu săgețile pe cadru sau pe plan (Shift = pas mare).', { n: sel + 1 })
+    : cal.astept ? t('Punctul {n}: acum clic pe același loc pe plan.', { n: n + 1 })
     : n >= MAX ? t('{n} perechi (maximul). {err}', { n, err })
     : n < 4 ? t('Punctul {n}: clic în cadrul camerei (mai trebuie {r}).', { n: n + 1, r: 4 - n })
     : t('{n} perechi — {err}. Poți adăuga altele sau salva.', { n, err });
@@ -152,23 +181,49 @@ function legaSvg(svgSel, off) {
       svg.onpointerup = svg.onpointercancel = () => { svg.onpointermove = svg.onpointerup = svg.onpointercancel = null; proba(); };
       return;
     }
-    const f = frac(svg, e);
-    if (off === 0) {
-      if (cal.astept) { cal.astept = f; desen(); return; }   // alt loc pentru punctul curent
-      if (cal.perechi.length >= MAX) { toast(t('Maximum {n} perechi', { n: MAX }), true); return; }
-      cal.astept = f; desen();
-    } else {
-      if (!cal.astept) { toast(t('Întâi alege punctul în cadrul camerei'), true); return; }
-      cal.perechi.push([...cal.astept, ...f]); cal.astept = null;
-      proba();
+    puneLa(off, frac(svg, e));
+  };
+  // tastatura: sagetile muta cursorul (sau perechea aleasa), Enter/Spatiu pune punctul
+  svg.tabIndex = 0;
+  svg.onfocus = () => { focusOff = off; desen(); };
+  svg.onblur = () => { focusOff = null; desen(); };
+  svg.onkeydown = (e) => {
+    if (!cal) return;
+    const pas = e.shiftKey ? 0.05 : 0.01;
+    const d = { ArrowLeft: [-pas, 0], ArrowRight: [pas, 0], ArrowUp: [0, -pas], ArrowDown: [0, pas] }[e.key];
+    const clamp = (v) => Math.min(1, Math.max(0, v));
+    if (d) {
+      e.preventDefault();
+      if (sel !== null) {
+        const p = cal.perechi[sel];
+        p[off] = clamp(p[off] + d[0]); p[off + 1] = clamp(p[off + 1] + d[1]);
+        desen(); clearTimeout(svg._t); svg._t = setTimeout(proba, 400);
+      } else { cur[off] = [clamp(cur[off][0] + d[0]), clamp(cur[off][1] + d[1])]; desen(); }
+    } else if ((e.key === 'Enter' || e.key === ' ') && sel === null) {
+      e.preventDefault(); puneLa(off, [...cur[off]]);
+      if (off === 0 && cal.astept) $('#harta-cal-plan-svg').focus();   // pasul urmator: planul
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel !== null) {
+      e.preventDefault(); cal.perechi.splice(sel, 1); sel = null; proba();
     }
   };
+}
+function puneLa(off, f) {
+  if (off === 0) {
+    if (cal.astept) { cal.astept = f; desen(); return; }   // alt loc pentru punctul curent
+    if (cal.perechi.length >= MAX) { toast(t('Maximum {n} perechi', { n: MAX }), true); return; }
+    cal.astept = f; desen();
+  } else {
+    if (!cal.astept) { toast(t('Întâi alege punctul în cadrul camerei'), true); return; }
+    cal.perechi.push([...cal.astept, ...f]); cal.astept = null;
+    proba();
+  }
 }
 legaSvg('#harta-cal-cam-svg', 0);
 legaSvg('#harta-cal-plan-svg', 2);
 $('#harta-cal-undo').onclick = () => {
   if (!cal) return;
   if (cal.astept) cal.astept = null; else cal.perechi.pop();
+  sel = null;
   proba();
 };
 $('#harta-cal-cadru').onclick = () => { if (cal) $('#harta-cal-cam-img').src = `/api/thumb/${cal.cam.id}?t=${Date.now()}`; };

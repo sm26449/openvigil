@@ -268,7 +268,7 @@ async function loadIncidents(auto = false) {
         ${traseu}
         ${e.cam ? html`<button class="clip-btn link-btn" data-cam="${e.cam}" data-t="${evClipT(e)}"
           data-cap="${t(EV_TIP_RO[e.tip] || e.tip)}: ${det} — ${evClipT(e)}">${t('▶ clip')}</button><button class="fisa-btn link-btn"
-          data-fisa="${JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip, sev: e.sev, id: e.id, det: e.eticheta || e.nume || e.numar || '', cine: e.nume || '', stare: e.stare, tratat_de: e.tratat_de })}"
+          data-fisa="${JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip, sev: e.sev, id: e.id, det: e.eticheta || e.nume || e.numar || '', cine: e.nume || '', stare: e.stare, tratat_de: e.tratat_de, poza: e.poza || '' })}"
           title="${t('Fișa evenimentului: poză, clip, acțiuni')}">${t('fișă')}</button>` : ''}
         ${e.cam ? html`<button class="dosar-btn link-btn" data-cam="${e.cam}" data-t="${evClipT(e)}"
           data-id="${e.id}" data-lbl="${t(EV_TIP_RO[e.tip] || e.tip)}${det ? ': ' + det : ''}"
@@ -969,13 +969,13 @@ $('#ph-clip').onclick = () => {
   clipEl.id = 'ph-video';
   const src = `/api/clip?channel=${it.cam}&time=${ts}`;
   clipEl.oncanplay = () => { $('#ph-clip').innerHTML = icon('image') + ' ' + esc(t('Poza')); $('#ph-clip').disabled = false; };
-  clipEl.onerror = () => { alert(t('Clipul nu e disponibil (fără înregistrare la acel moment).')); stopClip(); };
+  clipEl.onerror = () => { toast(t('Clipul nu e disponibil (fără înregistrare la acel moment).'), true); stopClip(); };
   $('#ph-img').style.display = 'none';
   $('#ph-img').insertAdjacentElement('afterend', clipEl);
   const el = clipEl;
   clipReady(src).then((ok) => {
     if (clipEl !== el) return;
-    if (!ok) { alert(t('Clipul nu e disponibil (fără înregistrare la acel moment).')); stopClip(); return; }
+    if (!ok) { toast(t('Clipul nu e disponibil (fără înregistrare la acel moment).'), true); stopClip(); return; }
     el.src = src;
   });
 };

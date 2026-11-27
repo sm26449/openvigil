@@ -35,7 +35,11 @@ function show(view, updateHash = true) {
   if (view !== ecranAnterior) { ecranAnterior = view; window.scrollTo(0, 0); }
   if (view !== 'cams') closeCamPanel();   // panoul de administrare a camerei nu ramane peste alt ecran (audit C3)
   if (view === 'harta') loadHarta();
-  if (updateHash) setHash(view === 'pb' && pbDate !== null ? pbHash() : view === 'ev' ? '#ev/' + evPane : '#' + view);
+  if (updateHash) {
+    const ecranVechi = (location.hash.slice(1).split('/')[0]) || 'live';
+    setHash(view === 'pb' && pbDate !== null ? pbHash() : view === 'ev' ? '#ev/' + evPane : '#' + view,
+      (EV_ALIAS[ecranVechi] ? 'ev' : ecranVechi) !== view);
+  }
 }
 // titlul ferestrei spune unde esti (istoric, file, cititor de ecran) — era „OpenVigil" peste tot
 function titluPagina(view) {
@@ -134,7 +138,13 @@ asazaNav();
 /* ---------- rutare pe hash: #live, #inc, #pb/<cam>/<zi>/<sec>, #hd/<cam> ----------
    Adresa spune unde esti, deci se poate trimite (Telegram: "vezi aici") si deschide direct
    momentul; Inapoi pe telefon inchide overlay-ul HD in loc sa iasa din aplicatie. */
-function setHash(h) { if (location.hash !== h) history.replaceState(history.state, '', h); }
+const DOAR_ADMIN = ['ai', 'cams', 'set'];   // ecranele de configurare (tab-urile lor sunt ascunse non-adminilor)
+// nou=true: o schimbare de ECRAN facuta de om intra in istoric (Inapoi revine la ecranul anterior,
+// si in PWA); pozitia in redare, filtrele si subpaginile doar inlocuiesc adresa (audit UX U15)
+function setHash(h, nou = false) {
+  if (location.hash === h) return;
+  if (nou) history.pushState(null, '', h); else history.replaceState(history.state, '', h);
+}
 function pbHash() { return `#pb/${$('#pb-cam').value}/${pbDate}/${Math.floor(pbPos || 0)}`; }
 let routing = false;
 async function routeHash() {
@@ -152,6 +162,14 @@ async function routeHash() {
     }
     if (view === 'ev' || EV_ALIAS[view]) { showEv(EV_ALIAS[view] || a || evPane, false); return; }
     if (!VIEWS.includes(view)) return;
+    // o legatura primita de la un admin (#set/notif, #ai/config, #cams) deschidea pentru operator /
+    // viewer scheletul formularelor de administrare; serverul refuza oricum scrierile, dar ecranul
+    // nu spunea de ce e gol (audit UX 2026-11-27 U05)
+    if (!ADMIN && DOAR_ADMIN.includes(view)) {
+      setHash('#live'); show('live', false);
+      toast(t('Ecranul din legătură e doar pentru administrator. Ești pe Live.'), true);
+      return;
+    }
     if (view !== 'pb') {
       show(view, false); initView(view);   // deep-link: arata SI initializeaza ecranul
       // subpagina din adresa (audit T3): #ai/<pane>, #set/<pane> — activam tab-ul respectiv
@@ -162,7 +180,12 @@ async function routeHash() {
     }
     if (view === 'pb' && a) {
       show('pb', false);
-      if (!$('#pb-cam').querySelector(`option[value="${+a}"]`)) return;
+      if (!$('#pb-cam').querySelector(`option[value="${+a}"]`)) {
+        // camera stearsa sau nevazuta de acest cont: spunem de ce, si aratam ziua primei camere (U16)
+        toast(t('Înregistrarea din legătură nu e disponibilă pentru acest cont. Alege o cameră din listă.'), true);
+        setHash('#pb'); initView('pb');
+        return;
+      }
       const zi = b && /^\d{4}-\d{2}-\d{2}$/.test(b) ? b : localDay();
       const sec = c !== undefined ? Math.max(0, Math.min(86399, +c || 0)) : null;
       // aceeasi redare deja pe ecran (Inapoi dupa HD): nu repornim fluxul

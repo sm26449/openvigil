@@ -133,14 +133,14 @@ main > .view { scroll-margin-top: 100vh; }
 .flux { width: 300px; flex: none; position: sticky; top: var(--s3); max-height: calc(100vh - 140px); display: flex; flex-direction: column;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r2); }
 .flux.hidden { display: none; }
-.flux-head { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
-.flux-head .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.flux-head .chips button { font-size: var(--fs-xs); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-2); cursor: pointer; }
+.flux-head { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--s1); }
+.flux-head .chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.flux-head .chips button { font-size: var(--fs-xs); padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid var(--line); background: transparent; color: var(--text-2); cursor: pointer; }
 .flux-head .chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .flux-list { overflow-y: auto; padding: var(--s2); display: flex; flex-direction: column; gap: 6px; }
 /* flex-shrink:0: in lista-coloana de inaltime fixa, min-height-ul global de 24 px (A8) lasa randurile
    sa se stranga sub poza de 54 px si se suprapuneau (regresie UX-B, prinsa la UX-E) */
-.flux-item { flex-shrink: 0; display: flex; gap: 8px; align-items: center; padding: 4px; border-radius: var(--r1); cursor: pointer; border: 1px solid transparent; text-align: left; background: transparent; color: var(--text); width: 100%; }
+.flux-item { flex-shrink: 0; display: flex; gap: var(--s2); align-items: center; padding: 4px; border-radius: var(--r1); cursor: pointer; border: 1px solid transparent; text-align: left; background: transparent; color: var(--text); width: 100%; }
 .flux-item:hover { background: var(--surface-2); border-color: var(--line); }
 .flux-item img { width: 96px; height: 54px; object-fit: cover; border-radius: var(--r1); background: #000; flex: none; }
 .flux-item .fx-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); }
@@ -455,7 +455,7 @@ a.buton-legatura:hover { background: var(--accent); color: #fff; }
 #timeline .evdot.det { background: var(--ok); }
 #timeline .evdot:hover { transform: scale(1.5); }
 /* pastila de grup: text minim 12px si inaltime mai mare ca sa fie lizibila si atinsa (UX-02) */
-#timeline .evgrup { position: absolute; top: -2px; height: 24px; min-width: 24px; padding: 0 6px; border-radius: 12px; box-sizing: border-box; background: var(--alarm); color: #fff; font-size: 12px; line-height: 22px; text-align: center; transform: translateX(-50%); cursor: zoom-in; border: 1px solid #fff3; z-index: 3; }
+#timeline .evgrup { position: absolute; top: -2px; height: 24px; min-width: 24px; padding: 0 6px; border-radius: 12px; box-sizing: border-box; background: var(--alarm); color: #fff; font-size: var(--fs-xs); line-height: 22px; text-align: center; transform: translateX(-50%); cursor: zoom-in; border: 1px solid #fff3; z-index: 3; }
 #timeline .evgrup:hover { filter: brightness(1.2); }
 /* focus vizibil la navigarea de la tastatura pe pastile si pe punctele timeline-ului (UX-02) */
 #timeline .evgrup:focus-visible, #timeline .evdot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -697,17 +697,25 @@ body.wall #wall-exit { display: block; }
 @media (max-width: 860px) {
   /* layout mobil pe 2 randuri (audit C4): [bifa, miniatura, nume] sus; [sanatate, mod inreg.] jos.
      Restul coloanelor (grup, capabilitati, AI, spatiu, sageata) se ascund — randul e clickabil tot. */
-  .cam-row { grid-template-columns: 28px 56px 1fr; align-items: center; row-gap: 2px; }
+  /* miniatura pe doua randuri, langa ea: numele sus, starea + modul de inregistrare jos, pe
+     toata latimea ramasa (inainte numele se rupea intr-o coloana ingusta, iar starea si modul
+     coborau pe randuri separate sub miniatura — audit UX 2026-11-27 U07/U17) */
+  .cam-row { grid-template-columns: 28px 64px minmax(0, 1fr) auto; column-gap: var(--s3);
+    grid-template-areas: "pick thumb name name" "pick thumb state rec"; align-items: center; row-gap: 2px; }
+  .cam-row > .cam-pick { grid-area: pick; }
+  .cam-row > .row-thumb { grid-area: thumb; width: 64px; }
+  .cam-row > .row-name { grid-area: name; }
+  .cam-row > .row-state { grid-area: state; justify-self: start; min-width: 0; text-align: left; }
+  .cam-row > .row-rec { grid-area: rec; justify-self: end; align-self: start; }
   .cam-row > .row-caps, .cam-row > .row-group, .cam-row > .row-ai,
   .cam-row > .row-gb, .cam-row > .row-go { display: none; }
   .cam-row-head { display: none; }
-  /* starea sta pe toata latimea de sub nume (in coloana miniaturii de 56 px se rupea pe 5-7 randuri) */
-  .cam-row > .row-state { grid-column: 2 / -1; justify-self: start; }
-  .cam-row > .row-rec { grid-column: 2 / -1; justify-self: start; }
 }
-/* la 320-480 px numele se rupe pe randuri in loc sa fie taiat (WCAG 1.4.10, audit UX C) */
+/* la 320-480 px numele se rupe pe randuri in loc sa fie taiat (WCAG 1.4.10, audit UX C); adresa si
+   modelul (diagnostic) raman in panoul camerei — in lista conteaza numele si daca inregistreaza */
 @media (max-width: 480px) {
-  .row-name b, .row-name small { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+  .row-name b { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+  .row-name small { display: none; }
 }
 
 /* ---- panou lateral cu setarile unei camere ---- */
@@ -745,7 +753,7 @@ body.wall #wall-exit { display: block; }
 .panel-action.danger:hover { background: var(--alarm); color: #fff; }
 .panel-checks label { display: block; font-size: var(--fs-sm); color: var(--text-2); margin-bottom: var(--s2); }
 .panel-links { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; font-size: var(--fs-xs); }
-.panel-links a { color: var(--link); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+.panel-links a { color: var(--link); text-decoration: none; display: inline-flex; align-items: center; gap: var(--s1); }
 .panel-loading { font-size: var(--fs-sm); color: var(--text-3); }
 
 /* ---- tabelul se ingusteaza cand se deschide panoul (nu se ascunde sub el) ---- */
@@ -784,10 +792,6 @@ body.panel-open #cams { margin-right: 420px; }
 .pager-size { margin-left: auto; display: flex; align-items: center; gap: var(--s2); }
 .pager-size select { background: var(--surface-2); color: var(--text); border: 1px solid var(--line);
   border-radius: var(--r1); padding: var(--s1) var(--s2); font-size: var(--fs-sm); }
-@media (max-width: 860px) {
-  .cam-row { grid-template-columns: 28px 56px 1fr 84px 18px; }
-  .cam-row > .row-caps, .cam-row > .row-group, .cam-row > .row-ai, .cam-row > .row-gb { display: none; }
-}
 
 /* ---- starea serverului ---- */
 .sys-grid { display: grid; gap: var(--s3); }
@@ -900,7 +904,7 @@ body.panel-open #cams { margin-right: 420px; }
   .pager-size { margin-left: 0; }
   .pb-controls .exp { margin-left: 0; flex-wrap: wrap; }
   /* „Unelte" (buton cu text) si „⋯" (butoane-icon .more-btn) — stiluri o singura data */
-  .pb-unelte-tgl { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-2);
+  .pb-unelte-tgl { display: inline-flex; align-items: center; gap: var(--s1); background: var(--surface-2);
     color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); padding: var(--s2) var(--s3); cursor: pointer; }
   .more-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px;
     background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); cursor: pointer; }
@@ -1183,24 +1187,24 @@ body.no-admin #ph-fix, body.no-admin #quick-links { display: none !important; }
 .me-open { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; }
 
 /* ---------- administrare utilizatori (Setari -> Sistem) ---------- */
-.u-row { display: flex; align-items: center; gap: 8px; padding: 6px 0;
+.u-row { display: flex; align-items: center; gap: var(--s2); padding: 6px 0;
   border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .u-row .hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .u-role { color: var(--text-2); font-size: var(--fs-xs); background: var(--surface-2);
-  border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+  border: 1px solid var(--line); border-radius: var(--r-pill); padding: 1px 8px; }
 #u-scope.hidden { display: none; }
 #u-cams { width: 100%; background: var(--surface-2); color: var(--text);
   border: 1px solid var(--line); border-radius: var(--r1); }
 
 /* ---------- Face ID (Setari -> Detectie) ---------- */
-.fc-persons { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
-.fc-person { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px;
+.fc-persons { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 6px 0; }
+.fc-person { display: flex; align-items: center; gap: var(--s2); padding: 4px 10px 4px 4px;
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r1); }
 .fc-person img { width: 40px; height: 40px; object-fit: cover; border-radius: var(--r1); }
-.fc-add { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.fc-add { display: flex; gap: var(--s2); align-items: center; margin: 6px 0; }
 .fc-add input[type="text"], .fc-add input:not([type]) { width: 160px; }
 .fc-upload { cursor: pointer; }
-.fc-unknown { display: flex; flex-wrap: wrap; gap: 8px; max-height: 320px; overflow-y: auto; }
+.fc-unknown { display: flex; flex-wrap: wrap; gap: var(--s2); max-height: 320px; overflow-y: auto; }
 .fc-groups { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 12px; }
 /* editorul de adnotare */
 .ad-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0 10px; }
@@ -1210,7 +1214,7 @@ body.no-admin #ph-fix, body.no-admin #quick-links { display: none !important; }
 .ad-row { display: flex; gap: 6px; align-items: center; padding: 4px 6px; border-radius: var(--r1); cursor: pointer; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .ad-row:hover { background: var(--surface); } .ad-row.on { background: var(--accent); color: #fff; }
 .ad-row .n { margin-left: auto; opacity: .8; } .ad-row .v { color: var(--ok-hi); } .ad-row.on .v { color: #fff; }
-.ad-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ad-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
 #ad-canvas { width: 100%; max-height: 62vh; background: #000; border-radius: var(--r2); cursor: crosshair; touch-action: none; }
 .ad-foot { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .ad-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-xs); }
@@ -1220,7 +1224,7 @@ body.no-admin #ph-fix, body.no-admin #quick-links { display: none !important; }
 @media (max-width: 800px) { .ad-body { flex-direction: column; } .ad-list { width: auto; max-height: 160px; } }
 .fc-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 10px;
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r2); }
-.fc-group .fc-g-imgs { display: flex; gap: 4px; }
+.fc-group .fc-g-imgs { display: flex; gap: var(--s1); }
 .fc-group .fc-g-imgs img { width: 64px; height: 64px; object-fit: cover; border-radius: var(--r1); }
 .fc-group .fc-g-meta { min-width: 140px; }
 .fc-group .fc-g-act { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: auto; }
@@ -1269,7 +1273,7 @@ body.no-admin #tab-ai { display: none !important; }   /* AI = configurare, doar 
   border: 1px solid var(--line); border-radius: var(--r1); }
 
 /* jurnal evenimente */
-.ev-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+.ev-filters { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center;
   margin-bottom: 10px; }
 #ev-list { max-height: 60vh; overflow-y: auto; }
 .ev-row { display: flex; gap: 10px; padding: var(--s2) 2px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm);
@@ -1305,7 +1309,7 @@ body.no-admin #tab-ai { display: none !important; }   /* AI = configurare, doar 
   border: 1px solid var(--line); border-radius: var(--r1); }
 
 /* tab-urile interne ale unei sectiuni (un card vizibil o data) */
-.card-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--s4); }
+.card-tabs { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s4); }
 .card-tabs button { background: var(--surface); color: var(--text-2);
   border: 1px solid var(--line); border-bottom: 2px solid transparent;
   border-radius: var(--r1) var(--r1) 0 0; padding: 7px 14px;
@@ -1322,7 +1326,7 @@ body.no-admin #tab-ai { display: none !important; }   /* AI = configurare, doar 
 #clip-modal.hidden { display: none; }
 #clip-box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   overflow: hidden; max-width: 900px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-#clip-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+#clip-head { display: flex; align-items: center; gap: var(--s3); padding: 10px 14px;
   border-bottom: 1px solid var(--line); }
 #clip-cap { flex: 1; font-weight: 600; font-size: var(--fs-sm); min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1335,7 +1339,7 @@ body.no-admin #tab-ai { display: none !important; }   /* AI = configurare, doar 
 #clip-canvas { position: absolute; inset: 0; width: 100%; height: 100%;
   pointer-events: none; }
 #clip-canvas.hidden { display: none; }
-#clip-boxes-l { font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 4px; }
+#clip-boxes-l { font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: var(--s1); }
 #clip-msg { padding: 8px 14px; }
 #clip-msg:empty { display: none; }
 .clip-btn { white-space: nowrap; }
@@ -1378,7 +1382,7 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 #cases-box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   overflow: hidden; max-width: 640px; width: 100%; max-height: 80vh; display: flex;
   flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-#cases-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+#cases-head { display: flex; align-items: center; gap: var(--s3); padding: 10px 14px;
   border-bottom: 1px solid var(--line); }
 #cases-head #cases-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
@@ -1394,13 +1398,13 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 #exports-box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   overflow: hidden; max-width: 640px; width: 100%; max-height: 80vh; display: flex;
   flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-#exports-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+#exports-head { display: flex; align-items: center; gap: var(--s3); padding: 10px 14px;
   border-bottom: 1px solid var(--line); }
 #exports-head .hint { flex: 1; min-width: 0; }
 #exports-close { background: none; border: 0; color: var(--text-2); font-size: 18px; cursor: pointer; line-height: 1; }
 #exports-close:hover { color: var(--text); }
 #exports-list { padding: 6px 14px 14px; overflow-y: auto; }
-.exp-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.exp-row { display: flex; align-items: center; gap: var(--s3); padding: 8px 0; border-bottom: 1px solid var(--line); }
 .exp-row:last-child { border-bottom: 0; }
 .exp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
 .exp-st { font-size: var(--fs-xs); }
@@ -1411,8 +1415,8 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 .caz-row { border-bottom: 1px solid var(--line); padding: 8px 0; }
 .caz-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .caz-head b { font-size: var(--fs-md); }
-.caz-acts { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-.caz-probe { padding: 6px 0 2px 10px; display: flex; flex-direction: column; gap: 4px; }
+.caz-acts { margin-left: auto; display: flex; gap: var(--s2); align-items: center; }
+.caz-probe { padding: 6px 0 2px 10px; display: flex; flex-direction: column; gap: var(--s1); }
 .caz-probe.hidden { display: none; }
 .proba-row { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); }
 .proba-row > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden;
@@ -1427,7 +1431,7 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 #digest-box, #prec-box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
   overflow: hidden; max-width: 680px; width: 100%; max-height: 82vh; display: flex;
   flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
-#digest-head, #prec-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+#digest-head, #prec-head { display: flex; align-items: center; gap: var(--s3); padding: 10px 14px;
   border-bottom: 1px solid var(--line); }
 #digest-head b, #prec-head b { font-size: var(--fs-md); }
 #digest-head input[type=date], #prec-zile { margin-left: auto; }
@@ -1450,7 +1454,7 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 .dig-crit li { padding: 6px 10px; background: var(--surface-2); border-radius: var(--r1);
   font-size: var(--fs-sm); }
 .dig-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-.dig-bar-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); margin-bottom: 5px; }
+.dig-bar-row { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); margin-bottom: 5px; }
 .dig-bar-row > span:first-child { width: 40%; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
 .dig-bar { flex: 1; height: 8px; background: var(--line); border-radius: var(--r-pill); overflow: hidden; }
@@ -1468,7 +1472,7 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 
 /* ---------- panou de incidente ---------- */
 .tab-badge { display: inline-flex; align-items: center; justify-content: center;
-  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; font-size: var(--fs-xs);
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--r2); font-size: var(--fs-xs);
   font-weight: 700; background: var(--warn, #d4a72c); color: #000; margin-left: 4px;
   vertical-align: middle; }
 .tab-badge.crit { background: var(--alarm); color: #fff; }
@@ -1477,7 +1481,7 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 @keyframes incflash { 50% { background: var(--alarm); color: #fff; } }
 @media (prefers-reduced-motion: reduce) { #tab-inc.flash { animation: none; } }
 
-.inc-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.inc-bar { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; margin-bottom: 14px; }
 .inc-bar .link-btn { min-height: 32px; padding: var(--s1) var(--s3); border: 1px solid var(--line); border-radius: var(--r1); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); }
 /* segmentele (filtre, sub-navigari) au cel putin 32 px pe desktop, 44 pe telefon */
 .seg button { min-height: 32px; }
@@ -1487,14 +1491,14 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 #ev-nav button.hidden { display: none; }
 #evjurnal .set-cols { display: block; }
 #evjurnal .set-card.wide { max-width: none; }
-.inc-list { display: flex; flex-direction: column; gap: 8px; max-width: 1000px; }
-.inc-card { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+.inc-list { display: flex; flex-direction: column; gap: var(--s2); max-width: 1000px; }
+.inc-card { display: flex; align-items: center; gap: var(--s3); padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r2);
   border-left: 4px solid var(--line-2, #888); }
 .inc-card.sev-atentie { border-left-color: var(--warn, #d4a72c); }
 .inc-card.sev-critic { border-left-color: var(--crit, #e5534b);
   background: color-mix(in srgb, var(--crit, #e5534b) 7%, var(--surface)); }
-.inc-ico { font-size: 20px; flex: none; }
+.inc-ico { font-size: var(--fs-xl); flex: none; }
 .inc-main { flex: 1; min-width: 0; }
 /* mini-harta traiectoriei unui episod (E3) */
 .inc-traseu { width: 64px; height: 36px; flex: none; background: var(--surface-2);
@@ -1519,15 +1523,15 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 .inc-card .clip-btn { color: var(--text); font-weight: 600; }
 .inc-acts { display: flex; gap: 6px; flex: none; }
 .inc-acts button { border: 1px solid var(--line); background: var(--surface-2);
-  color: var(--text); border-radius: 6px; padding: 6px 12px; min-height: 32px; font-size: var(--fs-sm);
+  color: var(--text); border-radius: var(--r1); padding: 6px 12px; min-height: 32px; font-size: var(--fs-sm);
   cursor: pointer; white-space: nowrap; }
 .inc-ok:hover { background: var(--ok, #4caf7d); color: #fff; border-color: transparent; }
 .inc-no:hover { background: var(--text-3, #888); color: #fff; border-color: transparent; }
 .inc-aproba:hover { background: var(--ok, #4caf7d); color: #fff; border-color: transparent; }
 .inc-respinge:hover { background: var(--text-3, #888); color: #fff; border-color: transparent; }
-.inc-aproba-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.inc-aproba-bar { display: flex; gap: var(--s2); flex-wrap: wrap; margin: 0 0 10px; }
 .inc-aproba-bar button { border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
-  border-radius: 6px; padding: 6px 12px; min-height: 32px; font-size: var(--fs-sm); cursor: pointer; }
+  border-radius: var(--r1); padding: 6px 12px; min-height: 32px; font-size: var(--fs-sm); cursor: pointer; }
 .inc-aproba-bar .inc-aproba-err, .inc-card .inc-aproba-err { flex-basis: 100%; font-size: var(--fs-sm); }
 @media (pointer: coarse) { .inc-aproba-bar button, .inc-acts button { min-height: 44px; } }
 body.viewer #tab-inc { display: none !important; }
@@ -1542,7 +1546,7 @@ dialog#fisa::backdrop { background: rgba(0, 0, 0, .6); }
 .fisa-box { display: flex; flex-direction: column; max-height: 90vh; }
 .fisa-head { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
 .fisa-head h2 { margin: 0; font-size: var(--fs-md); flex: 1; min-width: 0; }
-.fisa-head .chip { font-size: var(--fs-xs); padding: 2px 8px; border-radius: 999px; background: var(--surface-2); }
+.fisa-head .chip { font-size: var(--fs-xs); padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-2); }
 .fisa-head .chip.sev-critic { background: var(--alarm); color: #fff; } .fisa-head .chip.sev-atentie { background: var(--warn); color: #000; }
 .fisa-body { display: flex; gap: var(--s3); padding: var(--s3) var(--s4); overflow: auto; }
 .fisa-media { flex: 1; min-width: 0; } .fisa-media img { width: 100%; border-radius: var(--r1); background: #000; }
@@ -1783,7 +1787,7 @@ body.viewer .act-only { display: none !important; }
   /* iOS da zoom automat cand atingi un camp cu font < 16px — urca toate campurile text la 16px.
      !important ca sa invinga regulile per-componenta (ex. .pb-controls select = 14px) */
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),
-  select, textarea { font-size: 16px !important; }
+  select, textarea { font-size: var(--fs-lg) !important; }
   /* sageti de margine la HD: indiciu de swipe intre camere + tap-abile ca alternativa */
   .hd-edge { display: flex; align-items: center; justify-content: center; position: absolute; top: 50%;
     transform: translateY(-50%); z-index: 3; width: 38px; height: 72px; border: 0; cursor: pointer;
@@ -1817,13 +1821,13 @@ body.viewer .act-only { display: none !important; }
 dialog#cauta { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r2); padding: 0; width: min(960px, 96vw); max-height: 90vh; }
 dialog#cauta::backdrop { background: rgba(0, 0, 0, .6); }
 dialog#cauta .fisa-head select { font-size: var(--fs-xs); }
-.cauta-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); }
-.cauta-bar .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.cauta-bar .chips button { font-size: var(--fs-xs); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-2); cursor: pointer; }
+.cauta-bar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); }
+.cauta-bar .chips { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.cauta-bar .chips button { font-size: var(--fs-xs); padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid var(--line); background: transparent; color: var(--text-2); cursor: pointer; }
 .cauta-bar .chips button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .cauta-bar #cauta-again { max-width: 220px; }
-.cauta-grid { overflow: auto; max-height: calc(90vh - 120px); padding: var(--s3) var(--s4); display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
-.q-item { display: flex; gap: 8px; align-items: center; padding: 4px; border-radius: var(--r1); cursor: pointer; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); text-align: left; min-width: 0; }
+.cauta-grid { overflow: auto; max-height: calc(90vh - 120px); padding: var(--s3) var(--s4); display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s2); }
+.q-item { display: flex; gap: var(--s2); align-items: center; padding: 4px; border-radius: var(--r1); cursor: pointer; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); text-align: left; min-width: 0; }
 .q-item:hover { border-color: var(--accent); }
 .q-item img { width: 96px; height: 54px; object-fit: cover; border-radius: var(--r1); background: #000; flex: none; }
 .q-item .q-noimg { width: 96px; height: 54px; display: flex; align-items: center; justify-content: center; font-size: 22px; background: var(--surface); border-radius: var(--r1); flex: none; }
@@ -1835,14 +1839,14 @@ body.no-admin .semantic-learn-button { display: none !important; }
 #semantic-review::backdrop, #semantic-review-photo::backdrop { background: rgba(0, 0, 0, .65); }
 #semantic-review button, #semantic-review-photo button { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); padding: 8px 12px; font: inherit; cursor: pointer; }
 #semantic-review button:disabled { opacity: .55; cursor: default; }
-#semantic-review input, #semantic-review select { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); padding: 8px; font: inherit; font-size: 16px; width: 100%; min-width: 0; }
+#semantic-review input, #semantic-review select { background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); padding: 8px; font: inherit; font-size: var(--fs-lg); width: 100%; min-width: 0; }
 #semantic-review .semantic-review-zoom { padding: 0; background: #080c10; border: 0; }
 #semantic-review button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .semantic-review-help { margin: 8px 0 16px; }
 .semantic-review-box { padding: var(--s4); overflow-y: auto; max-height: 92dvh; }
 .semantic-review-box > .fisa-head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding-block: 8px; }
 .semantic-review-controls { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
-.semantic-review-controls label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.semantic-review-controls label { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
 .semantic-review-controls label:first-child { flex: 1 0 100%; }
 .semantic-review-controls input, .semantic-review-controls select { max-width: 100%; min-height: 44px; }
 .semantic-review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
@@ -1855,7 +1859,7 @@ body.no-admin .semantic-learn-button { display: none !important; }
 .semantic-review-card input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
 .semantic-review-zoom { display: block; width: 100%; padding: 0; background: #080c10; border: 0; }
 .semantic-review-zoom img { display: block; width: 100%; height: 220px; object-fit: contain; }
-.semantic-review-choices, .semantic-review-foot, .semantic-review-pages { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.semantic-review-choices, .semantic-review-foot, .semantic-review-pages { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: 10px; }
 .semantic-review-choices button, .semantic-review-pages button, .semantic-review-controls button { min-height: 44px; }
 .semantic-review-choices button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
 .semantic-review-foot { justify-content: space-between; }
@@ -1874,7 +1878,7 @@ body.no-admin .semantic-learn-button { display: none !important; }
 /* gaseste-l pe toate camerele (re-ID) */
 dialog#reid { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r2); padding: 0; width: min(900px, 96vw); max-height: 90vh; }
 dialog#reid::backdrop { background: rgba(0, 0, 0, .6); }
-.reid-bar { display: flex; gap: 12px; align-items: center; padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); }
+.reid-bar { display: flex; gap: var(--s3); align-items: center; padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); }
 .reid-bar img { height: 96px; border-radius: var(--r1); background: #000; }
 .reid-list { overflow: auto; max-height: calc(90vh - 150px); padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: 6px; }
 .reid-zi { font-size: var(--fs-xs); color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; margin-top: 6px; }
@@ -2040,7 +2044,7 @@ dialog#reid::backdrop { background: rgba(0, 0, 0, .6); }
 
 /* ---------- schelete de incarcare: in locul textului „Se încarcă…”, blocuri gri care pulseaza ---------- */
 .schelet { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s1) 0; }
-.schelet i { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: schelet 1.4s ease-in-out infinite; }
+.schelet i { display: block; height: 12px; border-radius: var(--r1); background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: schelet 1.4s ease-in-out infinite; }
 .schelet i:nth-child(1) { width: 60%; } .schelet i:nth-child(2) { width: 85%; } .schelet i:nth-child(3) { width: 45%; }
 .schelet.o-linie i:nth-child(n+2) { display: none; }
 @keyframes schelet { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
@@ -2073,7 +2077,7 @@ dialog#reid::backdrop { background: rgba(0, 0, 0, .6); }
 .scena-card img, .scena-fara { width: 150px; height: 120px; object-fit: cover; display: block; background: #000; }
 .scena-card figcaption { padding: var(--s1) var(--s2); font-size: var(--fs-xs); line-height: 1.35; }
 .scena-card figcaption .hint { display: block; }
-.scena-fb { display: flex; gap: 4px; margin-top: 4px; }
+.scena-fb { display: flex; gap: var(--s1); margin-top: 4px; }
 .scena-fb button { min-width: 36px; min-height: 30px; padding: 0 6px; }
 .scena-card.ok { outline: 2px solid var(--ok, #3fb950); }
 .scena-card.gresit { outline: 2px solid var(--err, #f85149); }
@@ -2269,3 +2273,65 @@ body, header > nav,
 .gp-wrap { display: flex; align-items: center; gap: var(--s2); }
 .gp-wrap input { flex: 1; min-width: 0; }
 .gp-stare:empty { display: none; }
+
+/* Redare pe telefonul culcat (audit UX 2026-11-27 U06): inainte barele luau aproape toata
+   inaltimea si imaginea ramanea o banda de ~55 px. Un singur rand de comenzi (derulabil), imaginea
+   in stanga cat permite inaltimea, transportul si linia de timp in dreapta, in acelasi ecran. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #pb .pb-controls { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-bottom: var(--s2); }
+  #pb .pb-controls::-webkit-scrollbar { display: none; }
+  #pb .pb-controls > * { flex: none; }
+  #pb .pb-controls.unelte-open { flex-wrap: wrap; }
+  #pb #pb-cam { max-width: 38vw; }
+  #pb #pb-info { display: none; }
+  #pb .pb-left { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr; column-gap: var(--s3); align-items: start; }
+  #pb #player-wrap { grid-row: 1 / span 2; }
+  #pb #player { max-height: calc(100dvh - var(--bara-jos) - 110px); min-height: 0; }
+  #pb #player:empty::before { height: calc(100dvh - var(--bara-jos) - 110px); }
+  #pb #pb-nav { margin-top: 0; }
+  #pb #timeline-wrap { position: static; margin-top: var(--s2); }
+  #pb .tl-keys { display: none; }
+  #pb #ticks span:nth-child(even) { display: none; }
+}
+
+/* fisa incidentului: verdictul primul, o actiune principala, restul intr-un meniu (U18) */
+.fisa-verdict { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s3) var(--s4) 0; }
+.fisa-verdict button { flex: 1 1 8rem; min-height: 40px; border-radius: var(--r1); border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--text); font-weight: 600; cursor: pointer; }
+#fisa-ok:hover { background: var(--ok); border-color: transparent; color: #fff; }
+#fisa-fals:hover { background: var(--text-3); border-color: transparent; color: #fff; }
+.fisa-verdict .fisa-urm { background: var(--accent); border-color: var(--accent); color: #fff; }
+.fisa-mai { position: relative; margin-left: auto; }
+.fisa-mai > summary { list-style: none; cursor: pointer; padding: var(--s2) var(--s3); min-height: 32px;
+  border: 1px solid var(--line); border-radius: var(--r1); background: var(--surface-2); color: var(--text-2); }
+.fisa-mai > summary::-webkit-details-marker { display: none; }
+.fisa-mai > summary::after { content: " ▾"; }
+.fisa-mai[open] > summary { color: var(--text); border-color: var(--accent); }
+.fisa-mai-lista { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 2; display: flex; flex-direction: column;
+  gap: var(--s1); min-width: 15rem; padding: var(--s2); background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--r1); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.fisa-mai-lista > * { text-align: left; justify-content: flex-start; }
+@media (pointer: coarse) { .fisa-verdict button, .fisa-mai > summary, .fisa-mai-lista > * { min-height: 44px; } }
+
+/* tiparirea fisei (U21): doar proba — titlu, camera, ora, imaginea, verdictul; fara aplicatie si butoane */
+@media print {
+  html:has(dialog#fisa[open]), body:has(dialog#fisa[open]) { background: #fff !important; }
+  body:has(dialog#fisa[open]) > :not(dialog#fisa) { display: none !important; }
+  dialog#fisa[open] { position: static; display: block; width: 100%; max-width: none; max-height: none; margin: 0;
+    border: 0; background: #fff; color: #000; box-shadow: none; }
+  dialog#fisa::backdrop { background: none; }
+  dialog#fisa .fisa-acts, dialog#fisa .fisa-verdict, dialog#fisa .ov-close { display: none !important; }
+  dialog#fisa .fisa-meta, dialog#fisa .fisa-meta b, dialog#fisa h2 { color: #000; }
+  dialog#fisa #fisa-img { max-width: 100%; max-height: 60vh; }
+  dialog#fisa .chip { border: 1px solid #000; color: #000; background: none; }
+}
+
+/* calibrarea de la tastatura (audit UX 2026-11-27 U08): tinta, perechea aleasa, lista */
+.hc-cursor { stroke: var(--accent-hi); fill: none; pointer-events: none; }
+.hc-pct.ales { fill: var(--accent-hi); }
+.harta-cal-st svg:focus-visible { outline: 3px solid var(--accent-hi); outline-offset: 2px; }
+.harta-cal-perechi { grid-column: 1 / -1; }
+#harta-cal-lista { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: var(--s1) 0; padding-left: 0; list-style: none; }
+#harta-cal-lista li { display: inline-flex; align-items: center; gap: var(--s1); }
+#harta-cal-lista .on { color: var(--accent-hi); font-weight: 600; }

@@ -19,6 +19,8 @@
 //   GR  triaj: incidentele repetate de pe aceeasi camera devin un grup cu actiuni pe toate
 //   TE  triaj la eroare: un 500 NU e „Liniște”, insigna nu dispare, lista vazuta ramane, iar la
 //       revenire acelasi critic nu suna din nou (audit UX 2026-11-27 U01/U02/U12)
+//   NV  navigare: legatura de admin deschisa de viewer -> Live + mesaj; camera din #pb nevazuta ->
+//       mesaj; Inapoi revine la ecranul anterior; fisa: verdict -> „Următorul” (U05/U15/U16/U18)
 //   PR  precizia incidentelor (din verdicte): tabel pe tip si camera, perioada, Esc
 //   AX  accesibilitate (axe-core, WCAG 2.1 AA): zero incalcari critice/serioase pe ecranele
 //       principale + reper <main>, titlu de pagina pe ecran, tinte >= 24 px (audit UX 2026-11-14)
@@ -742,6 +744,44 @@ async function scenTE(browser) {
   } finally { await app.close(); }
 }
 
+// ---- NV: roluri pe legaturi, istoric, fisa (audit UX 2026-11-27 U05/U15/U16/U18) ----
+async function scenNV(browser) {
+  console.log('\n== NV. Legaturi pe roluri, Inapoi intre ecrane, fisa -> Următorul ==');
+  let app = await openApp(browser, { api: { '/api/me': { user: 'v', role: 'viewer', csrf: 'x', totp: false, versiune: 'test' } } });
+  try {
+    const { page } = app;
+    await page.evaluate(() => { location.hash = '#set/notif'; });
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => ({ h: location.hash, set: !document.querySelector('#set').classList.contains('hidden'),
+      toast: (document.querySelector('#toast') || {}).textContent || '' }));
+    (r.h === '#live' && !r.set && /doar pentru administrator/.test(r.toast)) ? ok('viewer pe #set/notif: ajunge pe Live, cu explicatie') : bad('NV', JSON.stringify(r));
+    await page.evaluate(() => { location.hash = '#pb/99/2026-11-27/100'; });
+    await page.waitForTimeout(500);
+    const p = await page.evaluate(() => (document.querySelector('#toast') || {}).textContent || '');
+    /nu e disponibilă pentru acest cont/.test(p) ? ok('#pb cu o camera nevazuta: spune de ce') : bad('NV', 'pb: ' + p);
+  } finally { await app.close(); }
+  const inc = ['a', 'b'].map((id, i) => ({ id, tip: 'intrus', cam: 1 + i, sev: 'atentie', stare: 'nou', t: `2026-11-27 0${3 + i}:00:00`, eticheta: 'person' }));
+  app = await openApp(browser, { api: { '/api/incidents': { incidente: inc, counts: { noi: 2, critic_noi: 0 } },
+    '/api/incidents/a/stare': { ok: true } } });
+  try {
+    const { page } = app;
+    await page.click('#tab-ev'); await page.waitForTimeout(200);
+    await page.click('#tab-pb'); await page.waitForTimeout(200);
+    await page.goBack(); await page.waitForTimeout(400);
+    const ev = await page.evaluate(() => !document.querySelector('#ev').classList.contains('hidden'));
+    ev ? ok('Inapoi din Înregistrări revine la Evenimente') : bad('NV', 'Inapoi: ' + await page.evaluate(() => location.hash));
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
+    await page.waitForSelector('#inc-list .inc-card[data-id="a"] .fisa-btn', { timeout: 6000 });
+    await page.click('#inc-list .inc-card[data-id="a"] .fisa-btn');
+    await page.waitForSelector('dialog#fisa[open]');
+    await page.click('#fisa-ok');
+    await page.waitForSelector('#fisa-urm:not(.hidden)', { timeout: 4000 });
+    await page.click('#fisa-urm'); await page.waitForTimeout(300);
+    const unde = await page.evaluate(() => document.querySelector('#fisa-meta').textContent);
+    /Terasă/.test(unde) ? ok('fisa: dupa verdict, „Următorul” deschide incidentul urmator') : bad('NV', 'fisa: ' + unde);
+  } finally { await app.close(); }
+}
+
 // ---- AX: accesibilitate automata (axe-core) pe ecranele principale, desktop si telefon ----
 const AXE_SRC = require('fs').readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AX_ECRANE = ['#live', '#ev/inc', '#ev/jurnal', '#ev/poze', '#pb', '#ai/pers', '#ai/reguli', '#cams', '#set/stare', '#set/notif', '#set/sistem', '#set/utilizatori'];
@@ -796,7 +836,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenUG, scenPR, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenNV, scenUG, scenPR, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

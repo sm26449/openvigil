@@ -17,6 +17,7 @@ let desen = null;        // colturile trasate pana acum (fractii) cand trasezi; 
 let trag = null;         // {i, puncte} cat tragi un colt
 let ultim = null;        // ultimul context de desen {svg, W, H, k}, pentru redesenarea in timpul tragerii
 let panouCheie = '';
+let tinta = [0.5, 0.5];   // tinta tastaturii cat trasezi (sageti muta, Spatiu pune coltul) — audit UX U09
 
 const fmt = (x, zec = 1) => Number(x).toLocaleString(LIMBA === 'en' ? 'en-GB' : 'ro-RO', { maximumFractionDigits: zec });
 const litera = (i) => String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : '');
@@ -43,6 +44,15 @@ function el(parinte, tag, attrs, text) {
 function limitaDesen(svg, p, W, H, k) {
   ultim = { svg, W, H, k };
   svg.querySelector('#harta-limita-g')?.remove();
+  svg.querySelector('#hl-tinta')?.remove();
+  if (desen) {
+    const [x, y] = [tinta[0] * W, tinta[1] * H], r = 14 * k;
+    const c = document.createElementNS(NS, 'path');
+    c.id = 'hl-tinta'; c.setAttribute('class', 'hc-cursor');
+    c.setAttribute('d', `M${x - r},${y} H${x + r} M${x},${y - r} V${y + r}`);
+    c.setAttribute('stroke-width', 2 * k);
+    svg.appendChild(c);
+  }
   const edit = ctx.edit();
   const pts = desen || (trag && trag.puncte) || (p.limita && p.limita.puncte);
   if (!pts || !pts.length) return;
@@ -100,12 +110,18 @@ async function inchide() {
   if (await salveaza({ puncte, laturi: {} })) toast(t('Limita a fost salvată — scrie acum lungimile laturilor pe care le știi.'));
   else ctx.reda();
 }
+function adaugaColt(f) {
+  const r = $('#harta-svg').getBoundingClientRect();
+  const lang = desen.length && Math.hypot((f[0] - desen[0][0]) * r.width, (f[1] - desen[0][1]) * r.height) < 14;
+  if (lang && desen.length >= 3) { inchide(); return; }
+  desen.push(f); ctx.reda();
+}
 function porneste() {
   const p = ctx.plan();
   if (!p || !p.imagine) { toast(t('Încarcă întâi imaginea planului'), true); return; }
   if (p.limita && !confirm(t('Redesenezi limita? Colțurile și lungimile de acum se înlocuiesc.'))) return;
   ctx.alteModuri();
-  desen = [];
+  desen = []; tinta = [0.5, 0.5];
   ctx.reda();
 }
 
@@ -114,10 +130,7 @@ $('#harta-svg').addEventListener('pointerdown', (e) => {
   if (!ctx || !ctx.plan()) return;
   if (desen) {
     e.preventDefault(); e.stopPropagation();
-    const f = frac(e), r = $('#harta-svg').getBoundingClientRect();
-    const lang = desen.length && Math.hypot((f[0] - desen[0][0]) * r.width, (f[1] - desen[0][1]) * r.height) < 14;
-    if (lang && desen.length >= 3) { inchide(); return; }
-    desen.push(f); ctx.reda(); return;
+    adaugaColt(frac(e)); return;
   }
   const h = e.target.closest && e.target.closest('.hl-pct');
   if (!h || h.dataset.i == null || !ctx.edit()) return;
@@ -143,7 +156,16 @@ $('#harta-svg').addEventListener('pointerup', gataTrag);
 $('#harta-svg').addEventListener('pointercancel', () => { trag = null; redesen(); });
 document.addEventListener('keydown', (e) => {
   if (!desen) return;
-  if (e.key === 'Enter') { e.preventDefault(); inchide(); }
+  const camp = e.target.closest && e.target.closest('input, textarea, select');
+  const pas = e.shiftKey ? 0.05 : 0.01;
+  const d = { ArrowLeft: [-pas, 0], ArrowRight: [pas, 0], ArrowUp: [0, -pas], ArrowDown: [0, pas] }[e.key];
+  if (d && !camp) {
+    e.preventDefault();
+    tinta = [Math.min(1, Math.max(0, tinta[0] + d[0])), Math.min(1, Math.max(0, tinta[1] + d[1]))];
+    redesen(); return;
+  }
+  if (e.key === ' ' && !camp && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); adaugaColt([...tinta]); return; }
+  if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); inchide(); }
   else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); desen = null; ctx.reda(); }
   else if (e.key === 'Backspace' && !e.target.closest('input, textarea')) { e.preventDefault(); desen.pop(); ctx.reda(); }
 }, true);
@@ -158,8 +180,9 @@ function limitaPanou(p) {
   if (cheie !== panouCheie) {
     panouCheie = cheie;
     box.querySelector('.hl-corp').innerHTML = desen
-      ? html`<p class="hint">${t('Clic pe colțurile proprietății, în ordine. Închide pe primul colț sau cu Enter; Backspace șterge ultimul colț, Esc renunță.')}</p>
-          <div class="hl-btns"><button type="button" id="hl-inchide">${t('Închide limita')}</button><button type="button" id="hl-renunta">${t('Renunță')}</button></div>`
+      ? html`<p class="hint">${t('Clic pe colțurile proprietății, în ordine. Închide pe primul colț sau cu Enter; Backspace șterge ultimul colț, Esc renunță.')}
+          ${t('De la tastatură: săgețile mută ținta (Shift = pas mare), Spațiu pune colțul.')}</p>
+          <div class="hl-btns"><button type="button" id="hl-adauga">${t('+ Colț la țintă')}</button><button type="button" id="hl-inchide">${t('Închide limita')}</button><button type="button" id="hl-renunta">${t('Renunță')}</button></div>`
       : !n ? html`<p class="hint">${t('Trasează conturul proprietății și scrie lungimile laturilor pe care le știi: din ele se calculează scara planului (corectată și pentru o schiță deformată), unghiurile colțurilor și suprafața.')}</p>
           <div class="hl-btns"><button type="button" id="hl-start">${t('Trasează limita')}</button></div>`
       : html`<table class="hl-laturi"><thead><tr><th>${t('Latura')}</th><th>${t('Lungimea reală')}</th><th>${t('Pe plan')}</th></tr></thead><tbody>
@@ -170,6 +193,7 @@ function limitaPanou(p) {
           <div class="hl-btns"><button type="button" id="hl-start">${t('Redesenează')}</button><button type="button" id="hl-sterge">${t('Șterge limita')}</button></div>`;
     for (const b of box.querySelectorAll('#hl-start')) b.onclick = porneste;
     const bi = box.querySelector('#hl-inchide'); if (bi) bi.onclick = inchide;
+    const ba = box.querySelector('#hl-adauga'); if (ba) ba.onclick = () => adaugaColt([...tinta]);
     const br = box.querySelector('#hl-renunta'); if (br) br.onclick = () => { desen = null; ctx.reda(); };
     const bs = box.querySelector('#hl-sterge'); if (bs) bs.onclick = async () => {
       if (confirm(t('Ștergi limita proprietății? Scara revine la cea din două clicuri, dacă există.'))) await salveaza(null);

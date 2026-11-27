@@ -454,7 +454,7 @@ document.addEventListener('keydown', (e) => {
 
 /* screenshot: cadrul curent din player (playback) sau cadrul nativ live (HD) */
 function shotFromVideo(v, name) {
-  if (!v || !v.videoWidth) { alert(t('Nu există imagine de salvat încă.')); return; }
+  if (!v || !v.videoWidth) { toast(t('Nu există imagine de salvat încă.'), true); return; }
   const cv = document.createElement('canvas');
   cv.width = v.videoWidth;
   cv.height = v.videoHeight;
@@ -829,11 +829,11 @@ $('#exp-btn').onclick = () => {
   const ch = +$('#pb-cam').value;
   const date = $('#pb-date').value;
   const a = $('#exp-a').value, b = $('#exp-b').value;
-  if (!date || !a || !b) { alert(t('Alege data și intervalul (de la / până la).')); return; }
+  if (!date || !a || !b) { toast(t('Alege data și intervalul (de la / până la).'), true); return; }
   const c = (t) => date.replace(/-/g, '') + 'T' + t.replace(/:/g, '').padEnd(6, '0') + 'Z';
   const secs = (t) => t.split(':').reduce((x, y) => x * 60 + +y, 0);
   const dur = secs(b) - secs(a);
-  if (dur <= 0 || dur > 1800) { alert(t('Interval invalid (max 30 minute).')); return; }
+  if (dur <= 0 || dur > 1800) { toast(t('Interval invalid (max 30 minute).'), true); return; }
   $('#pb-info').textContent = t('Export în coada... (la camerele NVR durează ~cât clipul)');
   const wm = $('#exp-wm') && $('#exp-wm').checked ? '&watermark=1' : '';
   runJob(`/api/export?channel=${ch}&start=${c(a)}&end=${c(b)}${wm}`, {}, {

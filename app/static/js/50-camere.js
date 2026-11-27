@@ -108,7 +108,7 @@ $('#zone-canvas').onclick = (e) => {
 };
 $('#zone-undo').onclick = () => { zonePts.pop(); drawZone(); };
 $('#zone-save').onclick = async () => {
-  if (zonePts.length < 3) { alert(t('Desenează minim 3 colțuri (sau alege "Fără zona").')); return; }
+  if (zonePts.length < 3) { toast(t('Desenează minim 3 colțuri (sau alege "Fără zona").'), true); return; }
   const d = await post(`/api/cam/${zoneCam.id}/zone`, { points: zonePts });
   if (d && !d.error) { zoneCam.zone = zonePts.slice(); closeZone(); }
 };

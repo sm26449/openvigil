@@ -1382,9 +1382,12 @@
   <p class="hint harta-cal-ajutor">Alege 4–12 puncte de pe sol care se văd și în cadru, și pe plan (colțuri de alee sau de terasă, baza stâlpilor de la poartă, colțul casei la pământ): clic în cadru, apoi pe același loc pe plan. Răsfiră-le pe toată zona văzută, nu pe o linie. Punctele se pot trage după aceea; grila de pe plan arată cum se proiectează solul din cadru. Conturul portocaliu punctat e zona estimată din montaj (înălțime, înclinare), doar ca reper: calibrarea ta are prioritate.</p>
   <div class="ov-body harta-cal-body">
     <div class="harta-cal-pane"><div class="harta-cal-lbl">Camera</div>
-      <div class="harta-cal-st" id="harta-cal-cam"><img id="harta-cal-cam-img" alt="Cadrul camerei"><svg id="harta-cal-cam-svg" aria-label="Punctele din cadru"></svg></div></div>
+      <div class="harta-cal-st" id="harta-cal-cam"><img id="harta-cal-cam-img" alt="Cadrul camerei"><svg id="harta-cal-cam-svg" role="application" aria-label="Punctele din cadru: săgețile mută ținta, Enter pune punctul" aria-describedby="harta-cal-pas"></svg></div></div>
     <div class="harta-cal-pane"><div class="harta-cal-lbl">Planul</div>
-      <div class="harta-cal-st" id="harta-cal-plan"><img id="harta-cal-plan-img" alt="Planul proprietății"><svg id="harta-cal-plan-svg" aria-label="Punctele de pe plan"></svg></div></div>
+      <div class="harta-cal-st" id="harta-cal-plan"><img id="harta-cal-plan-img" alt="Planul proprietății"><svg id="harta-cal-plan-svg" role="application" aria-label="Punctele de pe plan: săgețile mută ținta, Enter pune punctul" aria-describedby="harta-cal-pas"></svg></div></div>
+    <div class="harta-cal-perechi"><div class="harta-cal-lbl">Perechile</div>
+      <ol id="harta-cal-lista" aria-label="Perechile de puncte"></ol>
+      <p class="hint">De la tastatură: Tab pe cadru, săgețile mută ținta, Enter pune punctul; apoi la fel pe plan. Alege o pereche din listă ca s-o muți cu săgețile.</p></div>
   </div>
 </div>
 
@@ -1615,14 +1618,25 @@
       <div class="fisa-media"><img id="fisa-img" alt="Cadrul evenimentului" class="hidden"><p id="fisa-noimg" class="hint">Fără poză salvată; clipul și redarea sunt mai jos.</p></div>
       <div id="fisa-meta" class="fisa-meta"></div>
     </div>
+    <!-- ierarhia actiunilor (audit UX 2026-11-27 U18): verdictul (+ „Următorul” dupa el), apoi o
+         singura actiune principala de vizionare; probele si restul intr-un meniu, nu la egalitate -->
+    <div id="fisa-tratare" class="fisa-verdict hidden">
+      <button id="fisa-ok" title="Am tratat">✓ Confirmat</button><button id="fisa-fals" title="Alarmă falsă">✕ Fals</button>
+      <button id="fisa-urm" class="fisa-urm hidden" title="Deschide următorul incident netratat din listă">Următorul ›</button>
+    </div>
     <div class="fisa-acts">
       <button id="fisa-play" class="btn sm" title="Deschide înregistrarea la momentul evenimentului">▶ Redă momentul</button>
       <button id="fisa-clip" title="Clip scurt în fereastră">Clip</button>
-      <a id="fisa-export" class="link-btn job-link" href="#" title="Export MP4 cu filigran, 30 s în jurul momentului">⬇ Export 30 s</a>
-      <button id="fisa-dosar" class="act-only" title="Adaugă la un dosar de caz">🗂 La dosar</button>
-      <span id="fisa-tratare" class="hidden"><button id="fisa-ok" title="Am tratat">✓ Confirmat</button><button id="fisa-fals" title="Alarmă falsă">✕ Fals</button></span>
-      <button id="fisa-regula" class="admin-only hidden" title="Deschide formularul de reguli precompletat cu acest tip de eveniment și camera">⚙ Regulă din asta</button>
-      <button id="fisa-reid" class="hidden" title="Caută omul din această poză în toate camerele, după siluetă și haine (re-ID), în ultimele zile">🔎 Găsește-l pe toate camerele</button>
+      <details class="fisa-mai">
+        <summary>Probe și altele</summary>
+        <div class="fisa-mai-lista">
+          <a id="fisa-export" class="link-btn job-link" href="#" title="Export MP4 cu filigran, 30 s în jurul momentului">⬇ Export 30 s</a>
+          <button id="fisa-dosar" class="act-only" title="Adaugă la un dosar de caz">🗂 La dosar</button>
+          <button id="fisa-reid" class="hidden" title="Caută omul din această poză în toate camerele, după siluetă și haine (re-ID), în ultimele zile">🔎 Găsește-l pe toate camerele</button>
+          <button id="fisa-regula" class="admin-only hidden" title="Deschide formularul de reguli precompletat cu acest tip de eveniment și camera">⚙ Regulă din asta</button>
+          <button id="fisa-print" title="Tipărește fișa: camera, ora, imaginea și verdictul">🖨 Tipărește</button>
+        </div>
+      </details>
       <input type="hidden" id="fisa-sec">
     </div>
   </div>

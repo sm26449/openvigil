@@ -252,7 +252,7 @@ async function loadUsers() {
         if (!confirm(t('Ștergi utilizatorul "{name}"?', { name }))) return;
         const r = await fetch(`/api/users/${encodeURIComponent(name)}`, { method: 'DELETE' });
         const d = await r.json();
-        if (d.error) { alert(t('Eroare: {e}', { e: d.error })); return; }
+        if (d.error) { toast(t('Eroare: {e}', { e: d.error }), true); return; }
         loadUsers();
       };
       row.querySelector('.u-revoke').onclick = async () => {
@@ -265,7 +265,7 @@ async function loadUsers() {
         if (!confirm(t('Scoți autentificarea în doi pași de pe "{name}"? Contul rămâne doar cu parola.', { name }))) return;
         const r = await fetch(`/api/users/${encodeURIComponent(name)}/2fa`, { method: 'DELETE' });
         const d = await r.json();
-        if (d.error) { alert(t('Eroare: {e}', { e: d.error })); return; }
+        if (d.error) { toast(t('Eroare: {e}', { e: d.error }), true); return; }
         loadUsers();
       };
     }
@@ -309,7 +309,7 @@ $('#u-role') && ($('#u-role').onchange = () => buildUserScope());
 
 $('#u-save') && ($('#u-save').onclick = async () => {
   const name = $('#u-name').value.trim();
-  if (!name) { alert(t('Scrie numele utilizatorului.')); return; }
+  if (!name) { toast(t('Scrie numele utilizatorului.'), true); return; }
   const body = {
     user: name,
     pass: $('#u-pass').value || undefined,
@@ -1160,7 +1160,7 @@ $('#bn-cheie').onclick = async () => {
   const el = $('#bn-cheie-val');
   if (!el.classList.contains('hidden')) { el.classList.add('hidden'); el.textContent = ''; return; }
   const d = await (await fetch('/api/backup/cheie')).json();
-  if (d.error) { alert(t('Eroare: {e}', { e: d.error })); return; }
+  if (d.error) { toast(t('Eroare: {e}', { e: d.error }), true); return; }
   el.textContent = `${d.cheie}
 
 ${d.nota}`;
@@ -1469,7 +1469,7 @@ $('#s-train-apply').onclick = async () => {
    chat-ul; 3) un clic salveaza si trimite o proba. Inainte trebuia cautat chat ID-ul de mana
    in raspunsul JSON de la api.telegram.org/bot<TOKEN>/getUpdates. */
 let tgTimer = null, tgPana = 0;
-// fara alert() la erori (post() din 10-live.js arata o fereastra la fiecare): mesajul sta in card
+// fara toast(, true) la erori (post() din 10-live.js arata o fereastra la fiecare): mesajul sta in card
 const tgPost = async (url, body) => {
   try { return await (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json(); }
   catch { return { error: t('Serverul nu răspunde.') }; }

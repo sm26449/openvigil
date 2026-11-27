@@ -424,9 +424,9 @@ async function post(url, body) {
       body: JSON.stringify(body || {}),
     });
     const d = await r.json();
-    if (d.error) alert(t('Eroare: {e}', { e: d.error }));
+    if (d.error) toast(t('Eroare: {e}', { e: d.error }), true);
     return d;
-  } catch (e) { alert(t('Eroare rețea: {e}', { e })); }
+  } catch (e) { toast(t('Eroare rețea: {e}', { e }), true); }
 }
 
 // comutatoarele din bara Live isi spun starea si cititorului de ecran (aria-pressed urmeaza clasa .on)
@@ -497,7 +497,7 @@ async function deleteCamera(c) {
   if (!confirm(t('Ștergi camera "{name}" ({ip})?', { name: c.name, ip: c.ip }))) return;
   const r = await fetch(`/api/cameras/${c.id}`, { method: 'DELETE' });
   const d = await r.json();
-  if (d.error) { alert(t('Eroare: {e}', { e: d.error })); return; }
+  if (d.error) { toast(t('Eroare: {e}', { e: d.error }), true); return; }
   await loadCameras();
 }
 

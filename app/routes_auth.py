@@ -277,7 +277,9 @@ def _verifica_corp():
         if sha is None:
             return _pagina(VERIFICA_HTML, rez='<div class="rez nu">' + t("Fișierul e prea mare pentru verificare pe web (peste 2 GB): folosește {cmd} și lipește amprenta.", cmd="<code>sha256sum</code>") + '</div>'), 413
     if not sha:
-        return _pagina(VERIFICA_HTML, rez='<div class="rez nu">' + t("Alege un fișier sau lipește o amprentă.") + '</div>'), 400
+        # fara JS pe pagina publica (CSP): validarea „unul din doua” e aici, cu mesaj care spune
+        # exact ce trebuie si anuntat cititorului de ecran (audit UX 2026-11-27 U20)
+        return _pagina(VERIFICA_HTML, rez='<div class="rez nu" role="alert">' + t("Alege un fișier MP4 sau lipește amprenta SHA-256 de 64 de caractere, apoi apasă din nou Verifică.") + '</div>'), 400
     nume = {c["id"]: c.get("name") or f"cam {c['id']}" for c in get_cameras()}
     r = verificare.cauta(sha, nume)
     e = _html.escape

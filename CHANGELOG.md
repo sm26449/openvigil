@@ -43,6 +43,23 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   reciteau de pe disc de trei ori pe eveniment. Interfața face o singură cerere odată (lista „de
   tratat” ține și insigna), iar un răspuns întârziat nu mai suprascrie unul nou.
 - **Alarma critică spune camera** și are butonul *Vezi incidentul*, care deschide fișa.
+- **Erorile nu mai deschid ferestre `alert()` ale browserului:** apar ca mesaje în aplicație.
+- **Redare pe telefonul culcat:** imaginea ocupa o bandă de ~55 px sub bare. Acum comenzile stau pe
+  un singur rând, imaginea în stânga cât permite ecranul, transportul și linia de timp în dreapta.
+- **Lista de camere pe telefon:** numele are toată lățimea, starea și modul de înregistrare stau pe
+  al doilea rând, lângă miniatură (un rând are jumătate din înălțimea de dinainte); adresa și modelul
+  rămân în panoul camerei.
+- **Legăturile directe respectă rolul:** o legătură de administrare (Setări, AI, Camere) deschisă de
+  un operator sau vizualizator duce la Live, cu explicație, în loc de formulare goale; o legătură de
+  redare către o cameră nevăzută de cont spune de ce nu s-a deschis.
+- **Înapoi revine la ecranul anterior** (și în aplicația instalată): schimbările de ecran intră în
+  istoric, poziția în redare și filtrele nu.
+- **Fișa incidentului:** verdictul primul, apoi *Următorul* (incidentul netratat de după), o singură
+  acțiune principală de vizionare, probele și restul în meniul *Probe și altele*; fișa deschisă din
+  triaj arată poza; *Tipărește* scoate doar camera, ora, imaginea și verdictul.
+- **Calibrarea și limita proprietății merg și de la tastatură:** țintă mutată cu săgețile, Enter /
+  Spațiu pune punctul, lista perechilor (alegi una și o muți, sau o ștergi).
+- **Pagina publică de verificare** spune exact ce lipsește când nu alegi nici fișier, nici amprentă.
 - **Aprobarea propunerilor:** butoanele de lot spun câte aprobă („toate cele 5”, „primele 120 din
   300”) și lipsesc când e o singură propunere; butoanele se blochează cât cererea e în zbor, iar o
   aprobare neconfirmată rămâne pe loc, cu mesajul lângă ea. Butoanele de verdict au 44 px pe ecranele
