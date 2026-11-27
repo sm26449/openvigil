@@ -277,18 +277,36 @@ def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None):
 # cat stai acasa — si nu mai poate fi marcat, deci filtrul nu invata. Pe „plecat” revine ca
 # incident, iar noaptea critic. Triajul „Acasa” le arata ca sa poata fi tratate din timp.
 TIPURI_OM = ("episod", "persoana_necunoscuta", "intrus")
-COBORATE_PE_TIP = 400
+COBORATE_MAX = 5000            # pe tip, in fereastra ACK_KEEP_DAYS (episoade: ~2800 in 30 de zile)
+COBORATE_TTL = 30.0            # lista se cere la 6 s cat e deschisa; recalculul ia cateva secunde
+_coborate_cache = {}           # (min_sev, camere) -> (moment, evenimente fara stare)
 
 
 def coborate_acasa(min_sev="atentie", visible=None):
-    """Incidentele de om pe care DOAR modul „acasa” le-a coborat sub prag, cele mai noi primele,
-    cu starea de tratare. visible ca la feed."""
+    """Incidentele de om pe care DOAR modul „acasa” le-a coborat sub prag, din ultimele
+    ACK_KEEP_DAYS zile, cele mai noi primele, cu starea de tratare. visible ca la feed."""
+    import copy
+    cams = sorted(visible) if visible is not None else None
+    cheie = (min_sev, tuple(cams) if cams is not None else None)
+    v = _coborate_cache.get(cheie)
+    if v and time.time() - v[0] < COBORATE_TTL:
+        evs = copy.deepcopy(v[1])
+    else:
+        evs = _coborate(min_sev, cams, visible)
+        if len(_coborate_cache) > 16:
+            _coborate_cache.clear()
+        _coborate_cache[cheie] = (time.time(), copy.deepcopy(evs))
+    annotate(evs)                              # starea se citeste mereu proaspata
+    return evs
+
+
+def _coborate(min_sev, cams, visible):
     import rules
     prag = rules.SEV_RANK.get(min_sev, 0)
-    cams = sorted(visible) if visible is not None else None
+    since = time.time() - ACK_KEEP_DAYS * 86400
     evs = []
     for tip in TIPURI_OM:
-        for e in rules.journal(limit=COBORATE_PE_TIP, tip=tip, cams=cams):
+        for e in rules.journal(limit=COBORATE_MAX, tip=tip, cams=cams, since=since):
             if visible is not None and e.get("cam") not in visible:
                 continue
             if rules.SEV_RANK.get(rules.event_severity(e, fara_mod=True), 0) < prag:
@@ -298,7 +316,6 @@ def coborate_acasa(min_sev="atentie", visible=None):
                 continue                       # e oricum in triaj
             e["coborat_acasa"] = True
             evs.append(e)
-    annotate(evs)
     evs.sort(key=lambda e: e.get("t", ""), reverse=True)
     return evs
 

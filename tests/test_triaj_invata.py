@@ -137,7 +137,8 @@ def test_triajul_acasa_arata_doar_ce_a_coborat_modul(monkeypatch):
                          _ep("t1", "acasa", "a trecut prin cadru", 10)],    # info oricum
               "intrus": [_ep("i1", "acasa", tip="intrus", eticheta="car")],  # vehicul: neatins
               "persoana_necunoscuta": []}
-    monkeypatch.setattr(rules, "journal", lambda limit, tip, cams=None: [dict(e) for e in jurnal[tip]])
+    monkeypatch.setattr(rules, "journal", lambda limit, tip, cams=None, since=None: [dict(e) for e in jurnal[tip]])
+    incidents._coborate_cache.clear()
     monkeypatch.setattr(rules, "_is_night", lambda *a: False)
     monkeypatch.setattr(rules, "_e_intuneric", lambda *a: False)
     monkeypatch.setattr(incidents, "_load", lambda: {})
@@ -147,3 +148,7 @@ def test_triajul_acasa_arata_doar_ce_a_coborat_modul(monkeypatch):
     assert [e["id"] for e in lista] == ["a1"]
     assert lista[0]["coborat_acasa"] and lista[0]["sev"] == "info" and lista[0]["stare"] == "nou"
     assert incidents.coborate_acasa(visible={3}) == []
+    # a doua cerere vine din cache, dar starea de tratare e citita proaspat
+    monkeypatch.setattr(incidents, "_load", lambda: {"a1": {"stare": "fals", "cine": "stefan"}})
+    jurnal["episod"] = []
+    assert [e["stare"] for e in incidents.coborate_acasa()] == ["fals"]
