@@ -702,7 +702,10 @@ Telegram remains the fallback channel, it does not depend on any phone.
   "attention", not "critical" — because on high-mounted cameras even the household is not
   recognised. In "Away" and "Night" severity is full. Falls, spoofed faces, vehicles and cameras do
   not depend on the mode. The mode is written into each event, so triage judges it by the mode at
-  the time.
+  the time. The **"Home"** filter in triage shows the people that only the mode lowered below
+  "attention": in "Away" they would have been incidents. Mark them there (also per group, "all
+  false"): a false alarm that repeats in the same spot while you are home goes into the learned
+  filter before it rings once you leave.
 - **Schedule & automation** ("Schedule" tab, admin only; `app/mod.py`, `data/mod_program.json`):
   a weekly mode timeline. For each day you add changes "at time X → mode Y"; at each change time
   the system switches on its own (including "away", if you place it explicitly), and between

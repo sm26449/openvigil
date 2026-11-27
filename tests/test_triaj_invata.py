@@ -121,3 +121,29 @@ def test_recomandarea_filtrului(cfg, n, asteptat):
     assert bool(r) is asteptat
     if r:
         assert r["actiune"] == {"tip": "filtru", "activ": True}
+
+
+def _ep(eid, mod, comportament="a zăbovit pe loc", durata=60, tip="episod", **k):
+    return {"id": eid, "tip": tip, "cam": 16, "t": "2026-11-16 13:20:00", "ts": 1794835200,
+            "mod": mod, "comportament": comportament, "durata_sec": durata, **k}
+
+
+def test_triajul_acasa_arata_doar_ce_a_coborat_modul(monkeypatch):
+    """Pe „acasa” omul necunoscut coboara la info si iese din triaj; lista „Acasa” il readuce
+    ca sa poata fi marcat fals (si filtrul sa invete) inainte sa sune pe „plecat”."""
+    import rules
+    jurnal = {"episod": [_ep("a1", "acasa"),                                # coborat: apare
+                         _ep("p1", "plecat"),                               # e deja in triaj
+                         _ep("t1", "acasa", "a trecut prin cadru", 10)],    # info oricum
+              "intrus": [_ep("i1", "acasa", tip="intrus", eticheta="car")],  # vehicul: neatins
+              "persoana_necunoscuta": []}
+    monkeypatch.setattr(rules, "journal", lambda limit, tip, cams=None: [dict(e) for e in jurnal[tip]])
+    monkeypatch.setattr(rules, "_is_night", lambda *a: False)
+    monkeypatch.setattr(rules, "_e_intuneric", lambda *a: False)
+    monkeypatch.setattr(incidents, "_load", lambda: {})
+    assert rules.event_severity(_ep("x", "acasa")) == "info"
+    assert rules.event_severity(_ep("x", "acasa"), fara_mod=True) == "atentie"
+    lista = incidents.coborate_acasa()
+    assert [e["id"] for e in lista] == ["a1"]
+    assert lista[0]["coborat_acasa"] and lista[0]["sev"] == "info" and lista[0]["stare"] == "nou"
+    assert incidents.coborate_acasa(visible={3}) == []

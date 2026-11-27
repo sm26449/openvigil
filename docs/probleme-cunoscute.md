@@ -53,11 +53,17 @@ loc învățat ca fals nu intră în episod; dacă se mișcă, e om de atunci î
 
 **Ce faci.**
 1. Marchează episoadele **fals** în triaj (pe grupuri: „toate false”). Din 2.2.0 verdictul din
-   triaj intră în memoria filtrului, ca ✕ de pe Telegram.
+   triaj intră în memoria filtrului, ca ✕ de pe Telegram. **Pe modul „acasă” nu le găsești în
+   lista obișnuită:** modul coboară omul necunoscut la „info”, iar ziua iese din triaj. Sunt în
+   filtrul **„Acasă”** al triajului; pe „plecat” ar redeveni incidente (noaptea, critice), deci
+   marchează-le de acolo cât stai acasă.
 2. Pornește **Filtru învățat** în panoul camerei (sau aplică recomandarea „Pornește filtrul
    învățat”, care apare când camera are multe incidente marcate false). Un loc marcat fals de cel
    puțin trei ori nu mai dă alarme de om; un ✓ în același loc îl anulează.
 3. Dacă obiectul e într-o margine a cadrului, scoate-l din zona de detecție.
+
+Filtrul ține minte și regimul: falsurile marcate ziua taie doar ziua. Dacă obiectul dă alarme și
+noaptea (în infraroșu arată altfel), marchează și câteva falsuri de noapte.
 
 Un om real care stă nemișcat nu e tăiat automat: noaptea, un om care stă pe loc în curte e exact
 ce trebuie prins. Doar memoria locului (verdictele tale) poate spune că acolo nu e om.

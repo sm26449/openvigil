@@ -308,9 +308,10 @@ def _gravitate(tip, date, is_night, intuneric=None):
     return "info"
 
 
-def event_severity(e):
+def event_severity(e, fara_mod=False):
     """Severitatea unui eveniment din jurnal, RECALCULATA din ora lui — ca schimbarile
-    de logica (ex. VMD -> info) sa se aplice si retroactiv, fara a rescrie jurnalul."""
+    de logica (ex. VMD -> info) sa se aplice si retroactiv, fara a rescrie jurnalul.
+    fara_mod=True: gravitatea pe care ar fi avut-o fara modul sistemului (triajul „Acasă”)."""
     date = {}
     if e.get("subtip"):
         date["tip"] = e["subtip"]
@@ -320,7 +321,8 @@ def event_severity(e):
             date[k] = e[k]
     hhmm = (e.get("t") or "")[11:16] or None
     zi = (e.get("t") or "")[:10] or None
-    return severity(e.get("tip"), date, _is_night(hhmm), _e_intuneric(hhmm, zi), _mod_la(e))
+    return severity(e.get("tip"), date, _is_night(hhmm), _e_intuneric(hhmm, zi),
+                    None if fara_mod else _mod_la(e))
 
 
 def _mod_la(e):

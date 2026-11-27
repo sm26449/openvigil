@@ -31,11 +31,15 @@ bp = Blueprint("incidents", __name__)
 @bp.route("/api/incidents")
 def api_incidents():
     """Coada de incidente (sev>=atentie), prioritizate, cu starea de tratare.
-    ?noi=1 doar cele netratate. Filtrata pe camerele vizibile (operator/viewer)."""
+    ?noi=1 doar cele netratate; ?acasa=1 oamenii coborati sub prag doar de modul „acasa”
+    (incidents.coborate_acasa). Filtrata pe camerele vizibile (operator/viewer)."""
     vis = _visible_ids()
     # un singur calcul al cozii (jurnal + severitate + stare) pentru lista SI numaratoare
     toate = incidents_mod.feed(limit=None, visible=vis)
-    lista = [e for e in toate if e["stare"] == "nou"] if request.args.get("noi") else toate
+    if request.args.get("acasa"):
+        lista = incidents_mod.coborate_acasa(visible=vis)
+    else:
+        lista = [e for e in toate if e["stare"] == "nou"] if request.args.get("noi") else toate
     pagina = lista[:min(480, max(1, request.args.get("limit", 60, type=int)))]
     return jsonify({
         "incidente": incidents_mod.adauga_poze(pagina),

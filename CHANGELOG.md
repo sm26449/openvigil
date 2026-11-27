@@ -27,6 +27,11 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   când o cameră are multe incidente marcate false. Până acum se pornea doar din fișierul de
   configurare, iar verdictele din triaj nu-l hrăneau deloc.
 
+- **Triajul „Acasă”.** Un filtru nou în triaj arată oamenii pe care doar modul „acasă” i-a coborât
+  sub „atenție” (pe „plecat” ar fi incidente). Până acum ieșeau din triaj cât stăteai acasă, deci
+  un fals repetat (un obiect fix luat drept om) nu putea fi marcat și nu ajungea în filtrul învățat
+  — apoi suna la prima plecare.
+
 ### Reparat
 - **Securitate: o sesiune fără jeton CSRF nu mai trece de verificare.** Garda compara antetul cu
   jetonul sesiunii, iar două valori goale erau egale. Azi orice autentificare pune jetonul, deci nu

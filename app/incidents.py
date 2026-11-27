@@ -272,6 +272,37 @@ def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None):
     return evs if limit is None else evs[:limit]
 
 
+# Modul „acasa” coboara un om necunoscut cu o treapta (rules.severity), deci un fals care se
+# repeta (o tulpina luata drept om, 2026-11-27: 54 de episoade pe acelasi loc) iese din triaj
+# cat stai acasa — si nu mai poate fi marcat, deci filtrul nu invata. Pe „plecat” revine ca
+# incident, iar noaptea critic. Triajul „Acasa” le arata ca sa poata fi tratate din timp.
+TIPURI_OM = ("episod", "persoana_necunoscuta", "intrus")
+COBORATE_PE_TIP = 400
+
+
+def coborate_acasa(min_sev="atentie", visible=None):
+    """Incidentele de om pe care DOAR modul „acasa” le-a coborat sub prag, cele mai noi primele,
+    cu starea de tratare. visible ca la feed."""
+    import rules
+    prag = rules.SEV_RANK.get(min_sev, 0)
+    cams = sorted(visible) if visible is not None else None
+    evs = []
+    for tip in TIPURI_OM:
+        for e in rules.journal(limit=COBORATE_PE_TIP, tip=tip, cams=cams):
+            if visible is not None and e.get("cam") not in visible:
+                continue
+            if rules.SEV_RANK.get(rules.event_severity(e, fara_mod=True), 0) < prag:
+                continue
+            e["sev"] = rules.event_severity(e)
+            if rules.SEV_RANK.get(e["sev"], 0) >= prag:
+                continue                       # e oricum in triaj
+            e["coborat_acasa"] = True
+            evs.append(e)
+    annotate(evs)
+    evs.sort(key=lambda e: e.get("t", ""), reverse=True)
+    return evs
+
+
 def adauga_poze(evs):
     """Miniatura fiecarui incident: cadrul salvat al camerei cel mai apropiat de momentul lui
     (pentru episod, de mijlocul intervalului in care a stat omul). Fara poza, triajul se facea

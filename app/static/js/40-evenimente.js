@@ -132,7 +132,8 @@ async function loadIncidents(auto = false) {
   try {
     // cu gruparea, primele 60 de incidente puteau fi 3 carduri: „încarcă mai multe” cere
     // pagini mai mari de la server (incLimit), pana la 480
-    const qs = (incFilter === 'noi' ? 'noi=1&' : '') + `limit=${incFilter === 'noi' ? incLimit : Math.max(120, incLimit)}`;
+    const qs = (incFilter === 'noi' ? 'noi=1&' : incFilter === 'acasa' ? 'acasa=1&' : '')
+      + `limit=${incFilter === 'noi' ? incLimit : Math.max(120, incLimit)}`;
     const d = await (await fetch(`/api/incidents?${qs}`)).json();
     const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
     let inc = d.incidente || [];
@@ -151,7 +152,9 @@ async function loadIncidents(auto = false) {
     incTotal = incFilter === 'noi' ? deTratat : inc.length;
     $('#inc-info').textContent = incFilter === 'noi'
       ? (deTratat > inc.length ? t('{n} de tratat (sunt afișate primele {k})', { n: deTratat, k: inc.length }) : t('{n} de tratat', { n: deTratat }))
-      : t('{n} incidente', { n: inc.length });
+      : incFilter === 'acasa'
+        ? t('{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe', { n: inc.length })
+        : t('{n} incidente', { n: inc.length });
     incRand = (e) => {
       const det = e.text || e.nume || e.numar || (e.eticheta && t(DET_RO[e.eticheta] || e.eticheta))
         || (e.subtip && t(EV_RO[(e.subtip || '').toLowerCase()] || e.subtip)) || '';

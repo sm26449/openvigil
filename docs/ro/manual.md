@@ -698,6 +698,9 @@ Telegram ramane canalul de rezerva, nu depinde de niciun telefon.
   „critic” —, pentru că pe camerele de sus nici cei din casă nu sunt recunoscuți. Pe „Plecat” și
   „Noapte” gravitatea e întreagă. Căderea, fața falsă, mașinile și camerele nu depind de mod.
   Modul se scrie în fiecare eveniment, deci triajul îl judecă după modul de atunci.
+  Filtrul **„Acasă”** din triaj arată oamenii pe care doar modul i-a coborât sub „atenție”: pe
+  „Plecat” ar fi fost incidente. Marchează-i acolo (și pe grupuri, „toate false”): un fals care se
+  repetă pe același loc, cât stai acasă, intră în filtrul învățat înainte să sune când pleci.
 - **Program & automatizare** (tab „Program", doar admin; `app/mod.py`, `data/mod_program.json`):
   un orar saptamanal de moduri (timeline). Pe fiecare zi pui schimbari „la ora X → modul Y";
   la ora fiecareia, sistemul comuta singur (inclusiv „plecat", daca il pui explicit), iar intre

@@ -634,6 +634,8 @@
   "critic": "critical",
   "Critic": "Critical",
   "Critice": "Critical",
+  "Oamenii pe care modul acasă i-a coborât la „info”: pe plecat ar fi incidente. Marchează falsurile ca filtrul învățat să le țină minte.": "People that home mode lowered to “info”: in away mode they would be incidents. Mark the false ones so the learned filter remembers them.",
+  "{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe": "{n} people lowered by home mode — in away mode they would be incidents; mark the false ones so the filter learns them",
   "critice": "critical",
   "Cu evenimente": "With events",
   "Cu secret setat, fiecare cerere poarta antetul": "With a secret set, every request carries the header",
