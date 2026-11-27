@@ -40,6 +40,36 @@ def test_traseul_lung_e_esantionat():
     assert len(incidents.randuri_invatare(ep, "fals")) == incidents.INVATA_MAX_LOCURI
 
 
+def test_intrusul_invata_din_chenarul_pus_in_eveniment():
+    e = {"id": "i1", "tip": "intrus", "cam": 8, "t": "2026-11-27 07:25:15", "eticheta": "car",
+         "chenar": [0.6, 0.0, 0.1, 0.07]}
+    r = incidents.randuri_invatare(e, "fals")
+    assert len(r) == 1 and r[0]["regiune"] == [0.6, 0.0, 0.1, 0.07]
+    assert r[0]["eticheta_initiala"] == "car" and r[0]["verdict"] == "gresit"
+
+
+def test_intrusul_vechi_cauta_cadrul_cu_chenare(monkeypatch, tmp_path):
+    """Poza „intrus” e cadrul adnotat, fara .json: chenarul vine din cel mai apropiat cadru
+    care are chenare CU eticheta intrusului (nu din primul chenar gasit)."""
+    import snaps
+    zi = tmp_path / "2026-11-27"
+    zi.mkdir()
+    for fn, boxes in [("072515_cam8_intrus.jpg", None),
+                      ("072512_cam8_person.jpg", [{"cls": "person", "x": 0.1, "y": 0.5,
+                                                   "w": 0.05, "h": 0.2, "conf": 0.9}]),
+                      ("072530_cam8_car.jpg", [{"cls": "car", "x": 0.6, "y": 0.0,
+                                                "w": 0.1, "h": 0.07, "conf": 0.8}])]:
+        (zi / fn).write_bytes(b"")
+        if boxes:
+            (zi / (fn + ".json")).write_text(json.dumps({"boxes": boxes}))
+    monkeypatch.setattr(snaps, "SNAP_DIR", str(tmp_path))
+    snaps._index.clear()
+    e = {"id": "i2", "tip": "intrus", "cam": 8, "t": "2026-11-27 07:25:15", "eticheta": "car"}
+    assert incidents._loc_intrus(e) == [0.6, 0.0, 0.1, 0.07]
+    assert incidents._loc_intrus(dict(e, eticheta="truck")) is None
+    snaps._index.clear()
+
+
 def test_alte_tipuri_nu_invata():
     assert incidents.randuri_invatare(dict(EP, tip="parcare_sfarsit"), "fals") == []
 

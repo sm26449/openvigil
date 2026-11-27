@@ -49,7 +49,7 @@ def confirma(monkeypatch):
     def run(boxes, zona=None):
         monkeypatch.setattr(detect, "_get_model", lambda: _Model(boxes))
         monkeypatch.setattr(detect, "cam_cfg", lambda cid: {"zone": zona} if zona else {})
-        found, _ = detect._run_confirm(np.zeros((H, W, 3), np.uint8), 640, cam_id=8)
+        found, _, _ = detect._run_confirm(np.zeros((H, W, 3), np.uint8), 640, cam_id=8)
         return found
     return run
 
@@ -57,6 +57,16 @@ def confirma(monkeypatch):
 MASINA_PE_DRUM = _Box(2, 0.8, (600, 40, 760, 140))      # rotile la y=0,28: peste gard
 MASINA_IN_CURTE = _Box(2, 0.8, (300, 300, 520, 420))    # rotile la y=0,84
 OM_LA_GARD = _Box(0, 0.8, (100, 120, 140, 260))         # capul sus, picioarele la y=0,52
+
+
+def test_chenarul_intrusului_iese_din_confirmare(monkeypatch):
+    monkeypatch.setattr(detect, "CLASSES", {0: "person", 2: "car"})
+    monkeypatch.setattr(detect.stationar, "suprapune", lambda *a, **k: False)
+    monkeypatch.setattr(detect, "_get_model", lambda: _Model([MASINA_IN_CURTE]))
+    monkeypatch.setattr(detect, "cam_cfg", lambda cid: {})
+    found, _, chenare = detect._run_confirm(np.zeros((H, W, 3), np.uint8), 640, cam_id=8)
+    x, y, w, h = chenare["car"]
+    assert found == {"car": 0.8} and abs(y + h - 420 / H) < 1e-3 and abs(x - 300 / W) < 1e-3
 
 
 def test_fara_zona_tot_cadrul_conteaza(confirma):

@@ -351,19 +351,43 @@ def _locuri_episod(e):
 
 
 def _loc_intrus(e):
-    """Chenarul etichetei intrusului din poza de detectie salvata cea mai apropiata, sau None."""
+    """Chenarul intrusului: cel pus in eveniment la confirmare (din 2.2.0) sau, pentru
+    evenimentele mai vechi, din cel mai apropiat cadru salvat care are chenare (.json) cu
+    eticheta lui. Poza „intrus” e cadrul adnotat si n-are fisier de chenare. None daca nu e."""
+    ch = e.get("chenar")
+    if isinstance(ch, (list, tuple)) and len(ch) == 4:
+        try:
+            return [float(v) for v in ch]
+        except (TypeError, ValueError):
+            pass
     import detectie_feedback
     import snaps
     zi, ora = str(e.get("t") or "")[:10], str(e.get("t") or "")[11:19]
-    if not zi or not ora:
+    if not zi or len(ora) < 8 or e.get("cam") is None:
         return None
-    s = int(ora[:2]) * 3600 + int(ora[3:5]) * 60 + int(ora[6:8])
-    poza = snaps.cel_mai_apropiat(e.get("cam"), zi, s - FEREASTRA, s + FEREASTRA)
-    if not poza:
+    try:
+        s = int(ora[:2]) * 3600 + int(ora[3:5]) * 60 + int(ora[6:8])
+        cadre = snaps._index_zi(zi).get(int(e["cam"])) or []
+    except (TypeError, ValueError):
         return None
-    cale = os.path.join(snaps.SNAP_DIR, zi, poza)
-    chenar, _ = detectie_feedback._chenar(cale, e.get("eticheta") or "person")
-    return chenar
+    eticheta = e.get("eticheta") or "person"
+    for _, poza in sorted((abs(sec - s), fn) for sec, fn in cadre if abs(sec - s) <= FEREASTRA):
+        cale = os.path.join(snaps.SNAP_DIR, zi, poza)
+        if not os.path.isfile(cale + ".json"):
+            continue
+        chenar, _ = detectie_feedback._chenar(cale, eticheta)
+        if chenar and _are_eticheta(cale, eticheta):
+            return chenar
+    return None
+
+
+def _are_eticheta(cale, eticheta):
+    """Fisierul de chenare al cadrului contine eticheta (altfel _chenar cade pe orice chenar)."""
+    try:
+        with open(cale + ".json", encoding="utf-8") as f:
+            return any(b.get("cls") == eticheta for b in (json.load(f) or {}).get("boxes") or [])
+    except (OSError, ValueError):
+        return False
 
 
 def randuri_invatare(e, stare, cine=None):

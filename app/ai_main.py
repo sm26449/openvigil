@@ -794,7 +794,7 @@ def detect_state():
 def detect_confirm():
     """?cam=N — confirmarea de intrus la perimetru: YOLO pe cadrul cald + HD, plus
     gating-ul Face ID (persoana cunoscuta nu e intrus) — ambele modele sunt aici.
-    Intoarce {gasit, nume, adnotat(b64)}; decizia si emiterea raman in web (camctl)."""
+    Intoarce {gasit, nume, chenare, adnotat(b64)}; decizia si emiterea raman in web (camctl)."""
     err = _guard()
     if err:
         return err
@@ -802,7 +802,7 @@ def detect_confirm():
     import detect
     cam_id = request.args.get("cam", type=int)
     try:
-        gasit, adnotat, img = detect.confirm_alarm(cam_id)
+        gasit, adnotat, img, chenare = detect.confirm_alarm(cam_id)
     except Exception as e:
         return jsonify({"error": str(e)[:120]}), 500
     nume = None
@@ -812,7 +812,7 @@ def detect_confirm():
             nume = faces.known_face(img)
         except Exception as e:
             logare.info(f"[nvr-ai] known_face cam{cam_id}: {str(e)[:60]}")
-    out = {"gasit": gasit, "nume": nume}
+    out = {"gasit": gasit, "nume": nume, "chenare": chenare}
     if adnotat is not None:
         import cv2
         ok, buf = cv2.imencode(".jpg", adnotat, [cv2.IMWRITE_JPEG_QUALITY, 85])

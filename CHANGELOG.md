@@ -21,7 +21,8 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 - **Triajul învață filtrul.** Un „fals” sau „confirmat” dat în triaj pe un episod sau un intrus intră
   acum în memoria filtrului învățat, ca ✕ / ✓ de sub notificările Telegram: locul vine din traseul
-  episodului (sau din chenarul pozei de detecție, la intrus), iar o răzgândire înlocuiește verdictul
+  episodului (sau, la intrus, din chenarul confirmării, păstrat acum în eveniment; pentru
+  incidentele mai vechi, din cel mai apropiat cadru cu chenare), iar o răzgândire înlocuiește verdictul
   vechi. Filtrul se pornește din panoul camerei („Filtru învățat”) sau din recomandarea care apare
   când o cameră are multe incidente marcate false. Până acum se pornea doar din fișierul de
   configurare, iar verdictele din triaj nu-l hrăneau deloc.

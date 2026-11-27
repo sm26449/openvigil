@@ -210,7 +210,7 @@ def detect_state():
 
 def detect_confirm(cam_id):
     """Confirmarea de intrus (YOLO + gating Face ID) in nvr-ai.
-    -> {gasit, nume, adnotat(b64)?} sau None la esec (fallback local in camctl)."""
+    -> {gasit, nume, chenare, adnotat(b64)?} sau None la esec (fallback local in camctl)."""
     return _post("/detect/confirm", timeout=45, cam=cam_id)
 
 

@@ -201,7 +201,8 @@ INTRUS_CLASE = {"person", "car", "truck", "bus", "motorcycle"}
 
 
 def _run_confirm(img, imgsz, cam_id=None):
-    """YOLO pe un cadru -> (dict {eticheta: incredere pt. clasele de intrus}, adnotat).
+    """YOLO pe un cadru -> (dict {eticheta: incredere pt. clasele de intrus}, adnotat,
+    dict {eticheta: [x, y, w, h] normalizat al celui mai sigur chenar}).
 
     Trece detectiile 'person' printr-o a doua opinie (verify): la lumina slaba curte-v1
     confunda caini/vehicule cu oameni, iar un 'person' fals ar declansa un intrus fals.
@@ -230,7 +231,7 @@ def _run_confirm(img, imgsz, cam_id=None):
     # pe drumul de dincolo de gard era „intrus masina” (13 incidente false, 14–21 nov 2026), fiindca
     # zona din camera acoperea tot cadrul. Fara zona desenata: tot cadrul, ca inainte.
     zona = cam_cfg(cam_id).get("zone") if cam_id is not None else None
-    found = {}
+    found, chenare = {}, {}
     for bx in boxes:
         if bx["lbl"] not in INTRUS_CLASE:
             continue
@@ -241,13 +242,17 @@ def _run_confirm(img, imgsz, cam_id=None):
         if cam_id is not None and bx["lbl"] in stationar.VEHICULE and \
                 stationar.suprapune(cam_id, (bx["x"], bx["y"], bx["w"], bx["h"])):
             continue
-        found[bx["lbl"]] = max(found.get(bx["lbl"], 0.0), bx["conf"])
-    return found, (res.plot() if found else None)
+        if bx["conf"] >= found.get(bx["lbl"], 0.0):
+            found[bx["lbl"]] = bx["conf"]
+            # chenarul ajunge in eveniment: triajul il invata ca loc fals (scorer_fp)
+            chenare[bx["lbl"]] = [round(bx[k], 4) for k in ("x", "y", "w", "h")]
+    return found, (res.plot() if found else None), chenare
 
 
 def confirm_alarm(cam_id, imgsz=1280):
     """La o alarma de perimetru a camerei (linie/intrare), ruleaza YOLO ca sa confirme CE
-    a declansat-o. Intoarce (dict {eticheta: incredere}, cadru_adnotat_sau_None, cadru).
+    a declansat-o. Intoarce (dict {eticheta: incredere}, cadru_adnotat_sau_None, cadru,
+    dict {eticheta: chenar normalizat}).
 
     Doua incercari, ca sa prindem si timing-ul si rezolutia:
     1) cadrul SUBSTREAM cald (instant, din go2rtc) — un om/masina care trece la perimetru e
@@ -257,18 +262,18 @@ def confirm_alarm(cam_id, imgsz=1280):
        prinde obiectele mici la distanta pe campurile intinse; astea sunt statice -> delay OK)."""
     cam = _ext_cam(cam_id)
     if not cam:
-        return {}, None, None
+        return {}, None, None, {}
     img = _fetch_frame(cam_id)                       # 1) substream cald (instant)
     if img is not None:
-        found, plot = _run_confirm(img, imgsz, cam_id)
+        found, plot, chenare = _run_confirm(img, imgsz, cam_id)
         if found:
-            return found, plot, img
+            return found, plot, img, chenare
     hd = faces.hd_frame(cam)                          # 2) fallback HD (rezolutie)
     if hd is not None:
-        found, plot = _run_confirm(hd, imgsz, cam_id)
+        found, plot, chenare = _run_confirm(hd, imgsz, cam_id)
         if found or img is None:
-            return found, plot, hd
-    return {}, None, img
+            return found, plot, hd, chenare
+    return {}, None, img, {}
 
 
 from concurrent.futures import ThreadPoolExecutor
