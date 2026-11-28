@@ -365,10 +365,20 @@ def expand_region(region, margin=TILE_MARGIN):
 
 
 def _fetch_frame(cam_id, sufix=""):
-    """Un cadru JPEG de la go2rtc: substream-ul (implicit) sau, cu sufix="_main", fluxul
-    principal (HD) — pentru decupajele care cer rezolutie."""
+    """Un cadru: substream-ul (implicit) sau, cu sufix="_main", fluxul principal (HD) — pentru
+    decupajele care cer rezolutie. Substream-ul vine intai din cititorul de urmarire din acelasi
+    proces (deja decodat); doar fara el se cere o captura JPEG de la go2rtc, care porneste un
+    ffmpeg pentru fiecare cerere (~12/s pe 18 camere: ~2 nuclee in go2rtc, masurat 2026-11-28)."""
     import cv2
     import numpy as np
+    if not sufix and IS_HOST:
+        try:
+            import ai_track
+            img = ai_track.cadru_curent(cam_id)
+            if img is not None:
+                return img
+        except Exception:
+            pass
     try:
         r = requests.get(f"{C.GO2RTC_API}/api/frame.jpeg",
                          params={"src": f"cam{cam_id}{sufix}"}, timeout=8)

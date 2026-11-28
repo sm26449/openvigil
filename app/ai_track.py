@@ -666,6 +666,20 @@ BatchLoop._scena_valabil = _scena_valabil
 _loop = None
 
 
+def cadru_curent(cam_id):
+    """Ultimul cadru (BGR) decodat de cititorul de urmarire al camerei, sau None (camera nu e
+    urmarita, fluxul s-a oprit, cadrul e vechi). Detectia il refoloseste in loc sa ceara o
+    captura JPEG de la go2rtc: fiecare captura pornea un ffmpeg nou (~12 pe secunda pe 18
+    camere), iar cadrul era oricum deja decodat aici. Copie: cititorul inlocuieste cadrul, dar
+    consumatorii pot desena pe al lor."""
+    loop = _loop
+    r = loop.readers.get(int(cam_id)) if loop is not None else None
+    if r is None or not r.is_alive():
+        return None
+    f = r.latest()
+    return None if f is None else f.copy()
+
+
 VERIF_CONF = 0.15        # pragul detectorului pe decupajul locului: cautam ceva anume, intr-un loc anume
 VERIF_MARGINE = 0.5      # cat largim locul parcarii la decupaj (din latura lui, pe fiecare parte)
 VERIF_MIN_PX = 160       # decupajul cel putin atat (o masina departe are 60 px pe HD)
