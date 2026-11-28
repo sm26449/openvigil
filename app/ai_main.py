@@ -257,6 +257,28 @@ def _porneste_emitatorul():
             _emit_fir.start()
 
 
+def _goleste_coada():
+    """La oprire: ce n-a apucat sa plece la web merge in spool (pe disc), nu se pierde odata cu firul."""
+    n = 0
+    while True:
+        try:
+            _spool_add(_emit_coada.get_nowait())
+            n += 1
+        except queue.Empty:
+            return n
+
+
+def _la_oprire(sig, _frame):
+    try:
+        n = _goleste_coada()
+        if n:
+            logare.info(f"[nvr-ai] oprire: {n} evenimente din coada trecute in spool")
+    finally:
+        import signal
+        signal.signal(sig, signal.SIG_DFL)
+        os.kill(os.getpid(), sig)
+
+
 def _emitator():
     while True:
         payload = _emit_coada.get()
@@ -1248,6 +1270,8 @@ def main():
     TOKEN = _wait_token()
     logare.info(f"[nvr-ai] pornit pe :{AI_PORT}, jeton={'OK' if TOKEN else 'LIPSA'}")
     _shim_output_plane()                      # evenimentele/indexarea -> web, nu local
+    import signal
+    signal.signal(signal.SIGTERM, _la_oprire)  # docker stop / restart: coada de evenimente -> spool
     # preincarcari fara capcane de ordine (onnxruntime, lock propriu)
     if settings.get("face_enabled"):
         import faces

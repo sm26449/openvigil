@@ -320,9 +320,12 @@ def api_play():
     height = request.args.get("height", type=int)
     if height not in (0, 720, 1080):
         height = None                       # orice altceva -> comportamentul global
-    # numele fluxului poarta inaltimea EFECTIVA: „lipsa” si treapta pe care o inseamna lipsa erau
-    # doua nume, deci doua transcodari ale aceleiasi camere pentru doi clienti (audit P-20)
-    hsuf = f"_h{height or 0}"                # HD live si redarea de pe NVR: lipsa = nativ
+    # numele fluxului poarta inaltimea EFECTIVA (lipsa = PLAYBACK_HEIGHT, ca in go2rtc_src): „lipsa” si
+    # treapta pe care o inseamna erau doua nume, deci doua transcodari pentru doi clienti (audit P-20).
+    # Doar treptele fixe intra in nume (releul accepta _h0/_h720/_h1080); alt PLAYBACK_HEIGHT = fara sufix.
+    h_ef = C.PLAYBACK_HEIGHT if height is None else height
+    hsuf = f"_h{h_ef}" if h_ef in (0, 720, 1080) else ""
+    gpu = hw()                              # o singura citire: veghea NVENC o poate schimba intre timp
     cam = resolve_camera(ch)
     ext = _cam_entry(ch)
     # Audio pe fluxul HD DOAR cand camera chiar are o pista audio utila (mic + audio_ok),
@@ -337,7 +340,7 @@ def api_play():
     # decodare+reincodare merge la ~2.5x fata de timpul real, deci fara GPU limitam la 2x;
     # cu NVDEC merg fluid si 4x si 8x (vezi gen_go2rtc.py). `speed` = sufixul template-ului.
     speed = {"0.5": "05", "2": "2", "4": "4", "8": "8"}.get(request.args.get("speed", "1"), "")
-    if speed in ("4", "8") and not hw():
+    if speed in ("4", "8") and not gpu:
         speed = "2"
     # Nu putem fi inregistrat viitorul. Fara verificarea asta, un clic pe banda dupa ora
     # curenta cadea pe ramura NVR si intorcea un flux gol, adica un player care se invarte
@@ -348,13 +351,11 @@ def api_play():
         # playback din inregistrarile locale: concat + inpoint, prin template-ul vodcat
         lst = record.build_playlist(ch, _ts(start), _ts(end) if end else None)
         if lst:
-            h = C.PLAYBACK_HEIGHT if height is None else height
-            # treptele fixe in nume (releul accepta doar _h0/_h720/_h1080); alt PLAYBACK_HEIGHT = fara sufix
-            name = f"pb{ch}_{start}_{speed or 1}" + (f"_h{h or 0}" if (h or 0) in (0, 720, 1080) else "")
+            h = h_ef
+            name = f"pb{ch}_{start}_{speed or 1}{hsuf}"
             # masca de confidentialitate: template-ul propriu al camerei (m<id>[s<viteza>]),
             # la rezolutie nativa (vezi masca.py)
             # fara NVENC: varianta pe procesor (mc<id>), nu redarea nemascata
-            gpu = hw()
             mascata = masca.rects(ext)
             parts = [f"ffmpeg:{lst}",
                      f"input=vodcat{'n' if gpu else ''}{speed}",

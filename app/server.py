@@ -373,7 +373,7 @@ def _veghe_hw():
             alertat = not nou
             import escaladare
             text = (t("✅ Codarea video pe placa (NVENC) merge din nou.") if nou else
-                    t("⚠️ Codarea video pe placa (NVENC) nu merge: HD-ul, redarea și exporturile trec pe procesor (mult mai lent), iar masca de confidențialitate nu se aplică în HD și la redare. Verifică driverul NVIDIA."))
+                    t("⚠️ Codarea video pe placa (NVENC) nu merge: HD-ul, redarea și exporturile trec pe procesor (mult mai lent, redarea cel mult 2×). Verifică driverul NVIDIA."))
             escaladare.alerta("nvr_video_gpu", text, episod="video-gpu", rezolvat=nou,
                               revenire="nvr_video_gpu_revenit", key="video-gpu")
 

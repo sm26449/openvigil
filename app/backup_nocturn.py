@@ -55,7 +55,8 @@ _lock = threading.Lock()
 _BINARY_TABLES = {'semantic_vectors'}
 MAGIC_V2 = b"OVBK2\n"          # un jeton Fernet incepe cu „gAAAA”: nu se confunda cu v1
 BUCATA = 8 * 1024 * 1024        # clarul unei bucati criptate
-_ANTET = struct.Struct(">QB")    # indexul bucatii + 1 = ultima
+_ANTET = struct.Struct(">16sQB")  # id-ul copiei + indexul bucatii + 1 = ultima
+ID_OCTETI = 16
 
 
 class _ScriereCriptata:
@@ -68,7 +69,10 @@ class _ScriereCriptata:
         self.n = 0
         self.sha = hashlib.sha256()
         self.clar = 0
-        f.write(MAGIC_V2)
+        # id-ul aleator al copiei, in clar dupa MAGIC si in clarul FIECAREI bucati: bucatile a doua
+        # copii facute cu aceeasi cheie nu se pot amesteca (aceeasi pozitie, alta copie = refuzata)
+        self.id = os.urandom(ID_OCTETI)
+        f.write(MAGIC_V2 + self.id)
 
     def write(self, b):
         self.sha.update(b)
@@ -80,7 +84,7 @@ class _ScriereCriptata:
         return len(b)
 
     def _bucata(self, date, ultima):
-        jeton = self.fernet.encrypt(_ANTET.pack(self.n, ultima) + date)
+        jeton = self.fernet.encrypt(_ANTET.pack(self.id, self.n, ultima) + date)
         self.f.write(struct.pack(">I", len(jeton)))
         self.f.write(jeton)
         self.n += 1
@@ -106,23 +110,30 @@ class _ScriereCriptata:
 
 def _bucati(f, fernet):
     """Bucatile in clar ale unei copii v2 (dupa MAGIC_V2), in ordine; ridica ValueError la cheie
-    gresita, bucata corupta, lipsa, mutata, copie taiata sau date dupa final."""
+    gresita, bucata corupta, lipsa, mutata, din alta copie, copie taiata sau date dupa final."""
     from cryptography.fernet import InvalidToken
+    id_copie = f.read(ID_OCTETI)
+    if len(id_copie) < ID_OCTETI:
+        raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
     n = 0
     while True:
         h = f.read(4)
         if len(h) < 4:
             raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
         (lung,) = struct.unpack(">I", h)
+        if lung > 2 * BUCATA:            # inainte de citire: o lungime corupta nu aduce GB in memorie
+            raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
         jeton = f.read(lung)
-        if lung > 2 * BUCATA or len(jeton) < lung:
+        if len(jeton) < lung:
             raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
         try:
             clar = fernet.decrypt(jeton)
         except InvalidToken:
             raise ValueError(t("cheie greșită sau fișier corupt"))
-        idx, ultima = _ANTET.unpack_from(clar)
-        if idx != n:
+        if len(clar) < _ANTET.size:
+            raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
+        idc, idx, ultima = _ANTET.unpack_from(clar)
+        if idc != id_copie or idx != n:
             raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
         yield memoryview(clar)[_ANTET.size:]
         n += 1

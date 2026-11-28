@@ -111,9 +111,12 @@ def _loc_pe_placa():
                              mb=liber // 2**20))
 
 
+_pregatire = threading.Event()   # intre descarcarea VLM-ului si pornirea procesului
+
+
 def antrenare_activa():
-    """O antrenare (nu un dataset) ruleaza acum: VLM-ul nu se incarca pana se termina."""
-    return bool(stare.get("activ") and stare.get("tip") == "antrenare")
+    """O antrenare (nu un dataset) porneste sau ruleaza: VLM-ul nu se incarca pana se termina."""
+    return _pregatire.is_set() or bool(stare.get("activ") and stare.get("tip") == "antrenare")
 
 
 def porneste(tip, epoci=None, maxim=None, baza=None):
@@ -124,10 +127,16 @@ def porneste(tip, epoci=None, maxim=None, baza=None):
             raise RuntimeError(t("rulează deja un job ({tip})", tip=stare['tip']))
         cmd, nume = _comanda(tip, epoci, maxim, baza)
         if tip == "antrenare":
-            _loc_pe_placa()
+            _pregatire.set()         # inainte de descarcare: o descriere sosita acum nu reincarca VLM-ul
+            try:
+                _loc_pe_placa()
+            except BaseException:
+                _pregatire.clear()
+                raise
         _log.clear()
         stare.update(activ=True, tip=tip, nume=nume, inceput=time.time(), sfarsit=None,
                      progres=0, total=0, mesaj=t("pornit"), log=[], rc=None, rezultat=None, oprit=False)
+        _pregatire.clear()           # de aici o arata stare["activ"]
         env = dict(os.environ, PYTHONUNBUFFERED="1")
         try:
             import prioritate             # sub urmarire: aceeasi placa si aceleasi nuclee

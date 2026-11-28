@@ -154,7 +154,7 @@ def _jetoane(f):
     import struct
     b = f.read_bytes()
     assert b.startswith(bn.MAGIC_V2)
-    i, out = len(bn.MAGIC_V2), []
+    i, out = len(bn.MAGIC_V2) + bn.ID_OCTETI, []
     while i < len(b):
         (n,) = struct.unpack(">I", b[i:i + 4])
         out.append(b[i:i + 4 + n])
@@ -183,7 +183,7 @@ def test_v2_copie_stricata_nu_se_reface(mediu, monkeypatch, tmp_path, strica):
         del j[1]
     else:
         j.append(b"\x00")               # date dupa final
-    f.write_bytes(bn.MAGIC_V2 + b"".join(j))
+    f.write_bytes(f.read_bytes()[:len(bn.MAGIC_V2) + bn.ID_OCTETI] + b"".join(j))
     dest = tmp_path / "r"
     with pytest.raises(ValueError):
         bn.restaureaza(str(f), bn.cheie(), str(dest))
@@ -212,3 +212,26 @@ def test_v1_se_reface_in_continuare(mediu, tmp_path):
     f.write_bytes(Fernet(bn.cheie().encode()).encrypt(buf.getvalue()))
     fis = bn.restaureaza(str(f), bn.cheie(), str(tmp_path / "r"))
     assert fis == ["cameras.json"] and (tmp_path / "r" / "cameras.json").read_text() == (data / "cameras.json").read_text()
+
+
+def test_v2_bucatile_altei_copii_sunt_refuzate(mediu, monkeypatch, tmp_path):
+    """Doua copii cu aceeasi cheie: o bucata a uneia pusa in cealalta (aceeasi pozitie) e refuzata."""
+    import time
+    data, f1, m1, man1 = _copie_mica(mediu, monkeypatch)
+    time.sleep(1.1)                                  # alt nume de fisier (secunde in nume)
+    m2 = bn.creeaza(data_dir=str(data), fete=False)
+    f2 = f1.parent / m2["fisier"]
+    j1, j2 = _jetoane(f1), _jetoane(f2)
+    j1[1] = j2[1]
+    f1.write_bytes(f1.read_bytes()[:len(bn.MAGIC_V2) + bn.ID_OCTETI] + b"".join(j1))
+    with pytest.raises(ValueError):
+        bn.restaureaza(str(f1), bn.cheie(), str(tmp_path / "r"))
+
+
+def test_v2_lungime_corupta_nu_se_citeste(mediu, monkeypatch, tmp_path):
+    import struct
+    data, f, m, manifest = _copie_mica(mediu, monkeypatch)
+    cap = f.read_bytes()[:len(bn.MAGIC_V2) + bn.ID_OCTETI]
+    f.write_bytes(cap + struct.pack(">I", 2**32 - 1) + b"x" * 100)
+    with pytest.raises(ValueError):
+        bn.restaureaza(str(f), bn.cheie(), str(tmp_path / "r"))

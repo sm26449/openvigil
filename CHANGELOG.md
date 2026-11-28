@@ -11,8 +11,8 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   copiei — pe o mașină de 32 GB, destul ca sistemul să oprească un serviciu. Acum tar-ul trece
   direct prin criptare pe bucăți de 8 MB în fișier (zeci de MB de memorie oricât de mare e
   copia), iar tabelele bazei trec prin fișiere temporare din `DATA_DIR` (criptat), nu din `/tmp`.
-  Formatul copiei e nou (versiunea 2: fiecare bucată poartă indexul și marcajul de final, deci
-  o bucată lipsă, mutată sau o copie tăiată e refuzată înainte să se scrie ceva); copiile vechi
+  Formatul copiei e nou (versiunea 2: fiecare bucată poartă id-ul copiei, indexul și marcajul de final, deci
+  o bucată lipsă, mutată, luată din altă copie sau o copie tăiată e refuzată înainte să se scrie ceva); copiile vechi
   se refac în continuare cu `scripts/restaureaza-backup.py`. Măsurat pe o copie reală de 2,66 GB
   (cu toți vectorii): 153 MB de memorie la creare, 379 MB la refacere, toate tabelele identice.
   Copia scrisă iese din cache-ul de fișiere pe măsură ce se scrie, ca să nu alunge din memorie

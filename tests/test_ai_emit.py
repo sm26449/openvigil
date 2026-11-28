@@ -43,3 +43,14 @@ def test_web_indisponibil_si_coada_plina_merg_in_spool(monkeypatch):
     ai_main.emit("a", 1, {})
     ai_main.emit("plina", 1, {})
     assert spool[-1] == "plina"
+
+
+def test_la_oprire_coada_trece_in_spool(monkeypatch):
+    import queue
+    spool = []
+    monkeypatch.setattr(ai_main, "_spool_add", lambda p: spool.append(p["tip"]))
+    q = queue.Queue()
+    for tip in ("a", "b"):
+        q.put({"tip": tip})
+    monkeypatch.setattr(ai_main, "_emit_coada", q)
+    assert ai_main._goleste_coada() == 2 and spool == ["a", "b"] and q.empty()
