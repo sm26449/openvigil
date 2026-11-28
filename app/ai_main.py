@@ -856,16 +856,20 @@ def diag_memorie():
     tipuri = collections.Counter()
     forme = collections.Counter()
     octeti = collections.Counter()
+    containere = (list, dict, tuple, collections.deque)
     for o in gc.get_objects():
-        tipuri[type(o).__name__] += 1
-    if np is not None:
-        for o in gc.get_objects():
-            if isinstance(o, (list, dict, tuple, collections.deque)):
-                for v in (o.values() if isinstance(o, dict) else o):
-                    if isinstance(v, np.ndarray) and v.nbytes >= 65536:
-                        k = f"{v.dtype}{tuple(v.shape)}"
-                        forme[k] += 1
-                        octeti[k] += v.nbytes
+        # unele obiecte (modulele lenese din transformers) arunca la inspectie: le sarim
+        try:
+            tipuri[type(o).__name__] += 1
+            if np is None or type(o) not in containere:
+                continue
+            for v in (o.values() if type(o) is dict else o):
+                if type(v) is np.ndarray and v.nbytes >= 65536:
+                    k = f"{v.dtype}{tuple(v.shape)}"
+                    forme[k] += 1
+                    octeti[k] += v.nbytes
+        except Exception:
+            continue
     rss = 0
     try:
         with open("/proc/self/status") as f:
