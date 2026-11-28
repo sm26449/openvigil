@@ -335,3 +335,41 @@ def test_erorile_la_rand_ale_scenei_alerteaza(monkeypatch):
     for _ in range(notify.URMARIRE_LENTA_DUPA):
         notify._check_scena({"scena_blocata_s": 0.0, "scena_erori": notify.SCENA_ERORI_MAX})
     assert trimise == ["nvr_scena_blocata"]
+
+
+def test_ritmul_cititorului_pe_ferestre():
+    """Ritmul decodarii (media fluxului / ceas) se masoara pe ferestre; un salt al marcajelor
+    (reconectare) incepe o fereastra noua fara masuratoare (audit de performanta P-06)."""
+    r = ai_track.FrameReader(1)
+    w = ai_track.RITM_FEREASTRA_S
+    r._masoara_ritm(100.0, 1000.0)
+    r._masoara_ritm(100.0 + w * 0.5, 1000.0 + w)           # fluxul a avansat doar jumatate
+    assert r.ritm == 0.5
+    r._masoara_ritm(10.0, 1000.0 + 2 * w)                  # PTS resetat: fara masuratoare noua
+    assert r.ritm == 0.5 and r._fereastra == (10.0, 1000.0 + 2 * w)
+    r._masoara_ritm(10.0 + w, 1000.0 + 3 * w)
+    assert r.ritm == 1.0
+    r._masoara_ritm(0.0, 1000.0 + 4 * w)                   # fara marcaj: ignorat
+    assert r.ritm == 1.0
+
+
+def test_cititoare_lente_si_fara_cadre(monkeypatch, tmp_path):
+    loop = ai_track.BatchLoop(lambda *a: None)
+    a, b = ai_track.FrameReader(1), ai_track.FrameReader(2)
+    a.ritm, a._t = 0.7, 1000.0
+    b.ritm, b._t = 1.0, 1000.0 - ai_track.FARA_CADRE_S - 1
+    loop.readers = {1: a, 2: b}
+    assert loop.cititoare(now=1000.0) == {"cititoare_lente": {1: 0.7}, "fara_cadre": [2]}
+
+
+def test_cititoarele_lente_alerteaza_o_data_si_revin(monkeypatch):
+    import escaladare
+    import notify
+    trimise = []
+    monkeypatch.setattr(escaladare, "alerta", lambda tip, text, **kw: trimise.append((tip, kw.get("episod"), kw.get("rezolvat"))))
+    monkeypatch.setattr(notify, "_cititoare", {"lenta": False, "peste": 0, "sub": 0})
+    for _ in range(notify.URMARIRE_LENTA_DUPA + 2):
+        notify._check_cititoare({"cititoare_lente": {"3": 0.6}})
+    for _ in range(notify.URMARIRE_LENTA_DUPA):
+        notify._check_cititoare({"cititoare_lente": {}})
+    assert trimise == [("nvr_urmarire_lenta", "cititoare", False), ("nvr_urmarire_lenta", "cititoare", True)]

@@ -2790,6 +2790,7 @@
   "✅ Urmărirea obiectelor merge din nou normal ({s} s pe tură).": "✅ Object tracking is back to normal ({s} s per round).",
   "Ture urmărire": "Tracking rounds",
   "Clasificare scenă": "Scene classification",
+  "Cicluri detecție": "Detection cycles",
   "{text} — aceeași cu cea de pe {cam}": "{text} — the same one seen on {cam}",
   "Filtru învățat pornit": "Learned filter on",
   "Filtru învățat oprit": "Learned filter off",
@@ -2864,6 +2865,8 @@
   "De la tastatură: săgețile mută ținta (Shift = pas mare), Enter pe „+ Colț la țintă” pune colțul.": "With the keyboard: the arrow keys move the target (Shift = big step), Enter on “+ Corner at target” places the corner.",
   "⚠ INCIDENT CRITIC nou în triaj": "⚠ New CRITICAL INCIDENT in triage",
   "Deschide triajul": "Open triage",
+  "🐢 Urmărirea nu mai ține pasul cu fluxul pe {cams}: procesorul decodează mai încet decât curge imaginea, deci urmărirea vede cu întârziere tot mai mare. Vezi Stare → AI.": "🐢 Tracking can no longer keep up with the stream on {cams}: the CPU decodes slower than the image flows, so tracking sees with a growing delay. See Status → AI.",
+  "✅ Cititoarele de flux ale urmăririi țin din nou pasul.": "✅ The tracking stream readers keep up again.",
   "Pe placa video sunt liberi doar {mb} MB; antrenarea are nevoie de ~6 GB. Încearcă mai târziu.": "Only {mb} MB are free on the GPU; training needs about 6 GB. Try again later.",
   "✅ Codarea video pe placa (NVENC) merge din nou.": "✅ Video encoding on the GPU (NVENC) works again.",
   "⚠️ Codarea video pe placa (NVENC) nu merge: HD-ul, redarea și exporturile trec pe procesor (mult mai lent), iar masca de confidențialitate nu se aplică în HD și la redare. Verifică driverul NVIDIA.": "⚠️ Video encoding on the GPU (NVENC) is not working: HD, playback and exports fall back to the CPU (much slower), and the privacy mask is not applied in HD and playback. Check the NVIDIA driver."

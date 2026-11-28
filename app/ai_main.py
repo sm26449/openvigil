@@ -16,6 +16,7 @@ proxeaza (/api/track etc.) cand ai_service e pornit.
 import hashlib
 import json
 import os
+import queue
 import re
 import sys
 import threading
@@ -230,8 +231,40 @@ def emit(tip, cam, date):
     date = {**(date or {}), "_origine": time.time()}
     date.setdefault("_eid", uuid.uuid4().hex[:12])
     payload = {"token": TOKEN, "tip": tip, "cam": cam, "date": date}
-    if not _trimite(payload):
-        _spool_add(payload)
+    _porneste_emitatorul()
+    try:
+        _emit_coada.put_nowait(payload)
+    except queue.Full:
+        _spool_add(payload)               # pe disc, livrat de firul spool-ului
+
+
+# emit() e chemat de pe firul ai-batch (urmarirea): un POST sincron catre un web lent (ex. in timpul
+# copiei de noapte, timeout 5 s) oprea urmarirea TUTUROR camerelor. Coada decupleaza: bucla pune si
+# merge mai departe, firul „ai-emit” livreaza in ordine; plina = spool pe disc (audit P-06).
+_emit_coada = queue.Queue(maxsize=5000)
+_emit_fir = None
+_emit_fir_lock = threading.Lock()
+
+
+def _porneste_emitatorul():
+    global _emit_fir
+    if _emit_fir is not None and _emit_fir.is_alive():
+        return
+    with _emit_fir_lock:
+        if _emit_fir is None or not _emit_fir.is_alive():
+            _emit_fir = threading.Thread(target=_emitator, daemon=True, name="ai-emit")
+            _emit_fir.start()
+
+
+def _emitator():
+    while True:
+        payload = _emit_coada.get()
+        try:
+            if not _trimite(payload):
+                _spool_add(payload)
+        except Exception as e:
+            logare.info(f"[nvr-ai] emit: {str(e)[:80]}")
+            _spool_add(payload)
 
 
 def _shim_output_plane():
@@ -366,7 +399,10 @@ def health():
                     # cadenta urmaririi: tura medie recenta (s) si candidatii scenei in asteptare
                     "tura_s": round(loop.tura_s, 2) if loop else None,
                     "scena_coada": loop._scena_coada.qsize() if loop else 0,
+                    "scena_aruncate": loop._scena_aruncate if loop else 0,
                     **(loop.progres() if loop else {}),
+                    **(loop.cititoare() if loop else {}),
+                    "emit_coada": _emit_coada.qsize(),
                     "reid": reid.snapshot()})
 
 

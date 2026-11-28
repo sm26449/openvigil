@@ -231,6 +231,9 @@ class CamTrack(track.Tracker):
 
 CADRU_MIN_S = 0.1     # cel mult 10 cadre/s convertite (bucla foloseste ~2/s); restul doar decodate
 CADRU_VECHI_S = 3.0   # un cadru mai vechi = fluxul s-a oprit (cap.read() blocat), nu imagine noua
+RITM_FEREASTRA_S = 60.0   # fereastra pe care se masoara ritmul decodarii (FrameReader.ritm)
+RITM_MIN = 0.9            # sub atat, cititorul ramane in urma fluxului
+FARA_CADRE_S = 30.0       # camera urmarita fara niciun cadru nou de atata timp
 
 
 class FrameReader(threading.Thread):
@@ -244,6 +247,12 @@ class FrameReader(threading.Thread):
         self._t = 0.0                  # cand a sosit ultimul cadru (time.monotonic)
         self._seq = 0                  # numarul capturii: acelasi cadru nu se numara de doua ori
         self._lock = threading.Lock()
+        # ritmul decodarii fata de timpul real, pe ferestre de RITM_FEREASTRA_S: media fluxului
+        # (PTS) avansata / ceasul avansat. Sub 1 cititorul ramane in urma (procesor sufocat) si
+        # cadrul „proaspat” e de fapt tot mai vechi — prospetimea dupa ora sosirii nu vede asta.
+        # Pe ferestre, nu de la conectare: derivele de ceas ale camerei nu se aduna.
+        self.ritm = None
+        self._fereastra = None         # (pts_s, monotonic) la inceputul ferestrei
 
     def latest(self, now=None):
         """Ultimul cadru, sau None daca e mai vechi de CADRU_VECHI_S: cand cap.read() se blocheaza,
@@ -287,14 +296,32 @@ class FrameReader(threading.Thread):
                 ok, f = cap.retrieve()
                 if not ok:
                     break
+                acum = time.monotonic()
                 with self._lock:
                     self._frame = f
-                    self._t = time.monotonic()
+                    self._t = acum
                     self._seq += 1
+                self._masoara_ritm(cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0, acum)
             cap.release()
             with self._lock:
                 self._frame = None
+            self._fereastra = None
+            self.ritm = None
             time.sleep(3)
+
+    def _masoara_ritm(self, pts, acum):
+        """Pur fata de flux: actualizeaza `ritm` la fiecare fereastra incheiata. Un salt al marcajelor
+        (reconectare, PTS resetat sau sarit inainte) incepe o fereastra noua, fara masuratoare."""
+        if pts <= 0:
+            return
+        f = self._fereastra
+        if f is None or pts < f[0] or pts - f[0] > 10 * RITM_FEREASTRA_S:
+            self._fereastra = (pts, acum)
+            return
+        dt = acum - f[1]
+        if dt >= RITM_FEREASTRA_S:
+            self.ritm = round((pts - f[0]) / dt, 3)
+            self._fereastra = (pts, acum)
 
 
 def cadre_noi(cadre, folosite):
@@ -336,6 +363,19 @@ class BatchLoop(threading.Thread):
         self._scena_job_la = None          # de cand lucreaza firul la jobul curent (None = liber)
         self.scena_erori = 0               # clasificari esuate la rand
         self.pornita = False               # modelul incarcat, bucla in lucru (nu „blocata” la pornire)
+
+    def cititoare(self, now=None):
+        """{cititoare_lente: {cam: ritm}, fara_cadre: [cam]} pentru /health: cititoarele care
+        decodeaza mai incet decat curge fluxul si camerele urmarite fara niciun cadru de
+        FARA_CADRE_S (cititor blocat sau flux oprit)."""
+        now = time.monotonic() if now is None else now
+        lente, fara = {}, []
+        for c, r in list(self.readers.items()):
+            if r.ritm is not None and r.ritm < RITM_MIN:
+                lente[c] = r.ritm
+            if now - r._t > FARA_CADRE_S:
+                fara.append(c)
+        return {"cititoare_lente": lente, "fara_cadre": sorted(fara)}
 
     def progres(self, now=None):
         """{tura_varsta_s, scena_blocata_s, scena_erori, pornire}: de cand n-a mai terminat bucla

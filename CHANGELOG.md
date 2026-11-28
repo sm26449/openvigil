@@ -32,6 +32,18 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Antrenarea își face loc pe placă.** Înainte de pornire descarcă modelul de descriere (VLM, ~7 GB),
   care nu se mai încarcă până se termină antrenarea, și refuză clar dacă tot nu sunt ~6 GB liberi
   (înainte pornea și putea pica la mijloc cu „CUDA out of memory”).
+- **Urmărirea nu mai depinde de un `web` lent.** Evenimentele din bucla de urmărire se trimiteau
+  la `web` printr-un apel HTTP sincron (până la 5 s): un `web` ocupat (de exemplu în timpul copiei
+  de noapte) oprea urmărirea pe toate camerele. Acum pleacă printr-o coadă, în ordine, cu firul
+  „ai-emit”; coada plină sau `web` oprit = spool pe disc, ca înainte.
+- **Degradarea se vede înainte să rateze oameni.** Alerta „urmărire lentă” pleacă de la o tură de
+  0,8 s (pragul de la care un om care traversează cadrul în 2,4 s nu mai devine episod), nu de la
+  1,2 s. Fiecare cititor de flux își măsoară ritmul față de timpul real: sub 90%, 5 minute la rând,
+  pleacă o alertă (procesorul nu mai ține pasul cu decodarea). `/health` din `ai` arată și
+  `cititoare_lente`, `fara_cadre`, `scena_aruncate`, `emit_coada`; Stare → AI are durata ciclului
+  de detecție (`detect_ciclu`).
+- `detect.json` nu se mai recitește de pe disc pentru fiecare cameră la fiecare tură (45 de
+  citiri pe secundă), ci doar când se schimbă.
 
 ## [2.2.0] — 2026-11-28
 
