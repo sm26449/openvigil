@@ -222,6 +222,16 @@ Din auditul de cod și securitate al candidatului 2.2.0, pentru expunerea public
   incidentele nu s-au putut încărca, cu *Reîncearcă*; la reîmprospătarea automată păstrează lista
   văzută, cu ora ei. Insigna nu mai dispare la eroare, iar la revenire același incident critic nu
   mai sună a doua oară. La fel harta: o eroare nu mai apare ca „niciun plan”.
+- **Detecția nu mai rulează modelul a doua oară pe aceleași cadre.** Urmărirea și detecția rulau
+  același model pe același flux al fiecărei camere, separat; acum detecția ia rezultatul ultimei
+  ture de urmărire (același model, aceleași clase și praguri — decizia de alarmă e aceeași) și
+  inferează singură doar camerele fără rezultat proaspăt (măsurat: 95% din cadre refolosite).
+- **`go2rtc` nu mai pornește un `ffmpeg` pentru fiecare cadru al detecției.** Detecția cerea o
+  captură JPEG la 1,5 s pe cameră, iar `go2rtc` pornea pentru fiecare un proces nou (~9 pe
+  secundă): ~2 nuclee consumate de `go2rtc`, aproape tot în nucleul sistemului. Cadrul vine acum
+  direct de la cititorul de urmărire, deja decodat (măsurat: `go2rtc` de la ~2,4 la ~0,5 nuclee).
+- **Memoria serviciului AI nu mai crește în timp.** Bufferele cadrelor eliberate rămâneau în
+  memoria procesului (de la ~4 la 17 GB în câteva ore); acum se întorc sistemului.
 - **Serviciul AI folosește mult mai puține resurse.** Fiecare flux de cameră deschis pentru
   urmărire pornea ~71 de fire de decodare, fiecare sesiune ONNX (Face ID, numere) câte un fond cât
   numărul de nuclee, iar bibliotecile de calcul la fel: pe o stație cu 56 de nuclee, ~1900 de fire.
