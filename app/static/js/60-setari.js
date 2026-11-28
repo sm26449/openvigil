@@ -1045,10 +1045,13 @@ function setQualityMode(m) {
   }
 }
 let bwProbe = null;              // o singura masurare in fundal, nu una per redare
-function hdHeightParam() {
+// `camere` = cate fluxuri vin odata pe ecran: in grila de redare, pe Auto fiecare dala e mica, deci
+// 720p ajunge; nativ ar fi insemnat cate o decodare + codare 4 MP pentru fiecare camera (audit P-12).
+function hdHeightParam(camere = 1) {
   const m = qualityMode();
   if (m === 'eco' || m === 'mic') return '&height=720';
   if (m === 'max') return '&height=0';
+  if (camere > 1) return '&height=720';
   const t = window.__bw && window.__bw.treapta;
   if (!t) {
     // Auto fara masuratoare: pornim UNA in fundal si redam nativ intre timp (ca inainte).

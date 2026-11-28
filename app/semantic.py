@@ -102,7 +102,8 @@ def _get_model():
             from transformers import AutoModel, AutoProcessor
             _device = "cuda" if torch.cuda.is_available() else "cpu"
             if _device == "cpu":
-                torch.set_num_threads(8)  # backfill-ul nu sufoca 56 de nuclee
+                import prioritate
+                torch.set_num_threads(prioritate.fire_ai())  # plafonul procesului ai, nu 8 fixe
             # SigLIP TREBUIE sa fie float32. In transformers 5.15, dtype=float32 din
             # from_pretrained NU mai e respectat cand dtype-ul implicit global e temporar
             # bfloat16 (describe/Qwen se incarca in paralel) -> modelul iesea bf16 si toate
@@ -503,7 +504,10 @@ def prune():
                                 semantic_store.remove(day,m)
                         if len(keep_rows)!=len(rows):
                             _shard_write(day,mat[keep_rows],[rows[i] for i in keep_rows])
-        _reconcile_persistent()
+        # fara reconcilierea completa aici: expire() a scos deja zilele iesite din retentie, iar
+        # pozele sterse altfel le prinde reconcilierea periodica a lui ai (pornire + la 6 h).
+        # Rulata la fiecare pornire a web-ului, tinea ~2 min GIL-ul lui ai in mijlocul urmaririi
+        # si depasea timeout-ul cererii (audit de performanta P-10).
         return
     keep = int(settings.get("retention_snapshots_days") or 0)
     for day in indexed_days():

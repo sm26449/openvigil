@@ -133,7 +133,10 @@ def asteapta_cheia():
 def main():
     logare.info("[record] pornit")
     gata = asteapta_cheia()
-    record.prune()
+    # retentia pe fir propriu: rulata inaintea primului sync, parcurgea ~20 000 de segmente (si
+    # evenimentele fiecarei camere) inainte sa porneasca vreun ffmpeg — la fiecare repornire,
+    # minute fara inregistrare pe un disc lent (audit de performanta P-11). Se reprogrameaza singura.
+    threading.Thread(target=record.prune, daemon=True, name="record-retentie").start()
     motion_cleanup()
     continuity.start(_problema, on_rezolvat=_rezolvat)
     # lantul de custodie: SHA-256 pe fiecare segment inchis (PostgreSQL, tabelul `segmente`, lant.py)

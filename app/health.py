@@ -14,6 +14,29 @@ import urllib.parse
 import logare
 
 
+
+_rec_memo = {"t": 0.0, "dir": None, "v": 0}
+
+
+def _rec_size(rec_dir, ttl=60):
+    """Marimea inregistrarilor: un stat pe fiecare segment (~20 000 pe un disc lent), deci
+    refolosita un minut. Setari sondeaza /api/system la 5 s cat e deschisa (audit P-13); restul
+    raspunsului (procesor, retea) sunt diferente intre citiri si raman la fiecare cerere."""
+    now = time.time()
+    if _rec_memo["dir"] == rec_dir and now - _rec_memo["t"] < ttl:
+        return _rec_memo["v"]
+    total = 0
+    try:
+        for d in os.listdir(rec_dir):
+            p = os.path.join(rec_dir, d)
+            if os.path.isdir(p):
+                with os.scandir(p) as it:
+                    total += sum(e.stat().st_size for e in it if e.name.endswith(".mp4"))
+    except OSError:
+        pass
+    _rec_memo.update(t=now, dir=rec_dir, v=total)
+    return total
+
 def check_stream(cam, channel=102, timeout=12):
     """Se conecteaza la fluxul RTSP si citeste primul cadru. Intoarce ce a gasit."""
     import drivers
@@ -96,15 +119,7 @@ def system_status(rec_dir):
     _net_prev.update(t=now, rx=rx, tx=tx)
 
     du = shutil.disk_usage(rec_dir if os.path.isdir(rec_dir) else "/")
-    rec_size = 0
-    try:
-        for d in os.listdir(rec_dir):
-            p = os.path.join(rec_dir, d)
-            if os.path.isdir(p):
-                rec_size += sum(os.path.getsize(os.path.join(p, f))
-                                for f in os.listdir(p) if f.endswith(".mp4"))
-    except OSError:
-        pass
+    rec_size = _rec_size(rec_dir)
     return {
         "cpu": _cpu_percent(),
         "cores": os.cpu_count(),

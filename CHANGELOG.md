@@ -44,6 +44,26 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   de detecție (`detect_ciclu`).
 - `detect.json` nu se mai recitește de pe disc pentru fiecare cameră la fiecare tură (45 de
   citiri pe secundă), ci doar când se schimbă.
+- **Pornirile nu mai țin serviciile ocupate.** Curățarea pozelor de la pornirea `web` nu mai
+  cere și reconcilierea completă a indexului semantic (~2 minute de lucru în `ai`, peste timpul
+  cererii); o fac în continuare pornirea `ai` și reconcilierea de la 6 ore. `record` pornește
+  înregistrarea imediat, iar retenția rulează în paralel, nu înainte.
+- **Mai puține citiri pe discul înregistrărilor.** Mărimea înregistrărilor din Setări → Sistem se
+  refolosește un minut (pagina o cerea la 5 s, cu câte un `stat` pe fiecare segment), iar lanțul de
+  custodie citește doar amprentele din fereastra lui, nu pe toate (~97 000) la fiecare minut.
+- **Redarea în grilă pe Auto vine la 720p**, nu la rezoluția camerei: dalele sunt mici, iar nativ
+  însemna câte o decodare și o codare 4 MP pentru fiecare cameră. Un flux cerut fără treaptă și
+  aceeași treaptă cerută explicit nu mai pornesc două transcodări.
+- **Masca de confidențialitate fără placă video.** Fără NVENC (placă lipsă sau driver căzut), HD-ul
+  și redarea arătau imaginea nemascată; acum folosesc o variantă pe procesor a măștii (redarea
+  până la 2×).
+- Face ID încarcă doar detecția și recunoașterea din `buffalo_l` (punctele faciale 2D/3D și
+  vârsta/genul nu le folosea nimeni); modelele care cad pe procesor respectă plafonul de fire
+  `OPENVIGIL_AI_FIRE` în loc de 8 fire fixe.
+- **Memoria PostgreSQL se reglează din `.env`** (`PG_SHARED_BUFFERS`, `PG_EFFECTIVE_CACHE`,
+  `PG_WORK_MEM`, `PG_MAINTENANCE_MEM`; implicit valorile PostgreSQL), cu valorile pentru o mașină
+  dedicată de 32 GB în `.env.example`; `jit` oprit, WAL comprimat, `/dev/shm` de 512 MB pentru
+  interogările paralele.
 
 ## [2.2.0] — 2026-11-28
 

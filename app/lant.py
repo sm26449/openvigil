@@ -200,9 +200,13 @@ def tur(files_fn, cams, segment=300, now=None, limita=PE_TUR, inapoi=INAPOI):
     now = now or time.time()
     _init()
     facute = 0
+    # doar fereastra turului: toate amprentele camerei (~97 000 de randuri pe 18 camere) se citeau la
+    # fiecare minut ca sa se compare cu cateva zeci de segmente noi (audit de performanta P-19)
+    dela = int(now - inapoi - segment) if inapoi else 0
     for cam in cams:
         with db.conn() as c:
-            stiute = {r[0] for r in c.execute("SELECT nume FROM segmente WHERE cam=%s", (cam,)).fetchall()}
+            stiute = {r[0] for r in c.execute("SELECT nume FROM segmente WHERE cam=%s AND epoch >= %s",
+                                               (cam, dela)).fetchall()}
         for epoch, cale, nume in sorted(files_fn(cam), reverse=True):
             if nume in stiute or epoch + segment + MARGINE > now or (inapoi and epoch < now - inapoi):
                 continue

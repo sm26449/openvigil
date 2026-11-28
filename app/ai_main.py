@@ -31,7 +31,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # FFmpeg din OpenCV 16 fire pe camera. Pe statia cu 56 de nuclee procesul ajungea la ~1900 de fire
 # care se bat pe aceleasi nuclee; pe un PC cu 6 nuclee ar fi doar contentie. Inferenta grea e pe GPU,
 # iar CPU-ul face pre/post-procesare: 4 fire ajung. OPENVIGIL_AI_FIRE suprascrie (ex. 8 pe o statie).
-_FIRE = os.environ.get("OPENVIGIL_AI_FIRE") or str(max(2, min(4, (os.cpu_count() or 4) // 2)))
+import prioritate  # noqa: E402  (doar os/shutil: sigur inaintea lui torch)
+_FIRE = str(prioritate.fire_ai())
 for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
     os.environ.setdefault(_k, _FIRE)
 # (decodorul video se limiteaza la deschiderea fluxului: CAP_PROP_N_THREADS in ai_track / track)

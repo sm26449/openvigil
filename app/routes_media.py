@@ -320,7 +320,9 @@ def api_play():
     height = request.args.get("height", type=int)
     if height not in (0, 720, 1080):
         height = None                       # orice altceva -> comportamentul global
-    hsuf = "" if height is None else f"_h{height}"
+    # numele fluxului poarta inaltimea EFECTIVA: „lipsa” si treapta pe care o inseamna lipsa erau
+    # doua nume, deci doua transcodari ale aceleiasi camere pentru doi clienti (audit P-20)
+    hsuf = f"_h{height or 0}"                # HD live si redarea de pe NVR: lipsa = nativ
     cam = resolve_camera(ch)
     ext = _cam_entry(ch)
     # Audio pe fluxul HD DOAR cand camera chiar are o pista audio utila (mic + audio_ok),
@@ -346,17 +348,20 @@ def api_play():
         # playback din inregistrarile locale: concat + inpoint, prin template-ul vodcat
         lst = record.build_playlist(ch, _ts(start), _ts(end) if end else None)
         if lst:
-            name = f"pb{ch}_{start}_{speed or 1}{hsuf}"
+            h = C.PLAYBACK_HEIGHT if height is None else height
+            # treptele fixe in nume (releul accepta doar _h0/_h720/_h1080); alt PLAYBACK_HEIGHT = fara sufix
+            name = f"pb{ch}_{start}_{speed or 1}" + (f"_h{h or 0}" if (h or 0) in (0, 720, 1080) else "")
             # masca de confidentialitate: template-ul propriu al camerei (m<id>[s<viteza>]),
             # la rezolutie nativa (vezi masca.py)
-            mascata = hw() and masca.rects(ext)
+            # fara NVENC: varianta pe procesor (mc<id>), nu redarea nemascata
+            gpu = hw()
+            mascata = masca.rects(ext)
             parts = [f"ffmpeg:{lst}",
-                     f"input=vodcat{'n' if hw() else ''}{speed}",
-                     (f"video=m{ch}{'s' + speed if speed else ''}" if mascata
-                      else f"video={'h264n' if hw() else 'h264'}{speed}")]
+                     f"input=vodcat{'n' if gpu else ''}{speed}",
+                     (f"video=m{'' if gpu else 'c'}{ch}{'s' + speed if speed else ''}" if mascata
+                      else f"video={'h264n' if gpu else 'h264'}{speed}")]
             if has_mic and not speed:       # la alta viteza sunetul nu ajuta cu nimic
                 parts.append("audio=aac")
-            h = C.PLAYBACK_HEIGHT if height is None else height
             if h and not mascata:
                 parts.append(f"height={h}")
             register_stream(name, "#".join(parts))

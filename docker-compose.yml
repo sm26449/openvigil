@@ -134,7 +134,19 @@ services:
     # se actualizeaza deliberat (aceeasi valoare si in .github/workflows/ci.yml + release.yml)
     image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     network_mode: host
-    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    # memoria bazei din .env (PG_SHARED_BUFFERS, PG_EFFECTIVE_CACHE, PG_WORK_MEM; implicit cele ale
+    # PostgreSQL): cautarea semantica scaneaza ~5 GB de vectori, deci pe o masina cu putin cache de
+    # fisiere conteaza ce tine baza in memorie. jit oprit (interogari scurte), WAL comprimat.
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1",
+              "-c", "shared_buffers=${PG_SHARED_BUFFERS:-128MB}",
+              "-c", "effective_cache_size=${PG_EFFECTIVE_CACHE:-4GB}",
+              "-c", "work_mem=${PG_WORK_MEM:-4MB}",
+              "-c", "maintenance_work_mem=${PG_MAINTENANCE_MEM:-64MB}",
+              "-c", "jit=off", "-c", "wal_compression=on", "-c", "max_wal_size=2GB",
+              "-c", "checkpoint_completion_target=0.9"]
+    # interogarile paralele folosesc memorie partajata din /dev/shm: cei 64 MB impliciti ai Docker
+    # dau „could not resize shared memory segment” pe scanarile mari
+    shm_size: "512mb"
     mem_limit: ${DB_MEM:-0}
     oom_score_adj: -300
     environment:

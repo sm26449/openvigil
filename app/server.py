@@ -781,7 +781,8 @@ def go2rtc_src(rtsp, transcode, audio=False, height=None, cam_id=None):
         parts.append("input=rtspn")
         parts.append(f"video=m{cam_id}" if mascata else "video=h264n")
     else:
-        parts.append("video=h264")                # fara placa: libx264
+        # fara placa: libx264; masca pe procesor (mc<id>), nu imaginea nemascata
+        parts.append(f"video=mc{cam_id}" if mascata else "video=h264")
     if height and not mascata:
         parts.append(f"height={height}")
     if audio:  # camerele standalone cu microfon au AAC pe mainstream -> il pastram

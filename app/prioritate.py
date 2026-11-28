@@ -7,6 +7,8 @@ pornea 4 ffmpeg in paralel, iar antrenarea 8 lucratori de date: pe o masina cu 6
 de flux ale urmaririi ramaneau in urma. `nice` 10 + `ionice` best-effort 7 (nu „idle”: pe un disc
 ocupat continuu de inregistrare, clasa idle ar putea astepta la nesfarsit) si `-threads` la ffmpeg.
 Plafonul: OPENVIGIL_JOB_FIRE (implicit jumatate din nuclee, cel putin 2, cel mult 4).
+Tot aici plafonul firelor de calcul pe CPU din procesul ai (`fire_ai`, OPENVIGIL_AI_FIRE): o
+singura formula pentru OpenMP/MKL, sesiunile ONNX si torch cand un model cade pe procesor.
 """
 import os
 import shutil
@@ -14,13 +16,22 @@ import shutil
 NICE = 10
 
 
-def fire():
-    """Firele unei lucrari grele (ffmpeg sau incarcatoare de date)."""
+def _plafon(var):
     try:
-        n = int(os.environ.get("OPENVIGIL_JOB_FIRE") or 0)
+        n = int(os.environ.get(var) or 0)
     except ValueError:
         n = 0
     return n if n > 0 else max(2, min(4, (os.cpu_count() or 4) // 2))
+
+
+def fire():
+    """Firele unei lucrari grele (ffmpeg sau incarcatoare de date)."""
+    return _plafon("OPENVIGIL_JOB_FIRE")
+
+
+def fire_ai():
+    """Firele de calcul pe CPU ale procesului ai (inferenta grea e pe GPU)."""
+    return _plafon("OPENVIGIL_AI_FIRE")
 
 
 def prefix():

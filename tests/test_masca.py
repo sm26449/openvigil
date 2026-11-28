@@ -25,3 +25,19 @@ def test_filtru_ffmpeg():
     assert v == ("drawbox=x=iw*0.1:y=ih*0.2:w=iw*0.3:h=ih*0.4:color=black:t=fill,"
                  "drawbox=x=iw*0.0:y=ih*0.0:w=iw*0.5:h=ih*0.5:color=black:t=fill")
     assert " " not in v                     # go2rtc refuza sursele cu spatii
+
+
+def test_go2rtc_are_masca_si_pe_procesor(tmp_path, monkeypatch):
+    """Fara NVENC, HD-ul si redarea folosesc mc<id> (libx264), nu imaginea nemascata (audit P-14)."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    import gen_go2rtc
+    cam = {"id": 5, "name": "Poarta", "ip": "192.0.2.5", "user": "u", "pass": "p", "vendor": "hik",
+           "mask": [[0.1, 0.1, 0.3, 0.3]]}
+    monkeypatch.setattr(gen_go2rtc, "load_ext", lambda: [cam])
+    monkeypatch.setattr(gen_go2rtc, "OUT", str(tmp_path / "go2rtc.yaml"))
+    text = open(gen_go2rtc.generate()).read()
+    assert "  m5: " in text and "h264_nvenc" in text.split("  m5: ")[1].splitlines()[0]
+    for nume in ("mc5", "mc5s05", "mc5s2"):
+        linie = text.split(f"  {nume}: ")[1].splitlines()[0]
+        assert "libx264" in linie and "drawbox" in linie
+    assert "  mc5s4: " not in text                   # pe procesor redarea merge cel mult 2x

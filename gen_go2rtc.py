@@ -47,6 +47,8 @@ OUT = os.path.join(HERE, "data", "go2rtc.yaml")
 
 NVENC = ("-c:v h264_nvenc -profile:v main -pix_fmt yuv420p -preset p4 -rc vbr -cq 20 "
          "-b:v 0 -maxrate 16M -bufsize 32M -bf 0 -g 25")
+# codarea pe procesor pentru HD live (vezi h264cpu mai jos): aceeasi si pentru masca fara placa
+X264 = "-c:v libx264 -preset ultrafast -tune zerolatency -x264-params repeat-headers=1 -crf 24 -g 15 -bf 0"
 
 
 
@@ -141,8 +143,7 @@ def generate():
         # SPS/PPS in-band inaintea FIECARUI keyframe: fara ele, un consumer MSE care prinde
         # stream-ul intre anteturi nu-si initializeaza decoder-ul si arata GRI persistent
         # (nu doar la pornire). -g 15 = keyframe la ~1s -> re-sincronizare rapida.
-        '  h264cpu: "-c:v libx264 -preset ultrafast -tune zerolatency'
-        ' -x264-params repeat-headers=1 -crf 24 -g 15 -bf 0"',
+        f'  h264cpu: "{X264}"',
         "streams:",
     ]
     # Toate camerele vin din registrul unic (data/cameras.json), accesate DIRECT.
@@ -169,11 +170,15 @@ def generate():
     # template-urile stau in sectiunea `ffmpeg:` (inaintea lui `streams:`), altfel go2rtc
     # le-ar lua drept fluxuri `exec:` si ar da „Unable to choose an output format for 'm5'"
     sablon = []
+    # m<id> pe NVENC; mc<id> pe procesor, cand placa lipseste sau NVENC a cazut: fara ele, HD-ul si
+    # redarea aratau imaginea NEMASCATA exact atunci (audit P-14). Pe procesor redarea merge pana la 2x.
     for cid, vf in mascate.items():
-        sablon.append(f'  m{cid}: "-vf {vf} {NVENC}"')
-        for suf, pts in (("05", "setpts=PTS*2"), ("2", "setpts=PTS/2"),
-                         ("4", "setpts=PTS/4"), ("8", "setpts=PTS/8,fps=25")):
-            sablon.append(f'  m{cid}s{suf}: "-vf {pts},{vf} -an {NVENC}"')
+        for pre, enc, viteze in (("m", NVENC, ("05", "2", "4", "8")), ("mc", X264, ("05", "2"))):
+            sablon.append(f'  {pre}{cid}: "-vf {vf} {enc}"')
+            for suf, pts in (("05", "setpts=PTS*2"), ("2", "setpts=PTS/2"),
+                             ("4", "setpts=PTS/4"), ("8", "setpts=PTS/8,fps=25")):
+                if suf in viteze:
+                    sablon.append(f'  {pre}{cid}s{suf}: "-vf {pts},{vf} -an {enc}"')
     i_streams = next(i for i, ln in enumerate(lines) if ln.strip() == "streams:")
     lines[i_streams:i_streams] = sablon
     for cam in cams:
