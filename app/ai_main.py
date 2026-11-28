@@ -33,8 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _FIRE = os.environ.get("OPENVIGIL_AI_FIRE") or str(max(2, min(4, (os.cpu_count() or 4) // 2)))
 for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
     os.environ.setdefault(_k, _FIRE)
-# substream-urile camerelor (sub 1 MP) se decodeaza lejer pe un fir; doua pentru rezerva
-os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "threads;2")
+# (decodorul video se limiteaza la deschiderea fluxului: CAP_PROP_N_THREADS in ai_track / track)
 # Arenele glibc: implicit pana la 8 x nuclee (448 pe statie), cate una pe firul care aloca; cu sute
 # de fire care aloca imagini, memoria se fragmenteaza si RSS-ul tot creste (masurat: 4 GB dupa
 # pornire, 17 GB dupa 9 ore). Limita se pune inainte sa existe fire; OPENVIGIL_AI_ARENE suprascrie.

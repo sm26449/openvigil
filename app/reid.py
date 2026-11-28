@@ -61,6 +61,8 @@ def _get_sess():
     global _sess
     with _lock:
         if _sess is None:
+            import faces
+            faces.limiteaza_fire_onnx()
             import onnxruntime as ort
             _sess = ort.InferenceSession(MODEL_PATH,
                                          providers=["CPUExecutionProvider"])

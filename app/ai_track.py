@@ -262,7 +262,9 @@ class FrameReader(threading.Thread):
         cv2.setNumThreads(2)   # fondul propriu al OpenCV (resize, conversii; global pe proces): nu cate un fir pe nucleu
         url = RTSP.format(cam_id=self.cam_id)
         while not self.stop_flag:
-            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+            # decodorul pe 2 fire: implicit OpenCV/FFmpeg pornea ~71 de fire PE FLUX (masurat; 18 camere =
+            # ~1200 de fire care se bat pe nuclee). Un substream se decodeaza lejer pe 2.
+            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 2])
             if not cap.isOpened():
                 cap.release()
                 time.sleep(10)

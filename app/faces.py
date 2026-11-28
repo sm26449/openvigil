@@ -63,16 +63,45 @@ def enabled():
     return bool(settings.get("face_enabled"))
 
 
+def limiteaza_fire_onnx():
+    """Fiecare sesiune onnxruntime isi face un fond de fire cat numarul de nuclee si ignora
+    OMP_NUM_THREADS: cu cele 10 sesiuni ale procesului ai (Face ID 5, anti-spoof 2, LPR 2, re-ID 1)
+    asta insemna peste 1000 de fire pe statia cu 56 de nuclee. Inferenta lor e pe GPU (re-ID pe CPU,
+    mic): fondul se limiteaza la OPENVIGIL_AI_FIRE (implicit ca in ai_main). Se aplica o data, chiar
+    inainte de crearea primelor sesiuni, dupa torch (ordinea importurilor ramane cea de pana acum)."""
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        return
+    init = ort.InferenceSession.__init__
+    if getattr(init, "_ov_limitat", False):
+        return
+    n = int(os.environ.get("OPENVIGIL_AI_FIRE") or max(2, min(4, (os.cpu_count() or 4) // 2)))
+
+    def _init(self, path_or_bytes, sess_options=None, *a, **kw):
+        so = sess_options if sess_options is not None else ort.SessionOptions()
+        if not so.intra_op_num_threads:
+            so.intra_op_num_threads = n
+        if not so.inter_op_num_threads:
+            so.inter_op_num_threads = 1
+        init(self, path_or_bytes, so, *a, **kw)
+    _init._ov_limitat = True
+    ort.InferenceSession.__init__ = _init
+
+
 def gpu_providers():
     """(provideri ONNX, ctx_id) — CUDA cand exista, altfel CPU. Importul torch nu e
     decorativ: el incarca librariile cuDNN din pachetele nvidia-*, fara de care
-    providerul CUDA al onnxruntime nu porneste."""
+    providerul CUDA al onnxruntime nu porneste. Toate sesiunile onnx trec pe aici inainte
+    de creare, deci aici se limiteaza si fondul lor de fire."""
     try:
         import torch
-        if torch.cuda.is_available():
-            return ["CUDAExecutionProvider", "CPUExecutionProvider"], 0
+        cuda = torch.cuda.is_available()
     except Exception:
-        pass
+        cuda = False
+    limiteaza_fire_onnx()
+    if cuda:
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"], 0
     return ["CPUExecutionProvider"], -1
 
 
