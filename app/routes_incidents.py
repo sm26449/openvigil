@@ -31,13 +31,93 @@ bp = Blueprint("incidents", __name__)
 @bp.route("/api/incidents")
 def api_incidents():
     """Coada de incidente (sev>=atentie), prioritizate, cu starea de tratare.
-    ?noi=1 doar cele netratate. Filtrata pe camerele vizibile (operator/viewer)."""
+    ?noi=1 doar cele netratate; ?acasa=1 oamenii coborati sub prag doar de modul „acasa”
+    (incidents.coborate_acasa). Filtrata pe camerele vizibile (operator/viewer)."""
     vis = _visible_ids()
+    # un singur calcul al cozii (jurnal + severitate + stare) pentru lista SI numaratoare
+    fereastra = {}
+    toate = incidents_mod.feed(limit=None, visible=vis, info=fereastra)
+    if request.args.get("acasa"):
+        lista = incidents_mod.coborate_acasa(visible=vis)
+    elif request.args.get("propuse"):
+        if (current_user() or {}).get("role") != "admin":
+            return jsonify({"error": t("doar administratorul aprobă")}), 403
+        lista = incidents_mod.propuneri(visible=vis)
+    else:
+        lista = [e for e in toate if e["stare"] == "nou"] if request.args.get("noi") else toate
+    pagina = lista[:min(480, max(1, request.args.get("limit", 60, type=int)))]
+    counts = incidents_mod.counts(visible=vis, toate=toate)
+    counts["complet"] = not fereastra.get("plin")      # altfel: „N” = din cele mai noi, nu toata coada
+    counts["de_la"] = fereastra.get("de_la", "")
+    if (current_user() or {}).get("role") == "admin":
+        counts["propuse"] = len(incidents_mod.propuneri(visible=vis))   # aceeasi lista ca filtrul
     return jsonify({
-        "incidente": incidents_mod.feed(
-            limit=min(120, max(1, request.args.get("limit", 60, type=int))),
-            doar_noi=bool(request.args.get("noi")), visible=vis),
-        "counts": incidents_mod.counts(visible=vis)})
+        "incidente": incidents_mod.adauga_poze(pagina),
+        "counts": counts})
+
+
+@bp.route("/api/incidents/precizie")
+def api_incidents_precizie():
+    """?zile=30 — cat de des are dreptate un incident, pe tip si pe camera, din verdictele omului
+    (triaj + ✓/✕ de pe Telegram). Pe camerele vizibile ale contului."""
+    zile = request.args.get("zile", 30, type=int)
+    return jsonify(incidents_mod.precizie(zile=zile, visible=_visible_ids()))
+
+
+@bp.route("/api/rezumat/absenta")
+def api_rezumat_absenta():
+    """?de_la=<epoch> — „Cât ai lipsit”: incidentele grupate, cine a venit, camerele cazute
+    de la ultima vizita pe dispozitivul respectiv (cel mult 7 zile). Filtrat pe camerele contului."""
+    import absenta
+    de_la = request.args.get("de_la", type=float)
+    if not de_la:
+        return jsonify({"error": t("lipsește momentul ultimei vizite")}), 400
+    return jsonify(absenta.rezumat(de_la, visible=_visible_ids()))
+
+
+@bp.route("/api/incidents/stare-bloc", methods=["POST"])
+def api_incident_state_bloc():
+    """Body: {ids: [...], stare: confirmat|fals|nou}. Triajul pe grupuri: zeci de episoade
+    aproape identice de pe aceeasi camera se trateaza dintr-un clic. Doar incidentele pe care
+    contul le vede (aceeasi regula ca la unul singur, SEC-06)."""
+    body = request.get_json(silent=True) or {}
+    ids, stare = body.get("ids") or [], body.get("stare")
+    if not isinstance(ids, list) or not ids or len(ids) > 500:
+        return jsonify({"error": t("lista de incidente lipsește sau e prea lungă")}), 400
+    vis = _visible_ids()
+    # si cele din triajul „Acasa” (coborate doar de mod): altfel un grup de acolo dadea 404
+    cunoscute = {e["id"]: e.get("cam") for e in incidents_mod.feed(limit=None, visible=vis)}
+    cunoscute.update({e["id"]: e.get("cam") for e in incidents_mod.coborate_acasa(visible=vis)})
+    permise = [i for i in ids if isinstance(i, str) and i in cunoscute]
+    if not permise:
+        return jsonify({"error": t("nu există")}), 404
+    try:
+        u = current_user() or {}
+        n = incidents_mod.set_state_bloc(permise, stare, who=u.get("user"), rol=u.get("role"))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    audit.log("incidente " + str(stare), t("{n} incidente", n=n))
+    return jsonify({"ok": True, "n": n, "ignorate": len(ids) - len(permise)})
+
+
+@bp.route("/api/incidents/aproba", methods=["POST"])
+def api_incidents_aproba():
+    """Body: {ids: [...], revs: {id: revizie}, aproba: true|false}. Doar adminul (garda): verdictele
+    operatorului intra in filtrul invatat abia acum (aprobare) sau raman doar stare de triaj
+    (respingere). Revizia e cea afisata: o propunere schimbata intre timp -> `depasite`, 409 daca
+    nu s-a putut rezolva nimic (audit Codex N02)."""
+    body = request.get_json(silent=True) or {}
+    ids, revs = body.get("ids") or [], body.get("revs")
+    if not isinstance(ids, list) or not ids or len(ids) > 500 or not all(isinstance(i, str) for i in ids):
+        return jsonify({"error": t("lista de incidente lipsește sau e prea lungă")}), 400
+    if not isinstance(revs, dict):
+        return jsonify({"error": t("lipsește revizia propunerilor afișate")}), 400
+    da = bool(body.get("aproba", True))
+    n, depasite = incidents_mod.aproba(ids, (current_user() or {}).get("user"), da=da, revs=revs)
+    audit.log("propuneri filtru " + ("aprobate" if da else "respinse"), t("{n} incidente", n=n))
+    if depasite and not n:
+        return jsonify({"error": t("propunerile s-au schimbat între timp"), "n": 0, "depasite": depasite}), 409
+    return jsonify({"ok": True, "n": n, "depasite": depasite})
 
 
 @bp.route("/api/incidents/<eid>/stare", methods=["POST"])
@@ -52,7 +132,8 @@ def api_incident_state(eid):
             return jsonify({"error": t("nu există")}), 404
     stare = (request.get_json(silent=True) or {}).get("stare")
     try:
-        st = incidents_mod.set_state(eid, stare, who=(current_user() or {}).get("user"))
+        u = current_user() or {}
+        st = incidents_mod.set_state(eid, stare, who=u.get("user"), rol=u.get("role"))
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     audit.log("incident " + str(stare), eid)
@@ -221,7 +302,7 @@ def _job_dosar(job):
                 "fisier": fn, "cam": ch, "camera": cam.get("name"),
                 "start": p["start"], "end": p["end"], "nota": p.get("nota"),
                 "sha256": sha, "octeti": os.path.getsize(out)})
-            fisiere.append((out, fn))
+            fisiere.append((out, fn, ch))
         # Integritatea dosarului: nu livram un ZIP „gata" fara niciun clip. Daca omul avea
         # probe de redat (nu doar sarite din lipsa de acces) dar niciuna n-a iesit, esuam explicit
         # in loc sa dam un ZIP numai cu manifestul (audit #7). Daca unele au iesit si altele nu,
@@ -238,15 +319,17 @@ def _job_dosar(job):
         zpath = job.cale("zip")
         with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as z:
             z.write(man_path, "manifest.json")
-            for out, fn in fisiere:
+            for out, fn, _ch in fisiere:
                 z.write(out, fn)
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
     audit.log("caz exportat", c["titlu"], who=job.creat_de)
     slug = re.sub(r"[^\w-]", "_", c["titlu"])[:40]
     job.fisier(zpath, f"caz_{slug}.zip", "application/zip")
+    # camerele care chiar sunt in ZIP: descarcarea le reverifica pe toate (audit S5) — lista
+    # descrie artefactul produs, nu dosarul, care se poate schimba intre timp
     return {"probe": reusite, "din": incercate, "partial": reusite < incercate,
-            "octeti": os.path.getsize(zpath)}
+            "octeti": os.path.getsize(zpath), "camere": sorted({ch for _o, _f, ch in fisiere})}
 
 
 jobs.register("dosar", _job_dosar)

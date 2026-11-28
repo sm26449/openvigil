@@ -22,6 +22,7 @@ corecturile din 2.0.16 le-au rezolvat — ca să rămână rezolvate la fiecare 
 | L2 | Enter pe un control din dală **nu** deschide HD (doar dala însăși, cu focus) |
 | T1 | „Contul meu" e buton real, focusabil de la tastatură |
 | C4 | lista de camere la 390px nu depășește ecranul |
+| PI | aplicația instalată pe telefon (`display-mode: standalone` + marginile sigure ale unui iPhone emulate prin CDP), în picioare și culcat: niciun control sub notch, bara de stare sau bara „home”, pe ecrane, foaia „Mai mult”, HD și un modal pe tot ecranul |
 
 ```bash
 cd tests

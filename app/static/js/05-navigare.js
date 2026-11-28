@@ -21,29 +21,78 @@ const VIEWS = ['live', 'harta', 'ev', 'pb', 'ai', 'cams', 'set'];
 const EV_PANES = { inc: loadIncidents, jurnal: loadJournal, poze: loadAlarms };
 const EV_ALIAS = { inc: 'inc', al: 'poze' };
 let evPane = 'inc';
+let ecranAnterior = null;
 function show(view, updateHash = true) {
   if (EV_ALIAS[view]) { showEv(EV_ALIAS[view], updateHash); return; }
   for (const v of VIEWS) {
     $('#' + v).classList.toggle('hidden', view !== v);
     $('#tab-' + v).classList.toggle('active', view === v);
+    if (view === v) $('#tab-' + v).setAttribute('aria-current', 'page'); else $('#tab-' + v).removeAttribute('aria-current');
   }
+  titluPagina(view);
+  // un ecran nou incepe de sus: derularea ramasa de pe ecranul anterior il deschidea la jumatate,
+  // cu bara de instrumente ascunsa sub antetul lipit (audit UX 2026-11-14, D5)
+  if (view !== ecranAnterior) { ecranAnterior = view; window.scrollTo(0, 0); }
   if (view !== 'cams') closeCamPanel();   // panoul de administrare a camerei nu ramane peste alt ecran (audit C3)
   if (view === 'harta') loadHarta();
-  if (updateHash) setHash(view === 'pb' && pbDate !== null ? pbHash() : view === 'ev' ? '#ev/' + evPane : '#' + view);
+  if (updateHash) {
+    const ecranVechi = (location.hash.slice(1).split('/')[0]) || 'live';
+    setHash(view === 'pb' && pbDate !== null ? pbHash() : view === 'ev' ? '#ev/' + evPane : '#' + view,
+      (EV_ALIAS[ecranVechi] ? 'ev' : ecranVechi) !== view);
+  }
 }
+// titlul ferestrei spune unde esti (istoric, file, cititor de ecran) — era „OpenVigil" peste tot
+function titluPagina(view) {
+  const eticheta = (el) => (el?.querySelector('span')?.textContent || el?.textContent || '').trim();
+  let nume = eticheta($('#tab-' + view));
+  if (view === 'ev') { const p = document.querySelector('#ev-nav button.on'); if (p) nume += ' — ' + p.textContent.trim(); }
+  // doar textul propriu al titlului (fara insigna de versiune din <sup>)
+  const sistem = ([...($('#nume-sistem')?.childNodes || [])].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim()) || 'OpenVigil';
+  document.title = nume ? `${nume} · ${sistem}` : sistem;
+}
+// „Sari la continut": focus pe zona principala fara sa schimbe adresa (#continut nu e un ecran)
+$('.sari-continut') && ($('.sari-continut').onclick = (e) => { e.preventDefault(); $('#continut').focus(); });
 function showEv(pane, updateHash = true) {
   if (!EV_PANES[pane] || (pane === 'inc' && !CAN_ACT)) pane = CAN_ACT ? 'inc' : 'jurnal';
   evPane = pane;
-  for (const b of document.querySelectorAll('#ev-nav button')) b.classList.toggle('on', b.dataset.evpane === pane);
+  for (const b of document.querySelectorAll('#ev-nav button')) {
+    b.classList.toggle('on', b.dataset.evpane === pane);
+    b.setAttribute('aria-selected', b.dataset.evpane === pane ? 'true' : 'false');
+  }
   for (const el of document.querySelectorAll('#ev .ev-pane')) el.classList.toggle('hidden', el.id !== { inc: 'inc', jurnal: 'evjurnal', poze: 'al' }[pane]);
   show('ev', updateHash);
   EV_PANES[pane]();
 }
 const evPaneVisible = (pane) => !$('#ev').classList.contains('hidden') && evPane === pane;
+// #ev-nav e tablist: copiii trebuie sa fie tab-uri, cu panoul lor (audit UX A4)
+for (const b of document.querySelectorAll('#ev-nav button')) {
+  b.setAttribute('role', 'tab');
+  b.setAttribute('aria-controls', { inc: 'inc', jurnal: 'evjurnal', poze: 'al' }[b.dataset.evpane]);
+  b.setAttribute('aria-selected', b.classList.contains('on') ? 'true' : 'false');
+}
+for (const id of ['inc', 'evjurnal', 'al']) $('#' + id)?.setAttribute('role', 'tabpanel');
+// sagetile muta intre tab-urile oricarui tablist (modelul ARIA; Home/End la capete)
+document.addEventListener('keydown', (e) => {
+  const tab = e.target.closest?.('[role="tab"]');
+  const lista = tab && tab.closest('[role="tablist"]');
+  if (!lista || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+  const toate = [...lista.querySelectorAll('[role="tab"]')].filter((x) => x.offsetParent !== null);
+  const i = toate.indexOf(tab);
+  if (i < 0) return;
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? toate.length - 1
+    : (i + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1) + toate.length) % toate.length;
+  e.preventDefault(); e.stopPropagation();
+  toate[j].focus(); toate[j].click();
+}, true);
+// in randurile de taburi derulabile (telefon), tabul ales intra in vedere
+document.addEventListener('click', (e) => {
+  const tab = e.target.closest?.('[role="tab"]');
+  if (tab) tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+});
 $('#ev-nav').onclick = (e) => { const b = e.target.closest('button[data-evpane]'); if (b) showEv(b.dataset.evpane); };
 /* ---------- telefon: bara de jos cu 4 taburi + „Mai mult”; restul antetului intra in foaie ----------
    Elementele sunt ACELEASI (handlerele raman), doar se muta in DOM dupa latime. */
-const navMobil = window.matchMedia('(max-width: 760px)');
+const navMobil = window.matchMedia('(max-width: 1100px), (max-height: 500px)');   // acelasi prag ca CSS (audit UX D4)
 const IN_FOAIE = ['tab-harta', 'tab-ai', 'tab-set', 'tab-stare', 'tab-program', 'add-cam', 'q-global', 'quick-links', 'user-chip', 'status'];
 const navAcasa = {};   // id -> [parinte, urmatorul frate] ca sa le punem inapoi
 function asazaNav() {
@@ -89,7 +138,13 @@ asazaNav();
 /* ---------- rutare pe hash: #live, #inc, #pb/<cam>/<zi>/<sec>, #hd/<cam> ----------
    Adresa spune unde esti, deci se poate trimite (Telegram: "vezi aici") si deschide direct
    momentul; Inapoi pe telefon inchide overlay-ul HD in loc sa iasa din aplicatie. */
-function setHash(h) { if (location.hash !== h) history.replaceState(history.state, '', h); }
+const DOAR_ADMIN = ['ai', 'cams', 'set'];   // ecranele de configurare (tab-urile lor sunt ascunse non-adminilor)
+// nou=true: o schimbare de ECRAN facuta de om intra in istoric (Inapoi revine la ecranul anterior,
+// si in PWA); pozitia in redare, filtrele si subpaginile doar inlocuiesc adresa (audit UX U15)
+function setHash(h, nou = false) {
+  if (location.hash === h) return;
+  if (nou) history.pushState(null, '', h); else history.replaceState(history.state, '', h);
+}
 function pbHash() { return `#pb/${$('#pb-cam').value}/${pbDate}/${Math.floor(pbPos || 0)}`; }
 let routing = false;
 async function routeHash() {
@@ -102,11 +157,26 @@ async function routeHash() {
     if (view === 'hd' && a) {
       const cam = S.cameras.find((x) => x.id === +a);
       show('live', false);
+      // camera stearsa sau nevazuta de cont: spunem de ce ramai pe Live (audit UX V08)
+      if (!cam) { setHash('#live'); toast(t('Camera din legătură nu e disponibilă pentru acest cont.'), true); return; }
       if (cam && (!hdCam || hdCam.id !== cam.id)) openHD(cam, true);
       return;
     }
     if (view === 'ev' || EV_ALIAS[view]) { showEv(EV_ALIAS[view] || a || evPane, false); return; }
+    if (view === 'program') {   // fereastra de program (admin), si din legatura
+      setHash('#live'); show('live', false);
+      if (ADMIN) openProgram(); else toast(t('Programul e doar pentru administrator. Ești pe Live.'), true);
+      return;
+    }
     if (!VIEWS.includes(view)) return;
+    // o legatura primita de la un admin (#set/notif, #ai/config, #cams) deschidea pentru operator /
+    // viewer scheletul formularelor de administrare; serverul refuza oricum scrierile, dar ecranul
+    // nu spunea de ce e gol (audit UX 2026-11-27 U05)
+    if (!ADMIN && DOAR_ADMIN.includes(view)) {
+      setHash('#live'); show('live', false);
+      toast(t('Ecranul din legătură e doar pentru administrator. Ești pe Live.'), true);
+      return;
+    }
     if (view !== 'pb') {
       show(view, false); initView(view);   // deep-link: arata SI initializeaza ecranul
       // subpagina din adresa (audit T3): #ai/<pane>, #set/<pane> — activam tab-ul respectiv
@@ -117,7 +187,12 @@ async function routeHash() {
     }
     if (view === 'pb' && a) {
       show('pb', false);
-      if (!$('#pb-cam').querySelector(`option[value="${+a}"]`)) return;
+      if (!$('#pb-cam').querySelector(`option[value="${+a}"]`)) {
+        // camera stearsa sau nevazuta de acest cont: spunem de ce, si aratam ziua primei camere (U16)
+        toast(t('Înregistrarea din legătură nu e disponibilă pentru acest cont. Alege o cameră din listă.'), true);
+        setHash('#pb'); initView('pb');
+        return;
+      }
       const zi = b && /^\d{4}-\d{2}-\d{2}$/.test(b) ? b : localDay();
       const sec = c !== undefined ? Math.max(0, Math.min(86399, +c || 0)) : null;
       // aceeasi redare deja pe ecran (Inapoi dupa HD): nu repornim fluxul
@@ -135,6 +210,8 @@ window.addEventListener('hashchange', routeHash);
 window.addEventListener('popstate', (e) => {
   if (S.popIgnora) { const r = S.popIgnora; S.popIgnora = null; r(); return; }   // back()-ul din closeHD
   if (hdCam && !(e.state && e.state.hd)) { closeHD(true); return; }
+  // fisa (dialog nativ) nu ramane deschisa peste ecranul la care te-a dus Inapoi (audit UX V07)
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
   routeHash();
 });
 /* ---------- taste: Esc inchide orice overlay, sagetile rotesc camera in HD ----------
@@ -144,13 +221,16 @@ window.addEventListener('popstate', (e) => {
    opritorul de siguranta de 4 s; doar cand nu scrii intr-un camp. */
 const OVERLAY_CLOSE = [['#mask-overlay', '#mask-close'], ['#heat-overlay', '#heat-close'], ['#reg-overlay', '#reg-close'],
   ['#zone-overlay', '#zone-close'], ['#count-overlay', '#count-close'], ['#addcam-overlay', '#addcam-cancel'],
-  ['#cases-modal', '#cases-close'], ['#digest-modal', '#digest-close'], ['#clip-modal', '#clip-close'], ['#ph-overlay', '#ph-close'],
+  ['#cases-modal', '#cases-close'], ['#digest-modal', '#digest-close'], ['#prec-modal', '#prec-close'], ['#clip-modal', '#clip-close'], ['#ph-overlay', '#ph-close'],
   ['#exports-modal', '#exports-close'], ['#health-overlay', '#health-close'],
-  ['#program-overlay', '#program-close']];
+  ['#program-overlay', '#program-close'], ['#harta-cal', '#harta-cal-close']];
+// se inchid cu Esc, dar NU sunt modale (MODALE de mai jos ar ineria fundalul): panoul camerei e un
+// sertar lateral — din lista se poate trece direct la alta camera cat timp e deschis
+const ESC_INCHIDE = [['#cam-panel', '#cam-panel-close'], ['#harta-card', '#harta-card-x']];
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;           // si din campurile formularului (focusul e in overlay)
   if (meDlg && meDlg.open) return;                      // dialogul nativ se inchide singur
-  for (const [ov, btn] of OVERLAY_CLOSE) {
+  for (const [ov, btn] of [...OVERLAY_CLOSE, ...ESC_INCHIDE]) {
     const el = $(ov);
     if (el && !el.classList.contains('hidden')) { const b = $(btn); if (b) b.click(); return; }
   }
@@ -334,11 +414,10 @@ async function loadLinks() {
     const mk = (txt, url, title) =>
       html`<a href="${url}" target="_blank" title="${title || url}">${txt}</a>`;
     // l.nvr lipseste cand NVR-ul e retras (Setari -> Sistem): nu-l mai aratam nicaieri
+    // statusul fluxurilor e in Sanatate; interfata go2rtc nu mai e publicata prin releu (audit S2)
     $('#quick-links').innerHTML = html`${
-      mk(html`${icon('tools')} go2rtc`, l.go2rtc, t('Motorul de streaming (statusul fluxurilor)'))} ${
       l.nvr ? mk(html`${icon('server')} NVR`, l.nvr, t('Interfata NVR-ului Hikvision')) : ''}`;
     const rows = [
-      [html`${icon('tools')} ${t('go2rtc — statusul fluxurilor video')}`, l.go2rtc],
       ...(l.nvr ? [[html`${icon('server')} ${t('NVR Hikvision (16 camere)')}`, l.nvr]] : []),
       ...l.cameras.map((c) => [html`${icon('camera')} ${t('{name} — interfața camerei', { name: c.name })}`, c.url]),
     ];
@@ -351,11 +430,13 @@ pollPulse();
 // panoul de incidente: badge + alarma la critic nou, verificat global la 6s
 if (CAN_ACT) {
   refreshIncBadge();
-  setInterval(() => { if (!document.hidden) refreshIncBadge(); }, 6000);
-  // reincarca lista cat timp esti in tabul Incidente — nedistructiv (nu reconstruieste daca
-  // nimic nu s-a schimbat, pastreaza scroll + paginarea)
+  // o singura sondare la 6 s: cu lista „de tratat” deschisa, raspunsul ei tine si insigna
+  // (inainte doua cereri grele in paralel, care se adunau cand serverul era lent — U03).
+  // Lista se reincarca nedistructiv (nu se reconstruieste daca nimic nu s-a schimbat).
   setInterval(() => {
-    if (!document.hidden && evPaneVisible('inc')) loadIncidents(true);
+    if (document.hidden) return;
+    // lista deschisa (pe orice filtru) tine si insigna; altfel doar insigna
+    if (evPaneVisible('inc')) loadIncidents(true); else refreshIncBadge();
   }, 6000);
 } else {
   // viewerul nu face triaj: sub-panoul "De tratat" dispare, Evenimente se deschide pe Jurnal

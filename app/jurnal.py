@@ -235,6 +235,38 @@ def query(limit=200, tip=None, cam=None, day=None, min_sev=None, since=None, unt
     return out
 
 
+def camera_evenimentului(eid):
+    """(gasit, camera) pentru evenimentul cu id-ul dat — cautare directa dupa id, nu intr-o
+    fereastra de evenimente recente (autorizarea unui incident nu depinde de cate evenimente
+    informative au venit intre timp, audit F2)."""
+    _init()
+    with db.conn() as c:
+        r = c.execute("SELECT cam FROM events WHERE id = %s LIMIT 1", (str(eid),)).fetchone()
+    return (r is not None), (r[0] if r else None)
+
+
+def dupa_id(ids):
+    """Evenimentele cu id-urile date (dictionare plate, ca la query); ordinea nu e garantata."""
+    ids = [str(i) for i in ids or []]
+    if not ids:
+        return []
+    _init()
+    with db.conn() as c:
+        rows = c.execute("SELECT id, t, tip, sev, cam, date, ts FROM events WHERE id = ANY(%s)",
+                         (ids,)).fetchall()
+    out = []
+    for id_, t, tip_, sev, cam_, date, ts in rows:
+        e = {"id": id_, "t": t, "tip": tip_, "sev": sev, "ts": ts}
+        if cam_ is not None:
+            e["cam"] = cam_
+        try:
+            e.update(json.loads(date))
+        except ValueError:
+            pass
+        out.append(e)
+    return out
+
+
 def stats():
     """{evenimente, cel_mai_vechi, cel_mai_nou, mb} — pentru pagina Stare."""
     _init()

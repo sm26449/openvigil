@@ -14,6 +14,13 @@ if [ ! -w data ]; then
   echo "Pe gazda: chown PUID:PGID din .env pe DATA_DIR (sau ruleaza install.sh), apoi porneste din nou." >&2
   exit 1
 fi
+# directoarele montate separat (RECORDINGS_DIR, SNAPSHOTS_DIR... din .env): un director creat de
+# Docker ca root nu e scriibil, iar aplicatia ar pierde in tacere pozele / exemplele de acolo
+for d in recordings arhiva backup snapshots scena semantic dataset finetune faces; do
+  if [ -d "data/$d" ] && [ ! -w "data/$d" ]; then
+    echo "AVERTISMENT: data/$d nu e scriibil de $(id -u):$(id -g) (variabila $(echo "$d" | tr a-z A-Z)_DIR din .env sau subdirectorul din DATA_DIR): chown PUID:PGID pe gazda." >&2
+  fi
+done
 
 case "${1:-web}" in
   web)    exec venv/bin/python app/server_main.py ;;

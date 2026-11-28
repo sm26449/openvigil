@@ -61,6 +61,8 @@ def _get_sess():
     global _sess
     with _lock:
         if _sess is None:
+            import faces
+            faces.limiteaza_fire_onnx()
             import onnxruntime as ort
             _sess = ort.InferenceSession(MODEL_PATH,
                                          providers=["CPUExecutionProvider"])
@@ -181,7 +183,7 @@ def sample(tracker, frame, now):
     import track
     due = []
     for tid, t in tracker.tracks.items():
-        if (t["lbl"] != "person" or t["n"] < track.MIN_FRAMES
+        if (t["lbl"] != "person" or not track.confirmat(t)
                 or now - t.get("reid_t", 0.0) < PAS or "nbox" not in t):
             continue
         t["reid_t"] = now

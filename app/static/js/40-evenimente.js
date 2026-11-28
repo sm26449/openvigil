@@ -4,7 +4,8 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, CAN_ACT, DET_RO, EV_RO, bindMore, clipReady, esc, html, icon, lista, raw, runJob, t, toast } from './00-core.js';
+import { openSemanticReview } from './49-semantic-review.js';
+import { $, CAN_ACT, DET_RO, EV_RO, ME, bindMore, citesteJson, clipReady, esc, html, icon, lista, numeCam, raw, runJob, t, toast } from './00-core.js';
 import { evPane, show, showEv } from './05-navigare.js';
 import { popupTile, post } from './10-live.js';
 import { closeHD } from './20-hd.js';
@@ -19,6 +20,8 @@ let incFilter = 'noi';
    insemnau 16 ecrane de derulat pe telefon). Ordinea ramane cea de prioritate (critic sus). */
 const INC_PAS = 30;
 let incToate = [], incArat = 0, incRand = null, incObs = null, incSig = '';
+let incLimit = 60, incTotal = 0;
+const INC_LIMIT_MAX = 480;
 function cand(ts) {
   // „18:57:16” azi, „ieri 18:57”, altfel „23.10 18:57” — ca sa stii dintr-o privire cat de vechi e
   const zi = ts.slice(0, 10), ora = ts.slice(11, 19);
@@ -34,11 +37,19 @@ function arataInc() {
   const felie = incToate.slice(incArat, incArat + INC_PAS);
   const frag = document.createElement('div');
   frag.className = 'inc-felie';
-  frag.innerHTML = html`${felie.map(incRand)}`;
+  frag.innerHTML = html`${felie.map((u) => (u.grup ? incGrupRand(u) : incRand(u)))}`;
   list.appendChild(frag);
   leagaInc(frag);
   incArat += felie.length;
   const ramase = incToate.length - incArat;
+  if (ramase <= 0 && incTotal > incToate.reduce((a, u) => a + (u.grup ? u.grup.length : 1), 0) && incLimit < INC_LIMIT_MAX) {
+    const srv = document.createElement('button');
+    srv.className = 'inc-mai';
+    srv.type = 'button';
+    srv.textContent = t('Încarcă mai multe incidente');
+    srv.onclick = () => { incLimit = Math.min(INC_LIMIT_MAX, incLimit + 120); incSig = ''; loadIncidents(); };
+    list.appendChild(srv);
+  }
   if (ramase > 0) {
     const mai = document.createElement('button');
     mai.className = 'inc-mai';
@@ -53,9 +64,82 @@ function arataInc() {
     }
   }
 }
+/* Grupuri in triaj: 3+ incidente de pe aceeasi camera, de acelasi tip/severitate/stare, la
+   cel mult 30 min unul de altul, devin un singur card cu actiuni pe toate (233 de „Episod de
+   prezență” identice de pe o camera se tratau unul cate unul — audit UX-F). */
+const GRUP_MIN = 3, GRUP_GOL = 1800;
+function grupeazaInc(lista) {
+  const sec = (e) => Date.parse(e.t.replace(' ', 'T')) / 1000;
+  const deschis = new Map(), grupuri = [];
+  for (const e of lista) {
+    const k = [e.cam, e.tip, e.sev, e.stare].join('|');
+    const g = deschis.get(k);
+    if (g && Math.abs(sec(g[g.length - 1]) - sec(e)) <= GRUP_GOL) g.push(e);
+    else { const nou = [e]; deschis.set(k, nou); grupuri.push(nou); }
+  }
+  return grupuri.flatMap((g) => (g.length >= GRUP_MIN ? [{ grup: g }] : g));
+}
+let incGrupRand = null;
+// verdictele operatorului intra in filtrul invatat doar dupa aprobarea adminului (audit Codex 03);
+// revs = {id: revizia vazuta}: un verdict schimbat intre timp de operator nu se aproba pe nevazute
+// zona = randul sau bara de lot: butoanele ei stau blocate cat cererea e in zbor (fara dublu
+// click), iar la o eroare raman pe loc, cu mesajul langa ele, ca sa poata fi reincercate (U14)
+async function rezolvaPropuneri(revs, aproba, zona = null) {
+  const btns = zona ? [...zona.querySelectorAll('button')] : [];
+  if (btns.some((b) => b.disabled)) return;
+  for (const b of btns) b.disabled = true;
+  if (zona) zona.setAttribute('aria-busy', 'true');
+  const d = await post('/api/incidents/aproba', { ids: Object.keys(revs), revs, aproba });
+  for (const b of btns) b.disabled = false;
+  if (zona) zona.removeAttribute('aria-busy');
+  const dep = (d && d.depasite) ? d.depasite.length : 0;
+  if (!d || (d.error && !dep)) {
+    if (zona) {
+      zona.querySelector('.inc-aproba-err')?.remove();
+      zona.insertAdjacentHTML('beforeend', html`<span class="inc-aproba-err inc-eroare" role="alert">${t('Aprobarea nu a fost confirmată. Încearcă din nou.')}</span>`);
+    }
+    return;
+  }
+  toast((aproba ? t('{n} aprobate: intră în filtru', { n: d.n || 0 }) : t('{n} respinse', { n: d.n || 0 }))
+    + (dep ? ' · ' + t('{n} schimbate între timp de operator: verifică-le din nou', { n: dep }) : ''));
+  incSig = ''; loadIncidents(); refreshIncBadge();
+}
 function leagaInc(container) {
   wireClips(container);
   wireDosar(container);
+  leagaGlisare(container);
+  // poza deschide fisa incidentului
+  for (const img of container.querySelectorAll('.inc-poza')) {
+    img.onclick = () => img.closest('.inc-card')?.querySelector('.fisa-btn')?.click();
+  }
+  for (const b of container.querySelectorAll('.inc-grup-ok, .inc-grup-no')) {
+    b.onclick = async () => {
+      const ids = (b.closest('.inc-grup').dataset.ids || '').split(',').filter(Boolean);
+      const stare = b.classList.contains('inc-grup-ok') ? 'confirmat' : 'fals';
+      if (stare === 'fals' && !confirm(t('Marchezi toate cele {n} incidente ca alarmă falsă?', { n: ids.length }))) return;
+      b.disabled = true;
+      const d = await post('/api/incidents/stare-bloc', { ids, stare });
+      if (d && !d.error) toast(t('{n} incidente marcate', { n: d.n }));
+      loadIncidents(); refreshIncBadge();
+    };
+  }
+  for (const b of container.querySelectorAll('.inc-grup-arata')) {
+    b.onclick = () => {
+      const card = b.closest('.inc-grup');
+      const ids = new Set((card.dataset.ids || '').split(','));
+      const toate = incToate.flatMap((u) => (u.grup ? u.grup : [u])).filter((e) => ids.has(e.id));
+      const box = document.createElement('div');
+      box.className = 'inc-grup-desfasurat';
+      box.innerHTML = html`${toate.map(incRand)}`;
+      card.replaceWith(box);
+      leagaInc(box);
+      box.querySelector('button')?.focus();
+    };
+  }
+  for (const b of container.querySelectorAll('.inc-aproba, .inc-respinge')) {
+    b.onclick = () => rezolvaPropuneri({ [b.dataset.id]: b.dataset.rev || '' }, b.classList.contains('inc-aproba'),
+      b.closest('.inc-card'));
+  }
   for (const b of container.querySelectorAll('.inc-ok, .inc-no, .inc-reopen')) {
     const stare = b.classList.contains('inc-ok') ? 'confirmat'
       : b.classList.contains('inc-no') ? 'fals' : 'nou';
@@ -72,11 +156,57 @@ const EV_ICO = { persoana_necunoscuta: '👤', persoana: '👤', fata_falsa: '�
 // auto=true: apel din polling-ul de la 6s. Nu reconstruim lista daca nimic nu s-a schimbat
 // (altfel pierdeam scroll-ul, hover-ul si cate carduri erau desfasurate la fiecare tic — audit
 // #13); cand chiar s-a schimbat, pastram cate erau afisate si pozitia de scroll.
+// Raspuns valid de la /api/incidents: altfel e eroare, NU lista goala. Inainte un 500 arata
+// „0 de tratat · Liniște.” exact ca o coada goala reala (audit UX 2026-11-27 U01).
+const incValid = (d) => Array.isArray(d.incidente) && d.counts && typeof d.counts.noi === 'number';
+const incCerere = (qs) => citesteJson(`/api/incidents?${qs}`, incValid);
+// o singura cerere de lista in zbor; raspunsul unei cereri depasite (filtru schimbat intre timp)
+// se ignora — o cerere de 50 s nu mai poate suprascrie una noua (U03)
+let incZbor = false, incGen = 0, incOkLa = 0, incEroare = false;
+function incIndisponibil(pastreaza) {
+  incEroare = true;
+  const ora = incOkLa ? new Date(incOkLa).toTimeString().slice(0, 8) : '';
+  $('#inc-info').innerHTML = html`<span class="inc-eroare" role="alert">${pastreaza && ora
+    ? t('Incidentele nu s-au putut actualiza: lista e cea de la {ora}.', { ora })
+    : t('Incidentele nu s-au putut încărca.')}</span> <button type="button" id="inc-retry" class="link-btn">${t('Reîncearcă')}</button>`;
+  $('#inc-retry').onclick = () => loadIncidents();
+  if (!pastreaza) { incSig = ''; $('#inc-list').innerHTML = ''; }
+  // si insigna spune ca numarul ei e vechi (inainte doar cand pica propria ei sondare — V09)
+  const badge = $('#inc-badge');
+  badge.classList.add('vechi'); badge.title = t('Numărul incidentelor nu s-a putut actualiza');
+}
 async function loadIncidents(auto = false) {
+  if (auto && incZbor) return;
+  const gen = ++incGen;
+  incZbor = true;
+  let d;
   try {
-    const qs = incFilter === 'noi' ? 'noi=1'
-      : incFilter === 'critic' ? 'limit=120' : 'limit=120';
-    const d = await (await fetch(`/api/incidents?${qs}`)).json();
+    // cu gruparea, primele 60 de incidente puteau fi 3 carduri: „încarcă mai multe” cere
+    // pagini mai mari de la server (incLimit), pana la 480. Minimum 120 si pe „de tratat”:
+    // acelasi raspuns tine si insigna, deci aceleasi critice ca refreshIncBadge.
+    const qs = (incFilter === 'noi' ? 'noi=1&' : incFilter === 'acasa' ? 'acasa=1&'
+      : incFilter === 'propuse' ? 'propuse=1&' : '') + `limit=${Math.max(120, incLimit)}`;
+    d = await incCerere(qs);
+  } catch {
+    // la reimprospatarea automata pastram lista vazuta (cu ora ei); la o cerere noua (alt
+    // filtru, Reîncearcă) nu aratam lista altui filtru ca si cum ar fi raspunsul
+    if (gen === incGen) incIndisponibil(auto && !!incSig);
+    return;
+  } finally {
+    if (gen === incGen) incZbor = false;
+  }
+  if (gen !== incGen) return;
+  incOkLa = Date.now();
+  if (incEroare) { incEroare = false; incSig = ''; }   // revenit: refacem si mesajul de sus
+  aplicaInsigna(d);                                     // insigna din acelasi raspuns, pe orice filtru (U03)
+  try {
+    // „De aprobat” apare doar adminului si doar cand are ce aproba (sau e deschis)
+    const nProp = (d.counts || {}).propuse || 0;
+    const bProp = $('#inc-f-propuse');
+    if (bProp) {
+      bProp.classList.toggle('hidden', !nProp && incFilter !== 'propuse');
+      bProp.textContent = nProp ? t('De aprobat ({n})', { n: nProp }) : t('De aprobat');
+    }
     const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
     let inc = d.incidente || [];
     if (incFilter === 'critic') inc = inc.filter((e) => e.sev === 'critic');
@@ -84,26 +214,47 @@ async function loadIncidents(auto = false) {
     // id/stare/operator — altfel o schimbare de continut a cardului ramanea neafisata (audit E5)
     const sig = JSON.stringify(inc.map((e) => [e.id, e.stare, e.tratat_de || '', e.sev || '',
       e.text || e.nume || e.numar || e.eticheta || '']));
+    // antetul (numarul, fereastra) se actualizeaza mereu, inainte de comparatia cardurilor: altfel,
+    // cu aceleasi carduri si alt total, insigna si antetul spuneau numere diferite (audit UX W04)
+    // numarul real de netratate (acelasi ca pe insigna), nu cate carduri s-au incarcat
+    const deTratat = d.counts ? d.counts.noi : inc.length;
+    incTotal = incFilter === 'noi' ? deTratat : inc.length;
+    // fereastra serverului plina: numarul e din cele mai noi incidente, nu toata coada (V05)
+    const partial = d.counts.complet === false && d.counts.de_la
+      ? ' ' + t('(din incidentele de după {data})', { data: cand(d.counts.de_la) }) : '';
+    $('#inc-info').textContent = incFilter === 'noi'
+      ? (deTratat > inc.length ? t('{n} de tratat (sunt afișate primele {k})', { n: deTratat, k: inc.length }) : t('{n} de tratat', { n: deTratat })) + partial
+      : incFilter === 'propuse'
+        ? (inc.length === 1 ? t('Un verdict al unui operator așteaptă aprobarea ta.')
+          : t('{n} verdicte ale operatorilor așteaptă aprobarea ta.', { n: inc.length }))
+      : incFilter === 'acasa'
+        ? t('{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe', { n: inc.length })
+        : t('{n} incidente', { n: inc.length });
     if (auto && sig === incSig) return;   // nimic nou/schimbat: lasam lista exact cum e
     incSig = sig;
     const list0 = $('#inc-list');
     const prevArat = auto ? incArat : 0;       // cate carduri erau desfasurate (le re-desfasuram)
     const scrollTop = list0.scrollTop, docTop = (document.scrollingElement || {}).scrollTop || 0;
-    $('#inc-info').textContent = incFilter === 'noi'
-      ? t('{n} de tratat', { n: inc.length }) : t('{n} incidente', { n: inc.length });
     incRand = (e) => {
       const det = e.text || e.nume || e.numar || (e.eticheta && t(DET_RO[e.eticheta] || e.eticheta))
         || (e.subtip && t(EV_RO[(e.subtip || '').toLowerCase()] || e.subtip)) || '';
       const cam = e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—';
       const tratat = e.stare !== 'nou'
         ? html`<span class="inc-done inc-${e.stare}">${e.stare === 'confirmat' ? t('✓ tratat') : t('✕ fals')}${e.tratat_de ? ' · ' + e.tratat_de : ''}</span>` : '';
-      const act = e.stare === 'nou' ? html`
+      const propus = e.propunere ? html`<span class="inc-done">${t('așteaptă aprobarea adminului pentru filtru')}</span>` : '';
+      const act = incFilter === 'propuse' ? html`
+        <button class="inc-aproba" data-id="${e.id}" data-rev="${e.rev || ''}" title="${t('Verdictul intră în filtrul învățat')}">${t('✓ aprobă')}</button>
+        <button class="inc-respinge" data-id="${e.id}" data-rev="${e.rev || ''}" title="${t('Starea rămâne, filtrul nu se schimbă')}">${t('✕ respinge')}</button>` : e.stare === 'nou' ? html`
         <button class="inc-ok" data-id="${e.id}" title="${t('Am tratat')}">${t('✓ confirm')}</button>
         <button class="inc-no" data-id="${e.id}" title="${t('Alarma falsă')}">${t('✕ fals')}</button>` : html`
         <button class="inc-reopen" data-id="${e.id}" title="${t('Redeschide')}">↺</button>`;
       // mini-harta traiectoriei (episoade E3): pe unde s-a miscat omul in cadru —
       // punct verde = intrare, rosu = iesire; forma spune singura "a trecut/s-a invartit"
-      const traseu = (e.traseu && e.traseu.length > 1) ? html`
+      // fara miscare (toate punctele in acelasi loc) mini-harta era o caseta goala cu un punct rosu
+      const ext = (e.traseu || []).reduce((a, p) => [Math.min(a[0], p[0]), Math.max(a[1], p[0]), Math.min(a[2], p[1]), Math.max(a[3], p[1])], [1, 0, 1, 0]);
+      const seMisca = e.traseu && e.traseu.length > 1 && (ext[1] - ext[0] > 0.04 || ext[3] - ext[2] > 0.04);
+      const poza = e.poza ? html`<img class="inc-poza" src="${e.poza}" alt="${t('Cadrul incidentului')}" loading="lazy" title="${t('Deschide fișa')}">` : '';
+      const traseu = seMisca ? html`
         <svg class="inc-traseu" viewBox="0 0 64 36" title="${t('traseul prin cadru')}">
           <polyline points="${e.traseu.map((p) =>
             `${(2 + p[0] * 60).toFixed(1)},${(2 + p[1] * 32).toFixed(1)}`).join(' ')}"/>
@@ -115,27 +266,66 @@ async function loadIncidents(auto = false) {
       return html`<div class="inc-card sev-${e.sev}" data-id="${e.id}">
         <span class="sev-dot"></span>
         <span class="inc-ico">${EV_ICO[e.tip] || '•'}</span>
+        ${poza}
         <div class="inc-main">
           <div class="inc-top"><b>${t(EV_TIP_RO[e.tip] || e.tip)}</b>${det ? ' · ' + det : ''}
             <span class="inc-when">${cand(e.t)} · ${cam}</span></div>
-          ${tratat}
+          ${tratat}${propus}
         </div>
         ${traseu}
         ${e.cam ? html`<button class="clip-btn link-btn" data-cam="${e.cam}" data-t="${evClipT(e)}"
           data-cap="${t(EV_TIP_RO[e.tip] || e.tip)}: ${det} — ${evClipT(e)}">${t('▶ clip')}</button><button class="fisa-btn link-btn"
-          data-fisa="${JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip, sev: e.sev, id: e.id, det: e.eticheta || e.nume || e.numar || '', cine: e.nume || '', stare: e.stare, tratat_de: e.tratat_de })}"
+          data-fisa="${JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip, sev: e.sev, id: e.id, det: e.eticheta || e.nume || e.numar || '', cine: e.nume || '', stare: e.stare, tratat_de: e.tratat_de, poza: e.poza || '' })}"
           title="${t('Fișa evenimentului: poză, clip, acțiuni')}">${t('fișă')}</button>` : ''}
         ${e.cam ? html`<button class="dosar-btn link-btn" data-cam="${e.cam}" data-t="${evClipT(e)}"
           data-id="${e.id}" data-lbl="${t(EV_TIP_RO[e.tip] || e.tip)}${det ? ': ' + det : ''}"
-          title="${t('Adauga la un dosar de caz')}">${t('🗂 la dosar')}</button>` : ''}
+          title="${t('Adaugă la un dosar de caz')}">${t('🗂 la dosar')}</button>` : ''}
         <div class="inc-acts">${act}</div>
       </div>`;
     };
-    incToate = inc; incArat = 0;
+    incGrupRand = (u) => {
+      const g = u.grup, e = g[0], ultim = g[g.length - 1];
+      const det = e.text || e.nume || e.numar || (e.eticheta && t(DET_RO[e.eticheta] || e.eticheta)) || '';
+      const cam = e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—';
+      const cuPoza = g.find((x) => x.poza);
+      // data-fisa-prim: fisa primului incident din grup, pentru „Următorul” din fisa (audit UX V07),
+      // cu poza LUI (sau fara poza): nu a altui membru al grupului (W01)
+      return html`<div class="inc-card inc-grup sev-${e.sev}" data-ids="${g.map((x) => x.id).join(',')}"
+        data-fisa-prim="${JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip, sev: e.sev, id: e.id, det: e.eticheta || e.nume || e.numar || '', cine: e.nume || '', stare: e.stare, poza: e.poza || '' })}">
+        <span class="sev-dot"></span>
+        <span class="inc-ico">${EV_ICO[e.tip] || '•'}</span>
+        ${cuPoza ? html`<img class="inc-poza" src="${cuPoza.poza}" alt="${t('Cadrul incidentului')}" loading="lazy">` : ''}
+        <div class="inc-main">
+          <div class="inc-top"><b>${t('{n} × {tip}', { n: g.length, tip: t(EV_TIP_RO[e.tip] || e.tip) })}</b>${det ? ' · ' + t('ultimul: {det}', { det }) : ''}
+            <span class="inc-when">${cand(ultim.t)} – ${cand(e.t)} · ${cam}</span></div>
+        </div>
+        <button class="inc-grup-arata link-btn" aria-label="${t('Arată toate cele {n} incidente din grup', { n: g.length })}">${t('Arată toate ({n})', { n: g.length })}</button>
+        ${e.stare === 'nou' ? html`<div class="inc-acts">
+          <button class="inc-grup-ok" title="${t('Am tratat tot grupul')}">${t('✓ confirmă toate')}</button>
+          <button class="inc-grup-no" title="${t('Tot grupul e alarmă falsă')}">${t('✕ fals toate')}</button></div>` : ''}
+      </div>`;
+    };
+    incToate = incFilter === 'propuse' ? inc : grupeazaInc(inc); incArat = 0;
     const list = $('#inc-list');
-    list.innerHTML = inc.length ? '' : html`<p class="hint">${t('Niciun incident de tratat. Liniște.')}</p>`;
+    list.innerHTML = inc.length ? '' : html`<p class="hint">${incFilter === 'propuse'
+      ? t('Nicio propunere de aprobat.') : t('Niciun incident de tratat. Liniște.')}</p>`;
     if (inc.length) {
       arataInc();
+      if (incFilter === 'propuse') {
+        const bar = document.createElement('div');
+        bar.className = 'inc-aproba-bar';
+        // domeniul lotului scris pe buton: exact propunerile incarcate, nu „toate” din istoric;
+        // la una singura bara de lot ar dubla butoanele randului (audit UX 2026-11-27 U10)
+        const total = nProp || inc.length, n = inc.length;
+        bar.innerHTML = html`<button type="button" class="inc-aproba-toate">${n < total
+          ? t('✓ Aprobă primele {n} din {total}', { n, total }) : t('✓ Aprobă toate cele {n}', { n })}</button>
+          <button type="button" class="inc-respinge-toate">${n < total
+          ? t('✕ Respinge primele {n} din {total}', { n, total }) : t('✕ Respinge toate cele {n}', { n })}</button>`;
+        const revs = Object.fromEntries(inc.map((e) => [e.id, e.rev || '']));
+        bar.querySelector('.inc-aproba-toate').onclick = () => rezolvaPropuneri(revs, true, bar);
+        bar.querySelector('.inc-respinge-toate').onclick = () => rezolvaPropuneri(revs, false, bar);
+        if (n > 1) list.prepend(bar);
+      }
       // la refresh automat re-desfasuram pana la cate erau, ca paginarea sa nu sara la 30
       while (auto && incArat < prevArat && incArat < incToate.length) arataInc();
       list.scrollTop = scrollTop;
@@ -192,15 +382,15 @@ async function renderCases() {
           <b>${c.titlu}</b>
           <span class="hint">${t('{n} probe', { n: c.nr_probe })} · ${c.creat.slice(0, 16)}</span>
           <span class="caz-acts">
-            ${pick ? html`<button class="caz-add link-btn" data-id="${c.id}">${t('+ adauga aici')}</button>` : ''}
+            ${pick ? html`<button class="caz-add link-btn" data-id="${c.id}">${t('+ adaugă aici')}</button>` : ''}
             <button class="caz-view link-btn" data-id="${c.id}">${t('vezi')}</button>
-            ${c.nr_probe ? html`<a class="link-btn job-link" href="/api/cases/${c.id}/export" title="${t('Descarca dosarul ZIP (clipuri cu filigran + manifest SHA-256)')}">⬇ ZIP</a>` : ''}
+            ${c.nr_probe ? html`<a class="link-btn job-link" href="/api/cases/${c.id}/export" title="${t('Descarcă dosarul ZIP (clipuri cu filigran + manifest SHA-256)')}">⬇ ZIP</a>` : ''}
             <button class="caz-del link-btn" data-id="${c.id}" title="${t('Șterge dosarul')}">🗑</button>
           </span>
         </div>
         <div class="caz-probe hidden" data-for="${c.id}"></div>
       </div>`,
-      `<p class="hint">${esc(t('Niciun dosar. Apasa „+ Caz nou" ca sa deschizi unul.'))}</p>`);
+      `<p class="hint">${esc(t('Niciun dosar. Apasă „+ Caz nou” ca să deschizi unul.'))}</p>`);
     for (const b of $('#cases-body').querySelectorAll('.caz-add'))
       b.onclick = () => addPending(b.dataset.id);
     for (const b of $('#cases-body').querySelectorAll('.caz-view'))
@@ -211,7 +401,7 @@ async function renderCases() {
         await fetch(`/api/cases/${b.dataset.id}`, { method: 'DELETE' });
         renderCases();
       };
-  } catch { $('#cases-body').innerHTML = `<p class="hint">${esc(t('Eroare la incarcarea dosarelor.'))}</p>`; }
+  } catch { $('#cases-body').innerHTML = `<p class="hint">${esc(t('Eroare la încărcarea dosarelor.'))}</p>`; }
 }
 async function toggleProbe(cid) {
   const wrap = $(`.caz-probe[data-for="${cid}"]`);
@@ -224,7 +414,7 @@ async function toggleProbe(cid) {
       <span class="hint">${p.start.slice(9, 15).replace(/(..)(..)(..)/, '$1:$2:$3')} · ${names[p.cam] || 'cam ' + p.cam}</span>
       <span>${p.nota || ''}</span>
       <button class="proba-del link-btn" data-c="${cid}" data-p="${p.id}">✕</button>
-    </div>`, `<p class="hint">${esc(t('Fara probe.'))}</p>`);
+    </div>`, `<p class="hint">${esc(t('Fără probe.'))}</p>`);
   wrap.classList.remove('hidden');
   for (const b of wrap.querySelectorAll('.proba-del'))
     b.onclick = async () => {
@@ -295,9 +485,9 @@ async function loadDigest() {
         <div><h3>${t('Cele mai active camere')}</h3>${topCam}</div>
         <div><h3>${t('Activitate')}</h3>
           <p class="dig-when">${d.prima_activitate && d.ultima_activitate
-            ? raw(t('Intre {de_la} si {pana_la}', { de_la: `<b>${esc(d.prima_activitate)}</b>`, pana_la: `<b>${esc(d.ultima_activitate)}</b>` }))
-            : t('Fara activitate')}
-          ${d.ora_varf ? html`<br>${t('Ora de varf:')} <b>${d.ora_varf[0]}</b> (${t('{n} evenimente', { n: d.ora_varf[1] })})` : ''}</p>
+            ? raw(t('Între {de_la} și {pana_la}', { de_la: `<b>${esc(d.prima_activitate)}</b>`, pana_la: `<b>${esc(d.ultima_activitate)}</b>` }))
+            : t('Fără activitate')}
+          ${d.ora_varf ? html`<br>${t('Ora de vârf:')} <b>${d.ora_varf[0]}</b> (${t('{n} evenimente', { n: d.ora_varf[1] })})` : ''}</p>
         </div>
       </div>`;
   } catch { $('#digest-body').innerHTML = `<p class="hint">${esc(t('Eroare la calcularea rezumatului.'))}</p>`; }
@@ -310,6 +500,52 @@ bindMore('#inc-more', '.inc-bar', 'inc-more-open');
 $('#digest-close') && ($('#digest-close').onclick = closeDigest);
 $('#digest-day') && ($('#digest-day').onchange = loadDigest);
 $('#digest-modal') && ($('#digest-modal').onclick = (e) => { if (e.target.id === 'digest-modal') closeDigest(); });
+
+/* ---------- precizia: cat de des au avut dreptate incidentele, dupa verdictele omului ----------
+   Verdictele vin din triaj si de pe Telegram (✓/✕ sub notificari, legate de incident pe server).
+   Incidentele fara verdict nu intra in procent; sub PREC_MIN verdicte, procentul e doar orientativ. */
+const PREC_MIN = 10;
+function openPrec() { $('#prec-modal').classList.remove('hidden'); loadPrec(); }
+function closePrec() { $('#prec-modal').classList.add('hidden'); }
+function numeTipIncident(k) {
+  const [tip, et] = String(k).split(':');
+  const baza = t(EV_TIP_RO[tip] || tip);
+  return et ? `${baza} · ${t(DET_RO[et] || et)}` : baza;
+}
+function randPrec(eticheta, r) {
+  const judecate = r.confirmate + r.false;
+  const p = r.precizie == null ? null : Math.round(100 * r.precizie);
+  const bara = p == null ? html`<span class="hint">—</span>`
+    : html`<span class="prec-bar${p < 50 ? ' slab' : ''}"><i style="width:${p}%"></i></span>${p}%${judecate < PREC_MIN ? html` <span class="hint" title="${t('Prea puține verdicte pentru un procent sigur')}">(${judecate})</span>` : ''}`;
+  return html`<tr><td>${eticheta}</td><td>${r.incidente}</td><td>${r.confirmate}</td><td>${r.false}</td><td>${r.fara_verdict}</td><td>${bara}</td></tr>`;
+}
+function tabelPrec(titlu, randuri, numeFn) {
+  return html`<h3>${titlu}</h3><div class="prec-scroll"><table class="prec-tab">
+    <thead><tr><th>${t('Ce')}</th><th>${t('Incidente')}</th><th title="${t('Confirmate de tine')}">✓</th><th title="${t('Marcate false')}">✕</th><th>${t('Fără verdict')}</th><th>${t('Precizie')}</th></tr></thead>
+    <tbody>${lista(randuri, (r) => randPrec(numeFn(r.cheie), r))}</tbody></table></div>`;
+}
+async function loadPrec() {
+  $('#prec-body').innerHTML = html`<p class="hint">${t('Se calculeaza...')}</p>`;
+  try {
+    const d = await (await fetch(`/api/incidents/precizie?zile=${$('#prec-zile').value}`)).json();
+    const tot = d.total, p = tot.precizie == null ? '—' : `${Math.round(100 * tot.precizie)}%`;
+    $('#prec-body').innerHTML = html`
+      <p class="hint">${t('Din verdictele tale: ✓ / ✕ din triaj și de pe Telegram (sub notificările de detecție). Incidentele fără verdict nu intră în procent.')}</p>
+      <div class="dig-nums">
+        <div class="dig-num"><b>${tot.incidente}</b><span>${t('incidente')}</span></div>
+        <div class="dig-num"><b>${tot.confirmate}</b><span>${t('confirmate')}</span></div>
+        <div class="dig-num crit"><b>${tot.false}</b><span>${t('false')}</span></div>
+        <div class="dig-num"><b>${p}</b><span>${t('precizie')}</span></div>
+      </div>
+      ${tot.confirmate + tot.false < PREC_MIN ? html`<p class="hint">${t('Încă prea puține verdicte: marchează incidentele cu ✓ / ✕ și procentul devine sigur.')}</p>` : ''}
+      ${tabelPrec(t('Pe tip'), d.pe_tip, numeTipIncident)}
+      ${tabelPrec(t('Pe cameră'), d.pe_camera, (id) => numeCam(id))}`;
+  } catch { $('#prec-body').innerHTML = html`<p class="hint">${t('Eroare la calcularea preciziei.')}</p>`; }
+}
+$('#inc-prec') && ($('#inc-prec').onclick = openPrec);
+$('#prec-close') && ($('#prec-close').onclick = closePrec);
+$('#prec-zile') && ($('#prec-zile').onchange = loadPrec);
+$('#prec-modal') && ($('#prec-modal').onclick = (e) => { if (e.target.id === 'prec-modal') closePrec(); });
 
 /* alarma: sunet scurt generat + badge pe tab; ruleaza global, nu doar in tabul Incidente */
 let audioCtx = null, lastCritic = 0, incKnown = new Set();
@@ -329,28 +565,81 @@ function beep(times = 2) {
     }
   } catch {}
 }
+// Insigna + alarma la critic nou, dintr-un raspuns VALID de „de tratat”. O eroare nu mai
+// inseamna zero: insigna ramane cum era (estompata) si critice deja vazute nu se pierd, deci
+// la revenire acelasi incident nu suna din nou (audit UX 2026-11-27 U02).
+let badgeZbor = false;
 async function refreshIncBadge() {
-  if (!CAN_ACT) return;   // triajul e pentru admin/operator
-  try {
-    const d = await (await fetch('/api/incidents?noi=1&limit=120')).json();
-    const n = d.counts ? d.counts.noi : 0, crit = d.counts ? d.counts.critic_noi : 0;
+  if (!CAN_ACT || badgeZbor) return;   // triajul e pentru admin/operator; o cerere odata
+  badgeZbor = true;
+  try { aplicaInsigna(await incCerere('noi=1&limit=120')); } catch {
     const badge = $('#inc-badge');
-    badge.textContent = n; badge.classList.toggle('hidden', !n);
+    badge.classList.add('vechi');
+    badge.title = t('Numărul incidentelor nu s-a putut actualiza');
+    if (badge.classList.contains('hidden')) { badge.textContent = '?'; badge.classList.remove('hidden'); }
+  } finally { badgeZbor = false; }
+}
+// incInit: la prima citire criticele deja netratate doar se tin minte — insigna rosie spune ca
+// exista; alarma (sunet + mesaj) e pentru ce apare DUPA deschiderea aplicatiei. Inainte suna la
+// fiecare incarcare pentru un incident de acum doua zile si acoperea mesajele de rol (audit UX V03).
+let incInit = false;
+function aplicaInsigna(d) {
+  {
+    const n = d.counts.noi, crit = d.counts.critic_noi || 0;
+    const badge = $('#inc-badge');
+    badge.classList.remove('vechi');
+    badge.textContent = n > 99 ? '99+' : n; badge.classList.toggle('hidden', !n);
+    badge.title = t('{n} incidente de tratat', { n });
     badge.classList.toggle('crit', crit > 0);
     // alarma la un incident CRITIC nou (id nevazut)
-    const ids = new Set((d.incidente || []).filter((e) => e.sev === 'critic').map((e) => e.id));
+    // id-urile criticelor netratate vin din counts (orice filtru al listei le are, deci o singura
+    // sondare ajunge — U03); raspunsurile vechi fara ele: din lista
+    const ids = new Set(d.counts.critic_ids || (d.incidente || []).filter((e) => e.sev === 'critic').map((e) => e.id));
+    if (!incInit) { incInit = true; incKnown = ids; return; }
     let nouCritic = false;
     for (const id of ids) if (!incKnown.has(id)) nouCritic = true;
+    // criticul nou nu e in pagina primita (alt filtru, sau un critic vechi redeschis, din afara
+    // primelor 120): detaliile se cer O SINGURA data, pe pagina cea mare; inainte cererea se relua
+    // pe ea insasi la nesfarsit cand id-ul nu era nici acolo — 22 de cereri in 0,5 s (audit UX W02)
+    if (nouCritic && !(d.incidente || []).some((x) => ids.has(x.id) && !incKnown.has(x.id))) {
+      if (criticCaut) return;
+      criticCaut = true;
+      incCerere('noi=1&limit=480')
+        .then((d2) => alarmaCritic(ids, d2.incidente || []))
+        .catch(() => alarmaCritic(ids, []))
+        .finally(() => { criticCaut = false; });
+      return;
+    }
+    alarmaCritic(ids, d.incidente || []);
+  }
+}
+// sunet + mesaj pentru criticele din `ids` nevazute inca; toate devin vazute (o singura alarma).
+// Fara detaliile lui in `lista`, mesajul e general, cu drum la triaj.
+let criticCaut = false;
+function alarmaCritic(ids, lista) {
+  {
+    let nouCritic = false;
+    for (const id of ids) if (!incKnown.has(id)) nouCritic = true;
+    const vazute = incKnown;
     incKnown = ids;
+    const d = { incidente: lista };
     if (nouCritic && Date.now() - lastCritic > 8000) {
       lastCritic = Date.now();
       beep(3);
-      const e = (d.incidente || []).find((x) => x.sev === 'critic');
-      if (e) toast(t('⚠ INCIDENT CRITIC: {tip} — {ora}', { tip: t(EV_TIP_RO[e.tip] || e.tip), ora: e.t.slice(11) }), false, true);
+      // cel NOU (nevazut), nu primul critic din lista; cu camera si drum direct la fisa (U12)
+      const e = (d.incidente || []).find((x) => ids.has(x.id) && !vazute.has(x.id));
+      if (!e) toast(t('⚠ INCIDENT CRITIC nou în triaj'), false, true, { text: t('Deschide triajul'), dataset: { hash: '#ev/inc' } });
+      if (e) {
+        const det = e.eticheta || e.nume || e.numar || '';
+        toast(t('⚠ INCIDENT CRITIC: {tip} · {cam} — {ora}', { tip: t(EV_TIP_RO[e.tip] || e.tip),
+          cam: e.cam ? numeCam(e.cam) : '—', ora: cand(e.t) }), false, true,
+        e.cam ? { text: t('Vezi incidentul'), dataset: { fisa: JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip,
+          sev: e.sev, id: e.id, det, cine: e.nume || '', stare: e.stare, poza: e.poza || '' }) } } : null);
+      }
       $('#tab-ev').classList.add('flash'); setTimeout(() => $('#tab-ev').classList.remove('flash'), 4000);
       if (e && e.cam !== undefined) { popupTile(e.cam); hartaCritic(e.cam); }
     }
-  } catch {}
+  }
 }
 
 // Pornirea fiecarui ecran, intr-un SINGUR loc: o cheama si butoanele de tab, si rutarea pe
@@ -394,7 +683,7 @@ $('#hd-close').onclick = () => closeHD();
 const AL_RO = {
   attendedBaggage: 'Obiect luat', unattendedBaggage: 'Obiect abandonat',
   parkingdetection: 'Parcare interzisă', loitering: 'Zăbovire', running: 'Alergare',
-  peopleDetection: 'Persoana', vehicledetection: 'Vehicul', faceDetection: 'Față',
+  peopleDetection: 'Persoană', vehicledetection: 'Vehicul', faceDetection: 'Față',
   audioexception: 'Zgomot', zgomot: 'Zgomot', diskfull: 'Disc plin',
   diskerror: 'Eroare disc', nicbroken: 'Rețea întreruptă', ipconflict: 'Conflict IP',
   illaccess: 'Acces respins', videomismatch: 'Semnal video pierdut', ...EV_RO, ...DET_RO };
@@ -451,6 +740,8 @@ async function vezFilmarea(cam, date, sec) {
   await searchRecordings();
   playFrom(date, Math.max(0, sec - 10));   // 10s inainte, ca sa prinzi si intrarea in cadru
 }
+const AL_PAS = 60;
+let alObs = null;
 function renderAlarms() {
   const camF = $('#al-cam').value;
   const byCam = alIncidents.filter((g) => !camF || g.cam === +camF);
@@ -490,7 +781,9 @@ function renderAlarms() {
 
   const grid = $('#al-grid');
   grid.innerHTML = '';
-  for (const g of list) {
+  // pagini de AL_PAS carduri: o zi aglomerata avea 883 de carduri intr-o pagina de 52.000 px,
+  // cu sute de miniaturi incarcate pe telefon (audit UX-F)
+  const cardPentru = (g) => {
     const card = document.createElement('div');
     card.className = 'al-card inc';
     const et = Object.entries(g.etichete).sort((a, b) => b[1] - a[1]);
@@ -511,8 +804,27 @@ function renderAlarms() {
       e.stopPropagation();
       vezFilmarea(g.cam, g.date, g.sec);
     };
-    grid.appendChild(card);
-  }
+    return card;
+  };
+  let aratate = 0;
+  if (alObs) alObs.disconnect();
+  const maiMult = () => {
+    grid.querySelector('.al-mai')?.remove();
+    for (const g of list.slice(aratate, aratate + AL_PAS)) grid.appendChild(cardPentru(g));
+    aratate = Math.min(list.length, aratate + AL_PAS);
+    const ramase = list.length - aratate;
+    if (ramase <= 0) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'al-mai inc-mai';
+    b.textContent = t('Încă {n} din {ramase} rămase', { n: Math.min(AL_PAS, ramase), ramase });
+    b.onclick = maiMult;
+    grid.appendChild(b);
+    if ('IntersectionObserver' in window) {
+      alObs = new IntersectionObserver((en) => { if (en.some((x) => x.isIntersecting)) { alObs.disconnect(); maiMult(); } }, { rootMargin: '400px' });
+      alObs.observe(b);
+    }
+  };
+  maiMult();
 }
 // mini-histograma: evenimentele filtrate, pe ore (o singura serie, direct din date)
 function renderAlarmChart(list) {
@@ -551,29 +863,19 @@ $('#al-search').onclick = loadAlarms;
 $('#al-cam').onchange = renderAlarms;
 
 /* ---------- cautare semantica: descriere libera peste pozele indexate ---------- */
-// arata textul a intrebare? (oglinda parserului din app/ask.py)
-function esteIntrebare(q) {
-  const p = q.toLowerCase();
-  return q.endsWith('?') || /^(cand|când|cine|cate|câte|de cate|de câte|when|who|how many|how often|what time|did|has|have|was|were)\b/.test(p)
-    || p.includes('ultima data') || p.includes('ultima dată') || p.includes('de câte ori')
-    || p.includes('last time') || p.includes('last seen');
-}
-async function askQuestion(q) {
-  $('#al-info').textContent = t('Mă uit în poze...');
-  const camF = $('#al-cam').value;   // filtrul de camera se respecta si la intrebari
-  const r = await fetch(`/api/ask?q=${encodeURIComponent(q)}`
-                        + (camF ? `&cam=${camF}` : ''));
-  const d = await r.json();
+let semanticConcept = '', semanticSourceQ = '';
+function renderQuestion(d) {
+  semanticConcept = d.concept || $('#sem-q').value.trim();
   if (d.error) { $('#al-info').textContent = d.error; return; }
   const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
   $('#al-pills').innerHTML = '';
   $('#al-chart').innerHTML = '';
-  $('#al-info').textContent = t('{n} apariții', { n: (d.aparitii || []).length });
+  $('#al-info').textContent = d.period || t('{n} apariții', { n: (d.aparitii || []).length });
   // in lightbox intra doar aparitiile cu poza (cele din jurnal n-au coperta)
   const cuPoza = (d.aparitii || []).filter((g) => g.coperta);
   alList = cuPoza.map((g) => ({
-    url: g.coperta, time: g.inceput.slice(11), date: g.inceput.slice(0, 10),
-    cam: g.camere[0], label: d.concept,
+    url: g.coperta, time: (g.cover_t || g.inceput).slice(11), date: (g.cover_t || g.inceput).slice(0, 10),
+    cam: g.cover_cam || g.camere[0], label: d.concept,
     cap: `${g.inceput} — ${g.camere.map((c) => names[c] || 'cam ' + c).join(', ')}`,
   }));
   const grid = $('#al-grid');
@@ -583,11 +885,13 @@ async function askQuestion(q) {
     card.className = 'al-card';
     const durata = g.inceput === g.sfarsit ? '' : `–${g.sfarsit.slice(11, 16)}`;
     card.innerHTML = html`
-      ${g.coperta ? html`<img loading="lazy" src="${g.coperta}" alt="">`
-                  : html`<button class="ask-clip clip-btn" data-cam="${g.camere[0]}" data-t="${g.inceput}"
-                           data-cap="${g.inceput} — ${g.camere.map((c) => names[c] || 'cam ' + c).join(', ')}">${t('▶ clip')}</button>`}
+      ${g.coperta ? html`<img loading="lazy" src="${g.coperta}" alt="">` : ''}
+      <button class="ask-clip clip-btn" data-cam="${g.cover_cam || g.camere[0]}" data-t="${g.cover_t || g.inceput}"
+              data-cap="${g.inceput} — ${g.camere.map((c) => names[c] || 'cam ' + c).join(', ')}">${t('▶ clip')}</button>
       <div class="al-cap">
         <div class="inc-cand">${g.inceput.slice(0, 16)}${durata}</div>
+        ${g.confirmed ? html`<div class="hint">${t('Confirmat pentru această descriere')}</div>` : ''}
+        ${g.weak ? html`<div class="hint">${t('Potrivire slabă — verifică imaginile.')}</div>` : ''}
         <div class="inc-cam">${g.camere.map((c) => names[c] || 'cam ' + c).join(', ')}${
           g.poze > 1 ? ` · ${t('{n} cadre', { n: g.poze })}` : ''}</div>
       </div>`;
@@ -599,20 +903,28 @@ async function askQuestion(q) {
     grid.appendChild(card);
   });
 }
+let semGen = 0;
 async function semanticSearch() {
+  const gen = ++semGen;
   const q = $('#sem-q').value.trim();
+  semanticSourceQ = q;
+  semanticConcept = q;
   if (!q) { loadAlarms(); return; }   // camp gol = inapoi la vederea pe zi
-  if (esteIntrebare(q)) { askQuestion(q); return; }
   $('#al-info').textContent = t('Caut...');
   let d;
   try {
-    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&days=30&limit=40`);
+    const cam = $('#al-cam').value;
+    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&days=30&limit=40${cam ? `&cam=${encodeURIComponent(cam)}` : ''}`);
     d = await r.json();
   } catch (e) {
+    if (gen !== semGen) return;
     $('#al-info').textContent = t('Căutarea nu a mers ({motiv}) — reîncearcă', { motiv: e.message || t('rețea') });
     return;
   }
+  if (gen !== semGen) return;
   if (d.error) { $('#al-info').textContent = d.error; return; }
+  if (d.raspuns !== undefined) { renderQuestion(d); return; }
+  semanticConcept = d.q || q;
   const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
   // Cautarea semantica merge pe TOATE camerele vizibile, ultimele 30 de zile — alt domeniu decat
   // ziua/camera din galerie. Aplicam filtrul de camera al galeriei pe rezultate si spunem EXPLICIT
@@ -621,7 +933,7 @@ async function semanticSearch() {
   let rez = d.results;
   if (camF) rez = rez.filter((p) => String(p.cam) === String(camF));
   alList = rez.map((p) => ({
-    url: p.url, time: p.time, label: p.label, cam: p.cam, date: p.day, sursa: p.sursa,
+    url: p.url, time: p.time, label: p.label, cam: p.cam, date: p.day, sursa: p.sursa, weak: p.weak, confirmed: p.confirmed,
     cap: `${p.day} ${p.time} — ${names[p.cam] || 'cam ' + p.cam} — ${p.sursa === 'scena' ? t(p.label) + ' · ' + t('scenă') : alNume(p.label)}`,
   }));
   $('#al-pills').innerHTML = '';
@@ -638,6 +950,8 @@ async function semanticSearch() {
     card.innerHTML = html`
       <img loading="lazy" src="${p.url}" alt="">
       <div class="al-cap">
+        ${p.confirmed ? html`<div class="hint">${t('Confirmat pentru această descriere')}</div>` : ''}
+        ${p.weak ? html`<div class="hint">${t('Potrivire slabă — verifică imaginile.')}</div>` : ''}
         <div class="inc-cand">${p.date} ${p.time.slice(0, 5)}${p.sursa === 'scena' ? html` <span class="al-scena" title="${t('văzut de „Învață scena”, nu de YOLO')}">🧩 ${t(p.label)}</span>` : ''}</div>
         <div class="inc-cam">${names[p.cam] || 'cam ' + p.cam}</div>
       </div>`;
@@ -646,6 +960,7 @@ async function semanticSearch() {
   });
 }
 $('#sem-go').onclick = semanticSearch;
+$('#sem-learn').onclick = () => openSemanticReview($('#sem-q').value.trim() === semanticSourceQ ? semanticConcept : $('#sem-q').value.trim(), { days: 30, cam: $('#al-cam').value });
 $('#sem-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') semanticSearch(); });
 
 /* ---------- viewer poze (lightbox cu navigare) ---------- */
@@ -694,13 +1009,13 @@ $('#ph-clip').onclick = () => {
   clipEl.id = 'ph-video';
   const src = `/api/clip?channel=${it.cam}&time=${ts}`;
   clipEl.oncanplay = () => { $('#ph-clip').innerHTML = icon('image') + ' ' + esc(t('Poza')); $('#ph-clip').disabled = false; };
-  clipEl.onerror = () => { alert(t('Clipul nu e disponibil (fără înregistrare la acel moment).')); stopClip(); };
+  clipEl.onerror = () => { toast(t('Clipul nu e disponibil (fără înregistrare la acel moment).'), true); stopClip(); };
   $('#ph-img').style.display = 'none';
   $('#ph-img').insertAdjacentElement('afterend', clipEl);
   const el = clipEl;
   clipReady(src).then((ok) => {
     if (clipEl !== el) return;
-    if (!ok) { alert(t('Clipul nu e disponibil (fără înregistrare la acel moment).')); stopClip(); return; }
+    if (!ok) { toast(t('Clipul nu e disponibil (fără înregistrare la acel moment).'), true); stopClip(); return; }
     el.src = src;
   });
 };
@@ -729,7 +1044,7 @@ $('#ph-context').onclick = () => {
 /* ---------- recatalogare din lightbox ---------- */
 function buildFixBar() {
   const bar = $('#ph-fix');
-  bar.innerHTML = `<span class="fix-lbl">${esc(t('Corecteaza:'))}</span>`;
+  bar.innerHTML = `<span class="fix-lbl">${esc(t('Corectează:'))}</span>`;
   for (const [en, ro] of Object.entries(DET_RO)) {
     const b = document.createElement('button');
     b.textContent = `${AL_ICO[en] || ''} ${t(ro)}`;
@@ -743,6 +1058,12 @@ function buildFixBar() {
   del.innerHTML = icon('trash', 14) + ' ' + esc(t('Șterge poza'));
   del.title = t('Scoate doar acest snapshot (nu schimbă triajul incidentelor). Ca să corectezi AI-ul, folosește recatalogarea de mai sus.');
   del.onclick = deleteAlarm;
+  // pe randul ei, departe de cele 15 butoane de recatalogare: o atingere gresita pe telefon
+  // nu mai poate sterge o proba (audit UX 2026-11-14, D3)
+  const sep = document.createElement('span');
+  sep.className = 'fix-sep';
+  sep.setAttribute('aria-hidden', 'true');
+  bar.appendChild(sep);
   bar.appendChild(del);
 }
 async function relabel(label) {
@@ -760,6 +1081,7 @@ async function relabel(label) {
 async function deleteAlarm() {
   if (phIdx < 0) return;
   const it = alList[phIdx];
+  if (!confirm(t('Ștergi definitiv această poză? Nu se poate anula.'))) return;
   const d = await post('/api/alarms/delete', { url: it.url });
   if (!d || d.error) return;
   alDayItems = alDayItems.filter((x) => x.url !== it.url);
@@ -883,9 +1205,9 @@ function wireClips(container) {
 
 /* ---------- jurnalul de evenimente ---------- */
 const SEV_RO = { info: 'Informativ', atentie: 'Atenție', critic: 'Critic' };
-const EV_TIP_RO = { detectie: 'Detecție', persoana: 'Persoana', persoana_necunoscuta: 'Față necunoscută',
+const EV_TIP_RO = { detectie: 'Detecție', persoana: 'Persoană', persoana_necunoscuta: 'Față necunoscută',
   fata_falsa: 'Față FALSĂ (spoofing)', descriere: 'Semnalmente', obiect: 'Obiect urmărit',
-  numar: 'Număr', alarma_camera: 'Alarma camera', zgomot: 'Zgomot', sirena: 'Sirena',
+  numar: 'Număr', alarma_camera: 'Alarmă de la cameră', zgomot: 'Zgomot', sirena: 'Sirenă',
   regula: 'Regula', camera_offline: 'Camera căzută', camera_online: 'Camera revenita',
   gol_inregistrare: 'Gol înregistrare', intrus: 'INTRUS confirmat',
   trecere: 'Trecere linie', intrare_zona: 'Intrare în zona',
@@ -965,7 +1287,7 @@ async function loadJournal() {
           <span class="ev-det">${det}${e.evenimente > 1 ? ` · ×${e.evenimente}` : ''}</span>
           ${e.cam ? html`<button class="fisa-btn link-btn" title="${t('Fișa evenimentului: poză, clip, acțiuni')}"
             data-fisa="${JSON.stringify({ cam: e.cam, t: e.inceput, tip: e.tip, sev: e.sev, id: e.id, det: e.detaliu || '', cine: e.nume || '' })}">${t('fișă')}</button>` : ''}${acts}</div>`;
-      }, `<p class="hint">${esc(t('Niciun episod (inca).'))}</p>`);
+      }, `<p class="hint">${esc(t('Niciun episod (încă).'))}</p>`);
       wireClips($('#ev-list'));
       return;
     }
@@ -986,7 +1308,7 @@ async function loadJournal() {
         <span class="ev-det">${detalii}${e.context ? ' · ' + e.context : ''}${
           e.actiuni ? ' · ' + e.actiuni.join(', ') : ''}</span>
         ${clip}</div>`;
-    }, `<p class="hint">${esc(t('Niciun eveniment (inca).'))}</p>`);
+    }, `<p class="hint">${esc(t('Niciun eveniment (încă).'))}</p>`);
     wireClips($('#ev-list'));
   } catch {}
 }
@@ -996,5 +1318,126 @@ $('#ev-grup') && ($('#ev-grup').onchange = loadJournal);
 // scrisa doar de ecranul Evenimente
 let storageData = {};
 
-export { AL_ICO, AL_RO, EV_TIP_RO, alNume, evCompact, initView, loadAlarms, loadIncidents, loadJournal, openCases, openClip, refreshIncBadge, storageData, wireClips };
+/* ---------- „Cât ai lipsit” (audit UX-G) ----------
+   La intoarcere (pagina deschisa sau revenita in fata) dupa mai mult de 2 ore, un card sus pe Live
+   rezuma ce s-a intamplat de la ultima privire pe acest dispozitiv: incidentele grupate cu poza,
+   cine a venit, camerele cazute. „Am văzut” il inchide si muta reperul la acum. */
+const ABS_PRAG = 2 * 3600;
+const absCheie = () => 'ov.vazutLa.' + (ME.user || '');
+const absCiteste = () => { try { return +localStorage.getItem(absCheie()) || 0; } catch { return 0; } };
+const absPune = (sec = Date.now() / 1000) => { try { localStorage.setItem(absCheie(), String(Math.round(sec))); } catch {} };
+const absDeschis = () => !$('#absenta').classList.contains('hidden');
+async function verificaAbsenta() {
+  if (!CAN_ACT || absDeschis()) return;
+  const v = absCiteste(), acum = Date.now() / 1000;
+  if (!v) { absPune(acum); return; }
+  if (acum - v < ABS_PRAG) return;
+  let d;
+  try { d = await (await fetch('/api/rezumat/absenta?de_la=' + Math.round(v))).json(); } catch { return; }
+  if (!d || d.error) return;
+  if (!d.incidente && !d.persoane.length && !d.vehicule.length && !d.camere_cazute.length) { absPune(acum); return; }
+  const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
+  const cam = (id) => names[id] || t('cam {id}', { id });
+  const bucati = [
+    d.incidente ? t('{n} incidente', { n: d.incidente }) + (d.critice ? ' · ' + t('{n} critice', { n: d.critice }) : '') + (d.netratate ? ' · ' + t('{n} netratate', { n: d.netratate }) : '') : t('niciun incident'),
+    ...d.persoane.map((p) => (p.n > 1 ? t('{nume} de {n} ori', { nume: p.nume, n: p.n }) : p.nume)),
+    ...d.vehicule.map((p) => (p.n > 1 ? t('{nume} de {n} ori', { nume: p.nume, n: p.n }) : p.nume)),
+    ...(d.camere_cazute.length ? [t('nu răspund: {lista}', { lista: d.camere_cazute.map(cam).join(', ') })] : []),
+  ];
+  const box = $('#absenta');
+  box.innerHTML = html`
+    <div class="abs-cap"><h2 id="absenta-titlu">${t('Cât ai lipsit')}</h2>
+      <span class="hint">${t('de la {cand} · {ore} h', { cand: cand(d.de_la), ore: String(d.ore).replace('.', ',') })}</span></div>
+    <p class="abs-rez">${bucati.join(' · ')}</p>
+    ${d.grupuri.length ? html`<ul class="abs-lista">${d.grupuri.map((g) => html`<li class="abs-item sev-${g.sev}">
+      ${g.poza ? html`<img src="${g.poza}" alt="" loading="lazy">` : html`<span class="abs-ico" aria-hidden="true">${EV_ICO[g.tip] || '•'}</span>`}
+      <span class="abs-txt"><b>${g.n > 1 ? t('{n} × {tip}', { n: g.n, tip: t(EV_TIP_RO[g.tip] || g.tip) }) : t(EV_TIP_RO[g.tip] || g.tip)}</b>${g.text ? ' · ' + g.text : ''}
+        <span class="hint">${cam(g.cam)} · ${g.n > 1 ? cand(g.de_la) + ' – ' + cand(g.pana_la) : cand(g.pana_la)}${g.netratate ? ' · ' + t('{n} netratate', { n: g.netratate }) : ''}</span></span>
+      <button type="button" class="link-btn" data-fisa="${JSON.stringify({ cam: g.cam, t: g.pana_la, tip: g.tip, sev: g.sev, id: g.id, det: '' })}">${t('Vezi')}</button>
+    </li>`)}</ul>` : ''}
+    ${d.grupuri_total > d.grupuri.length ? html`<p class="hint">${t('și încă {n} grupuri', { n: d.grupuri_total - d.grupuri.length })}</p>` : ''}
+    <div class="abs-acts"><button type="button" class="abs-tot">${t('Toate incidentele')}</button>
+      <button type="button" class="abs-ok">${t('Am văzut')}</button></div>`;
+  box.classList.remove('hidden');
+  box.querySelector('.abs-ok').onclick = () => { box.classList.add('hidden'); absPune(); };
+  box.querySelector('.abs-tot').onclick = () => { box.classList.add('hidden'); absPune(); showEv('inc'); };
+}
+// reperul „ultima privire": cand pagina iese din vedere (daca rezumatul nu asteapta sa fie citit)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (!absDeschis()) absPune(); } else verificaAbsenta();
+});
+addEventListener('pagehide', () => { if (!absDeschis()) absPune(); });
+
+/* ---------- glisare in triaj pe ecrane tactile (audit UX-G) ----------
+   → confirma, ← alarma falsa, pe un incident sau pe tot grupul; 6 s pentru „Anulează”.
+   Butoanele raman: glisarea e o scurtatura, nu singura cale. */
+const TACTIL = matchMedia('(pointer: coarse)');
+let anulareTimer = null;
+function arataAnulare(text, laAnulare) {
+  let bar = $('#inc-anulare');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'inc-anulare';
+    bar.setAttribute('role', 'status');
+    document.body.appendChild(bar);
+  }
+  bar.innerHTML = html`<span>${text}</span><button type="button">${t('Anulează')}</button>`;
+  bar.classList.add('show');
+  clearTimeout(anulareTimer);
+  const ascunde = () => bar.classList.remove('show');
+  bar.querySelector('button').onclick = async () => { clearTimeout(anulareTimer); ascunde(); await laAnulare(); };
+  anulareTimer = setTimeout(ascunde, 6000);
+}
+async function glisatTratat(card, stare) {
+  const ids = (card.dataset.ids || card.dataset.id || '').split(',').filter(Boolean);
+  if (!ids.length) return;
+  card.style.transition = 'transform .18s ease-out, opacity .18s';
+  card.style.transform = `translateX(${stare === 'confirmat' ? 110 : -110}%)`;
+  card.style.opacity = '0';
+  const d = await post('/api/incidents/stare-bloc', { ids, stare });
+  if (!d || d.error) { card.style.transform = ''; card.style.opacity = ''; return; }
+  setTimeout(() => card.remove(), 200);
+  refreshIncBadge();
+  arataAnulare(stare === 'confirmat' ? t('{n} confirmate', { n: ids.length }) : t('{n} marcate ca alarmă falsă', { n: ids.length }), async () => {
+    await post('/api/incidents/stare-bloc', { ids, stare: 'nou' });
+    incSig = ''; loadIncidents(); refreshIncBadge();
+  });
+}
+function leagaGlisare(container) {
+  if (!TACTIL.matches) return;
+  for (const card of container.querySelectorAll('.inc-card')) {
+    if (card._glisare || !card.querySelector('.inc-ok, .inc-grup-ok')) continue;   // doar cele netratate
+    card._glisare = true;
+    // clicul care urmeaza imediat unei glisari (pe poza) nu deschide fisa
+    card.addEventListener('click', (ev) => {
+      if (Date.now() - (card._glisatLa || 0) < 400) { ev.stopPropagation(); ev.preventDefault(); }
+    }, true);
+    let x0 = null, y0 = 0, dx = 0, axa = null;
+    card.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch' || e.target.closest('button, a')) return;
+      x0 = e.clientX; y0 = e.clientY; dx = 0; axa = null;
+    });
+    card.addEventListener('pointermove', (e) => {
+      if (x0 === null) return;
+      const ddx = e.clientX - x0, ddy = e.clientY - y0;
+      if (axa === null && (Math.abs(ddx) > 12 || Math.abs(ddy) > 12)) axa = Math.abs(ddx) > Math.abs(ddy) ? 'x' : 'y';
+      if (axa !== 'x') return;
+      dx = ddx;
+      card.style.transform = `translateX(${dx}px)`;
+      card.dataset.glisare = dx > 0 ? 'ok' : 'fals';
+    });
+    const gata = () => {
+      if (x0 === null) return;
+      const prag = card.offsetWidth * 0.35, d = dx;
+      x0 = null; delete card.dataset.glisare;
+      if (axa === 'x') card._glisatLa = Date.now();
+      if (axa === 'x' && Math.abs(d) > prag) glisatTratat(card, d > 0 ? 'confirmat' : 'fals');
+      else card.style.transform = '';
+    };
+    card.addEventListener('pointerup', gata);
+    card.addEventListener('pointercancel', () => { x0 = null; card.style.transform = ''; delete card.dataset.glisare; });
+  }
+}
+
+export { AL_ICO, AL_RO, EV_TIP_RO, alNume, evCompact, initView, verificaAbsenta, loadAlarms, loadIncidents, loadJournal, openCases, openClip, refreshIncBadge, storageData, wireClips };
 document.addEventListener('incident-schimbat', () => { loadIncidents(); refreshIncBadge(); });

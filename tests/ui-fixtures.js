@@ -124,6 +124,9 @@ function apiDefaults() {
     '/api/program': { reguli: [], orar: {} },
     '/api/views': [],
     '/api/groups': [],
+    // forme VALIDE: un raspuns fara `counts` / `planuri` e tratat acum ca eroare (audit UX U01/U04)
+    '/api/incidents': { incidente: [], counts: { noi: 0, critic_noi: 0 } },
+    '/api/harta': { planuri: [] },
   };
 }
 

@@ -3,7 +3,7 @@
 
 Toate evenimentele sistemului (detectie, persoana recunoscuta/necunoscuta, numar de
 inmatriculare, alarma de camera, zgomot, camera cazuta...) trec printr-un singur punct:
-hooks.emit(). De acolo ajung si aici — intai in jurnalul permanent (data/events.db, SQLite,
+hooks.emit(). De acolo ajung si aici — intai in jurnalul permanent (PostgreSQL, tabelul `events`,
 vezi jurnal.py; istoricul "ce s-a intamplat si cand", descarcabil ca CSV), apoi prin reguli.
 
 O regula = declansator + conditii + actiuni:
@@ -53,42 +53,42 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULES_FILE = os.path.join(ROOT, "data", "rules.json")
 LAST_FIRE_FILE = os.path.join(ROOT, "data", "rule_last_fire.json")
 
-# Jurnalul de evenimente sta in SQLite (jurnal.py): retentia e pe ZILE
+# Jurnalul de evenimente sta in PostgreSQL (jurnal.py, tabelul `events`): retentia e pe ZILE
 # (`events_keep_days` din Setari, implicit un an), nu pe octeti ca in JSONL-ul vechi.
 # tipurile care pot declansa reguli (evenimentul "regula" lipseste intentionat)
 TRIGGER_TYPES = {
-    "detectie": "Detectie AI (om, caine, masina...)",
+    "detectie": "Detecție AI (om, câine, mașină…)",
     "persoana": "Persoana recunoscuta (Face ID)",
-    "persoana_necunoscuta": "Fata gasita, dar necunoscuta",
-    "fata_falsa": "Fata falsa (poza/ecran aratat camerei)",
-    "descriere": "Semnalmentele contin un cuvant (ex. rucsac)",
-    "obiect": "Obiect urmarit (numarare): eticheta, ex. car",
-    "numar": "Numar de inmatriculare citit",
-    "alarma_camera": "Alarma din camera (miscare, intruziune...)",
-    "trecere": "Linie de numarare trecuta (linia, sensul intra/iese)",
-    "intrare_zona": "Obiect intrat intr-o zona desenata (numele zonei)",
+    "persoana_necunoscuta": "Față găsită, dar necunoscută",
+    "fata_falsa": "Față falsă (poză/ecran arătat camerei)",
+    "descriere": "Semnalmentele conțin un cuvânt (ex. rucsac)",
+    "obiect": "Obiect urmărit (numărare): etichetă, ex. car",
+    "numar": "Număr de înmatriculare citit",
+    "alarma_camera": "Alarmă de la cameră (mișcare, intruziune…)",
+    "trecere": "Linie de numărare trecută (linia, sensul intră/iese)",
+    "intrare_zona": "Obiect intrat într-o zonă desenată (numele zonei)",
     "intrus": "Intrus confirmat de AI la perimetru (om, vehicul)",
-    "obiect_nou": "Obiect nou aparut si ramas in cadru",
-    "obiect_disparut": "Obiect care era in cadru si a disparut",
+    "obiect_nou": "Obiect nou apărut și rămas în cadru",
+    "obiect_disparut": "Obiect care era în cadru și a dispărut",
     "parcare_inceput": "Vehicul parcat (sta pe loc 2+ minute)",
     "zgomot": "Alarma de zgomot",
     "camera_offline": "Camera a cazut",
     "camera_online": "Camera a revenit",
-    "mod": "Modul s-a schimbat (acasa / plecat / noapte)",
+    "mod": "Modul s-a schimbat (acasă / plecat / noapte)",
 }
 ACTION_TYPES = {
     "sirena": "Sirena camerei",
     "strobo": "Stroboscop",
-    "anunt": "Anunt vocal (TTS) in difuzor",
-    "releu": "Releu (iesirea de alarma)",
+    "anunt": "Anunț vocal (TTS) în difuzor",
+    "releu": "Releu (ieșirea de alarmă)",
     "notificare": "Notificare Telegram/email",
-    "webhook": "Eveniment 'regula' catre Node-RED",
+    "webhook": "Eveniment 'regula' către Node-RED",
     "mqtt": "Mesaj MQTT pe un topic (lumini, prize, Home Assistant)",
-    "mod": "Trece sistemul in alt mod (acasa / plecat / noapte)",
+    "mod": "Trece sistemul în alt mod (acasă / plecat / noapte)",
 }
 MODURI = ("acasa", "plecat", "noapte")
 SABOTAJ = ("shelteralarm", "tamperdetection", "scenechangedetection", "defocusdetection")
-ZILE = ["luni", "marti", "miercuri", "joi", "vineri", "sambata", "duminica"]
+ZILE = ["luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică"]
 
 _lock = threading.Lock()
 # rule_id -> ultimul moment declansat. Persistat pe disc: la restart, un cooldown de
@@ -149,7 +149,7 @@ def validate(rule):
         if a.get("tip") not in ACTION_TYPES:
             raise ValueError(t("acțiune necunoscută: {tip}", tip=a.get('tip')))
         if a["tip"] == "mod" and a.get("mod") not in MODURI:
-            raise ValueError(t("actiunea 'mod' are nevoie de un mod: acasa / plecat / noapte"))
+            raise ValueError(t("acțiunea 'mod' are nevoie de un mod: acasa / plecat / noapte"))
         actiuni.append(a)
     moduri = sorted({str(m) for m in (rule.get("moduri") or []) if m in MODURI})
     if not actiuni:
@@ -205,9 +205,37 @@ SEV_RANK = {"info": 0, "atentie": 1, "critic": 2}
 VEHICULE = {"car", "truck", "bus", "motorcycle"}
 
 
-def severity(tip, date, is_night):
-    """info / atentie / critic, dupa tip + context + zi/noapte. Fara efecte."""
+_O_TREAPTA_MAI_JOS = {"critic": "atentie", "atentie": "info", "info": "info"}
+
+
+def e_despre_om(tip, date):
+    """Evenimentul e prezenta unui om necunoscut (cel pe care modul „acasa” il imblanzeste)."""
+    return tip in ("episod", "persoana_necunoscuta") or \
+        (tip == "intrus" and (date or {}).get("eticheta") == "person")
+
+
+def severity(tip, date, is_night, intuneric=None, mod=None):
+    """info / atentie / critic, dupa tip + context + zi/noapte + modul sistemului. Fara efecte.
+
+    Doua „nopti” diferite: `is_night` = orele de noapte din Setari (cat de grav e un om la
+    perimetru); `intuneric` = soarele e sub orizont (camera e pe IR, lumina se schimba) — explica
+    artefactele camerei. Fara `intuneric`, se ia `is_night` (apelurile vechi).
+
+    `mod` = modul sistemului cand s-a intamplat. Pe „acasa”, un om necunoscut coboara o treapta:
+    pe camerele de sus fetele nu se vad, deci ai casei sunt „necunoscuti” — 382 de incidente
+    intr-o saptamana, 24 critice (venirile acasa la 22–23), toate pe „acasa” (2026-11-17).
+    Pe „plecat” si „noapte” gravitatea ramane intreaga. Caderea si fata falsa nu se ating."""
+    s = _gravitate(tip, date, is_night, intuneric)
+    if mod == "acasa" and e_despre_om(tip, date):
+        s = _O_TREAPTA_MAI_JOS[s]
+    return s
+
+
+def _gravitate(tip, date, is_night, intuneric=None):
+    """Gravitatea fara modul sistemului (vezi severity)."""
     d = date or {}
+    if intuneric is None:
+        intuneric = is_night
     if tip == "cadere":
         return "critic"                                  # om cazut, confirmat (pose + VLM)
     if tip == "fata_falsa":
@@ -234,8 +262,10 @@ def severity(tip, date, is_night):
         # sabotajul (obiectiv acoperit, sabotaj, scena schimbata) e de triat ziua; noaptea
         # IR-ul si insectele dau „obiectiv acoperit" pe banda (cam3/cam4: ~30 pe noapte,
         # 2026-10-24), deci ramane info — regulile il pot urmari oricum, cu cooldown
+        # Intunericul se ia de la apus/rasarit, nu din orele fixe: iarna, la 17:05, trecerea pe
+        # IR dadea „schimbare de scena” pe trei camere deodata, ca incident (2026-11-16).
         if d.get("tip") in SABOTAJ:
-            return "info" if is_night else "atentie"
+            return "info" if intuneric else "atentie"
         # alarmele BRUTE ale camerei raman info: VMD e zgomot, iar linie/intrare sunt
         # confirmate separat de AI (evenimentul 'intrus'). Asa incidentele raman curate,
         # fara cele ~90% fals-pozitive de la pomi/vant.
@@ -244,7 +274,17 @@ def severity(tip, date, is_night):
         return "atentie"
     if tip in ("parcare_inceput", "parcare_sfarsit"):
         # tranzitiile parcarii sunt exact incidentele cerute: cine a venit/plecat
-        # si cat a stat — starea insasi (masina pe loc) nu mai alerteaza deloc
+        # si cat a stat — starea insasi (masina pe loc) nu mai alerteaza deloc.
+        # „Pierdut din vedere” NU e o plecare: la amurg camera trece pe IR si masina parcata
+        # nu se mai vede; 62 din 85 de „plecari” intr-o saptamana erau asa (2026-11-16).
+        # Ramane doar consemnata in jurnal.
+        # Plecarea CONFIRMATA pe imagine (verificarea activa a locului, `confirmat_la`) e incident.
+        if tip == "parcare_sfarsit" and (d.get("pierdut") or d.get("vazut_ultima")) \
+                and not d.get("confirmat_la"):
+            return "info"
+        # aceeasi sosire/plecare vazuta si de alta camera: incidentul e pe prima (stationar)
+        if d.get("dublura_de") is not None:
+            return "info"
         return "atentie"
     if tip == "episod":
         # rezumatul unei prezente umane: cineva CUNOSCUT = doar consemnare;
@@ -268,17 +308,60 @@ def severity(tip, date, is_night):
     return "info"
 
 
-def event_severity(e):
+def event_severity(e, fara_mod=False):
     """Severitatea unui eveniment din jurnal, RECALCULATA din ora lui — ca schimbarile
-    de logica (ex. VMD -> info) sa se aplice si retroactiv, fara a rescrie jurnalul."""
+    de logica (ex. VMD -> info) sa se aplice si retroactiv, fara a rescrie jurnalul.
+    fara_mod=True: gravitatea pe care ar fi avut-o fara modul sistemului (triajul „Acasă”)."""
     date = {}
     if e.get("subtip"):
         date["tip"] = e["subtip"]
-    for k in ("eticheta", "nume", "numar", "durata_sec", "comportament"):
+    # orice camp de care depinde severity() trebuie trecut aici, altfel recitirea il uita
+    for k in ("eticheta", "nume", "numar", "durata_sec", "comportament", "pierdut", "vazut_ultima",
+              "confirmat_la", "dublura_de"):
         if e.get(k) is not None:
             date[k] = e[k]
     hhmm = (e.get("t") or "")[11:16] or None
-    return severity(e.get("tip"), date, _is_night(hhmm))
+    zi = (e.get("t") or "")[:10] or None
+    return severity(e.get("tip"), date, _is_night(hhmm), _e_intuneric(hhmm, zi),
+                    None if fara_mod else _mod_la(e))
+
+
+def _mod_la(e):
+    """Modul sistemului la ora evenimentului: cel scris in eveniment (din 2026-11-17); pentru
+    cele mai vechi, modul de acum daca era deja activ atunci; altfel necunoscut (None)."""
+    if e.get("mod"):
+        return e["mod"]
+    try:
+        import mod
+        m = mod.get()
+    except Exception:
+        return None
+    de_cand, ts = m.get("de_cand"), e.get("ts")
+    if de_cand and ts and float(ts) >= float(de_cand):
+        return m.get("mod")
+    return None
+
+
+def _mod_acum():
+    try:
+        import mod
+        return mod.curent()
+    except Exception:
+        return None
+
+
+def _e_intuneric(hhmm=None, zi=None):
+    """Soarele e sub orizont la ora data (sau acum), in ziua aceea, pentru locatia din Setari.
+    Fara locatie (sau la noaptea/ziua polara), cade pe orele de noapte din Setari."""
+    try:
+        import vreme
+        sr = vreme.soare(zi)
+    except Exception:
+        sr = None
+    if not sr:
+        return _is_night(hhmm)
+    h = hhmm or time.strftime("%H:%M")
+    return h < sr[0] or h >= sr[1]
 
 
 def _is_night(now_hhmm=None):
@@ -308,9 +391,14 @@ def _journal(tip, cam_id, date):
     origine = date.get("_origine")
     now = float(origine) if origine else time.time()   # ora ORIGINII (C2), nu a receptiei
     ora = time.strftime("%H:%M", time.localtime(now))
+    mod_acum = _mod_acum()
     entry = {"id": date.get("_eid") or uuid.uuid4().hex[:12],   # id stabil la sursa (C1)
              "t": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)), "tip": tip,
-             "sev": severity(tip, date, _is_night(ora))}
+             "sev": severity(tip, date, _is_night(ora),
+                             _e_intuneric(ora, time.strftime("%Y-%m-%d", time.localtime(now))),
+                             mod_acum)}
+    if mod_acum:
+        entry["mod"] = mod_acum          # gravitatea se recalculeaza la citire cu modul de ATUNCI
     if cam_id is not None:
         entry["cam"] = cam_id
     try:
@@ -374,15 +462,62 @@ def _journal(tip, cam_id, date):
                                     "link": (legatura or "").strip()})
         except Exception as e:
             logare.info(f"[rules] cadere: {str(e)[:80]}")
+    copie = tip_intrus(entry)
+    if copie:
+        # copie in serviciul de alerte (istoric, confirmare, SMS cand casa e goala); poza si
+        # butoanele raman pe botul propriu, deci fara rezerva — n-ar face decat dubluri
+        try:
+            import escaladare
+            import notify
+            nume = notify._cam_name(cam_id)
+            ce = entry.get("eticheta_ro") or entry.get("nume") or t("persoană necunoscută")
+            escaladare.alerta(copie, t("🚨 {cam}: {ce} ({ora})", cam=nume, ce=ce, ora=ora)
+                              + notify.link(cam_id, now), rezerva=False, cam=nume, ora=ora)
+        except Exception as e:
+            logare.info(f"[rules] intrus: {str(e)[:80]}")
     return True
+
+
+def tip_intrus(entry, mod_curent=None):
+    """Pur si testabil: un intrus confirmat (om la perimetru) sau o persoana necunoscuta merita
+    copie in serviciul de alerte? Cu casa goala (plecat/noapte) -> nvr_intrus (SMS); acasa doar
+    daca e critic (noaptea) -> nvr_intrus_acasa (istoric, fara SMS). Altfel None."""
+    if entry.get("tip") == "intrus":
+        if entry.get("eticheta") != "person":
+            return None                  # vehiculele la perimetru sunt trafic, nu SMS
+    elif entry.get("tip") != "persoana_necunoscuta":
+        return None
+    if mod_curent is None:
+        try:
+            import mod
+            mod_curent = mod.curent()
+        except Exception:
+            mod_curent = "acasa"
+    if mod_curent in ("plecat", "noapte"):
+        return "nvr_intrus"
+    return "nvr_intrus_acasa" if entry.get("sev") == "critic" else None
 
 
 def journal(limit=200, tip=None, cam=None, day=None, min_sev=None, text=None, since=None, cams=None):
     """Cele mai noi evenimente, filtrabile dupa tip / camera / zi / severitate
     minima / fragment de text (fara diacritice). `cams` = restrictie de vizibilitate aplicata in
     query, inainte de LIMIT (audit #9). Cele mai noi primele; citire indexata (jurnal.py)."""
-    return jurnal.query(limit=limit, tip=tip, cam=cam, day=day, min_sev=min_sev, text=text,
-                        since=since, cams=cams)
+    evs = jurnal.query(limit=limit, tip=tip, cam=cam, day=day, min_sev=min_sev, text=text,
+                       since=since, cams=cams)
+    # rezumatul episoadelor e compus la creare, in romana: il refacem in limba cererii
+    # (interfata engleza il arata acum tradus, iar cele vechi primesc diacriticele) — audit UX-D
+    import episoade
+    import stationar
+    for e in evs:
+        if e.get("tip") == "episod":
+            e["text"] = episoade.text_local(e)
+        elif e.get("tip") in ("parcare_inceput", "parcare_sfarsit"):
+            # la fel parcarile: in limba cererii, cu durata in ore si minute (2026-11-16)
+            try:
+                e["text"] = stationar.text_eveniment(e) or e.get("text")
+            except Exception:
+                pass
+    return evs
 
 
 # ---- episoade: evenimentele grupate, cu inceput/sfarsit/durata ----
@@ -605,8 +740,10 @@ def _run_actions(rule, tip, cam_id, date):
             elif at == "notificare":
                 nume_cam = (cam or {}).get("name") or (f"cam {cam_id}" if cam_id else t("sistem"))
                 text = (a.get("text") or "").strip() or t("Regula „{nume}”: {context}", nume=rule['nume'], context=context)
-                notify.send(f"⚡ {nume_cam}: {text}" + notify.link(cam_id),
-                            key=("regula", rule["id"]))
+                import escaladare
+                legatura = notify.link(cam_id)
+                escaladare.alerta("nvr_regula", f"⚡ {nume_cam}: {text}" + legatura,
+                                  key=("regula", rule["id"]), cam=nume_cam)
             elif at == "webhook":
                 import hooks
                 hooks.emit("regula", cam_id, regula=rule["nume"], declansator=tip,

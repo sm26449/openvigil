@@ -108,12 +108,20 @@ def verdict(cam, zi, hms, eticheta, verdict, nume=None, cine=None):
     import scena_web
     eid = f"d-{zi.replace('-', '')}-{hms}-{int(cam)}-{eticheta}"[:32]
     fn, chenar, conf, cadru = decupaj(cam, zi, hms, eticheta)
-    initial = {"eticheta_initiala": eticheta, "sursa_initiala": "yolo", "cadru": cadru}
+    initial = {"eticheta_initiala": eticheta, "sursa_initiala": "yolo", "cadru": cadru,
+               "t_eveniment": f"{zi} {hms[:2]}:{hms[2:4]}:{hms[4:6]}"}
     if conf is not None:
         initial["incredere"] = round(conf, 3)
     if chenar:
         initial["regiune"] = [round(v, 4) for v in chenar]
     r = scena_web.feedback_adauga(cam, eid, verdict, eticheta=nume, poza=fn, cine=cine, sursa="detectie", initial=initial)
+    # acelasi verdict trateaza si incidentul din triaj (episodul / intrusul de la acel moment)
+    try:
+        import incidents
+        t_poza = time.mktime(time.strptime(zi.replace("-", "") + hms, "%Y%m%d%H%M%S"))
+        incidents.din_verdict(cam, t_poza, eticheta, verdict, eid, cine=cine)
+    except Exception as e:
+        logare.info(f"[detectie] verdictul nu a ajuns in triaj: {str(e)[:80]}")
     logare.info(f"[detectie] verdict cam{cam} {eticheta} {hms}: {verdict} {nume or ''} {'(fara decupaj)' if not fn else ''}".rstrip())
     return r
 

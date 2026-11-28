@@ -184,7 +184,7 @@ SMART = {
     "motion": ("Miscare", "/ISAPI/System/Video/inputs/channels/1/motionDetection"),
     "line": ("Trecere linie", "/ISAPI/Smart/LineDetection/1"),
     "field": ("Intruziune zona", "/ISAPI/Smart/FieldDetection/1"),
-    "enter": ("Intrare in zona", "/ISAPI/Smart/regionEntrance/1"),
+    "enter": ("Intrare în zonă", "/ISAPI/Smart/regionEntrance/1"),
     "exit": ("Iesire din zona", "/ISAPI/Smart/regionExiting/1"),
     "scene": ("Schimbare scena", "/ISAPI/Smart/SceneChangeDetection/1"),
 }
@@ -760,12 +760,14 @@ def _confirm_intrus(cam_id, ev, tstamp):
     # confirmarea (YOLO + gating Face ID) ruleaza in nvr-ai cand serviciul e viu —
     # modelele stau acolo (#9 pas 2); la esec de transport, local (modele lazy in web)
     gasit = adnotat = img = nume = None
+    chenare = {}
     try:
         import ai_client
         if ai_client.remote():
             d = ai_client.detect_confirm(cam_id)
             if d is not None:
                 gasit, nume = d.get("gasit") or {}, d.get("nume")
+                chenare = d.get("chenare") or {}
                 if d.get("adnotat"):
                     import base64
                     import cv2
@@ -775,7 +777,7 @@ def _confirm_intrus(cam_id, ev, tstamp):
                         cv2.IMREAD_COLOR)
         if gasit is None:
             import detect
-            gasit, adnotat, img = detect.confirm_alarm(cam_id)
+            gasit, adnotat, img, chenare = detect.confirm_alarm(cam_id)
     except Exception as e:
         logare.info(f"[camctl] confirmare cam{cam_id}: {str(e)[:60]}")
         return
@@ -789,7 +791,8 @@ def _confirm_intrus(cam_id, ev, tstamp):
     if lbl == "person" and nume is None and img is not None:
         try:
             import faces
-            nume = faces.known_face(img)
+            import detect
+            nume = faces.known_face(img, (chenare or {}).get(detect.OAMENI))
         except Exception:
             nume = None
     if lbl == "person":
@@ -816,7 +819,7 @@ def _confirm_intrus(cam_id, ev, tstamp):
         hooks.emit("intrus", cam_id, eticheta=lbl, eticheta_ro=_RO_INTRUS.get(lbl, lbl),
                    declansator=ev, incredere=gasit.get(lbl),
                    ce=", ".join(f"{_RO_INTRUS.get(k, k)}×1" for k in gasit),
-                   model=detect.amprenta())
+                   chenar=chenare.get(lbl), model=detect.amprenta())
     except Exception:
         pass
 

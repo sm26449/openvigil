@@ -113,3 +113,19 @@ def test_noaptea_din_soare(monkeypatch):
     vreme._stare.update({"t": time.time() - 7200})
     assert rules._is_night("23:30") is True and rules._is_night("12:00") is False   # vreme veche: orele
     vreme._stare.clear()
+
+
+def test_rasarit_apus_fara_retea():
+    """Formula NOAA, comparata cu efemeridele publicate pentru Bucuresti (±3 min)."""
+    def minute(h):
+        return int(h[:2]) * 60 + int(h[3:])
+    r, a = vreme.rasarit_apus(2026, 11, 16, 44.43, 26.10, 7200)        # EET
+    assert abs(minute(r) - minute("07:13")) <= 3 and abs(minute(a) - minute("16:47")) <= 3
+    r, a = vreme.rasarit_apus(2026, 6, 21, 44.43, 26.10, 10800)        # EEST
+    assert abs(minute(r) - minute("05:32")) <= 3 and abs(minute(a) - minute("21:02")) <= 3
+    assert vreme.rasarit_apus(2026, 12, 21, 69.65, 18.96, 3600) is None  # noapte polara
+
+
+def test_soare_fara_locatie(monkeypatch):
+    monkeypatch.setattr(vreme, "locatie", lambda: None)
+    assert vreme.soare("2026-11-16") is None

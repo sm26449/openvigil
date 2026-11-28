@@ -25,6 +25,70 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Fondurile de fire, INAINTE de importul lui torch / OpenCV / numpy: fiecare biblioteca (OpenMP-ul
+# lui torch, MKL, OpenBLAS) isi face altfel cate un fond egal cu numarul de nuclee, iar decodorul
+# FFmpeg din OpenCV 16 fire pe camera. Pe statia cu 56 de nuclee procesul ajungea la ~1900 de fire
+# care se bat pe aceleasi nuclee; pe un PC cu 6 nuclee ar fi doar contentie. Inferenta grea e pe GPU,
+# iar CPU-ul face pre/post-procesare: 4 fire ajung. OPENVIGIL_AI_FIRE suprascrie (ex. 8 pe o statie).
+_FIRE = os.environ.get("OPENVIGIL_AI_FIRE") or str(max(2, min(4, (os.cpu_count() or 4) // 2)))
+for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_k, _FIRE)
+# (decodorul video se limiteaza la deschiderea fluxului: CAP_PROP_N_THREADS in ai_track / track)
+# Arenele glibc: implicit pana la 8 x nuclee (448 pe statie), cate una pe firul care aloca; cu sute
+# de fire care aloca imagini, memoria se fragmenteaza si RSS-ul tot creste (masurat: 4 GB dupa
+# pornire, 17 GB dupa 9 ore). Limita se pune inainte sa existe fire; OPENVIGIL_AI_ARENE suprascrie.
+try:
+    import ctypes
+    _libc = ctypes.CDLL("libc.so.6")
+    _libc.mallopt(-8, int(os.environ.get("OPENVIGIL_AI_ARENE") or 4))   # M_ARENA_MAX
+    # Pragul mmap FIX (128 KB): glibc il ridica singur dupa primele eliberari (pana la 32 MB), iar
+    # bufferele de cadre (0,7-1 MB, numpy/OpenCV, mii pe minut) ajung in heap, il fragmenteaza si nu
+    # se mai dau inapoi: RSS-ul crestea ~130 MB/min cu obiectele Python stabile (/diag/memorie).
+    # Cu pragul fix, fiecare buffer mare are mmap-ul lui si se intoarce sistemului la eliberare.
+    _libc.mallopt(-3, 128 * 1024)   # M_MMAP_THRESHOLD
+    _libc.mallopt(-1, 128 * 1024)   # M_TRIM_THRESHOLD: si varful heap-ului se elibereaza
+
+    # Numele firului Python (ai-batch, ai-read-cam3, semantic-index...) devine si numele firului in
+    # sistem (top -H, /proc/<pid>/task/*/comm): fara el toate apar „python”, iar un fir care tine un
+    # nucleu ocupat nu se poate lega de cod fara un profiler atasat la proces.
+    _bootstrap = threading.Thread._bootstrap_inner
+
+    def _bootstrap_inner(self):
+        try:
+            _libc.prctl(15, self.name.encode()[:15], 0, 0, 0)   # PR_SET_NAME
+        except Exception:
+            pass
+        _bootstrap(self)
+    threading.Thread._bootstrap_inner = _bootstrap_inner
+except (OSError, AttributeError, ValueError):
+    pass   # alt libc (ex. musl): nu se aplica
+
+
+def _cuda_asteptare_blocanta():
+    """Implicit, un fir care asteapta GPU-ul (sincronizarea dupa predict) invarte procesorul cat
+    asteapta: bucla de urmarire tinea un nucleu intreg ocupat, desi GPU-ul lucra doar o parte din
+    tura (masurat: CPU = timpul real al apelului; cu asteptare blocanta, CPU ~jumatate, acelasi
+    timp real). Flag-ul se pune pe contextul primar, deci INAINTE ca torch sa-l creeze; fara torch
+    importat aici, ordinea de pornire a modelelor ramane cea de pana acum.
+    OPENVIGIL_CUDA_ASTEPTARE=spin pastreaza comportamentul vechi."""
+    if os.environ.get("OPENVIGIL_CUDA_ASTEPTARE", "blocanta") != "blocanta":
+        return
+    import glob
+    import site
+    for baza in site.getsitepackages():
+        for lib in sorted(glob.glob(os.path.join(baza, "nvidia", "*", "lib", "libcudart.so*"))):
+            try:
+                ctypes.CDLL(lib).cudaSetDeviceFlags(4)   # cudaDeviceScheduleBlockingSync
+                return
+            except OSError:
+                continue
+
+
+try:
+    _cuda_asteptare_blocanta()
+except Exception:
+    pass   # fara CUDA (ai pe CPU) sau alta structura de pachete: comportamentul implicit
+
 import requests
 from flask import Flask, jsonify, request
 
@@ -187,6 +251,7 @@ def _shim_output_plane():
     detect.IS_HOST = True     # bucla de detectie traieste in procesul asta (#9 pas 2)
     import semantic
     semantic.IS_HOST = True   # indexul SigLIP traieste tot aici (#9 pas 3)
+    semantic.WORKER_READY = False
 
 
 def _cam_entry(cam_id):
@@ -298,6 +363,10 @@ def health():
                     # firele chiar TRAIESC? (/health verde cu bucla moarta = 2026-09-09)
                     "bucla_track": bool(loop and loop.is_alive()),
                     "bucla_detect": bool(dloop and dloop.is_alive()),
+                    # cadenta urmaririi: tura medie recenta (s) si candidatii scenei in asteptare
+                    "tura_s": round(loop.tura_s, 2) if loop else None,
+                    "scena_coada": loop._scena_coada.qsize() if loop else 0,
+                    **(loop.progres() if loop else {}),
                     "reid": reid.snapshot()})
 
 
@@ -584,7 +653,7 @@ def model_verifica():
         m = YOLO(path)
         clase = set(m.names.values()) & detect.INTERESTING
         if "person" not in clase or not (clase & {"car", "truck", "bus"}):
-            return jsonify({"error": t("modelul nu acopera clasele contractului (are doar: {clase})",
+            return jsonify({"error": t("modelul nu acoperă clasele contractului (are doar: {clase})",
                                        clase=sorted(clase))}), 422
         m.to("cpu")
         m.predict(np.zeros((320, 320, 3), "uint8"), imgsz=320,
@@ -650,7 +719,7 @@ def _reid_query_emb(b):
     if b.get("crop_zi") and b.get("crop_fn"):
         e = reid_arhiva.embedding_din(b["crop_zi"], b["crop_fn"])
         if e is None:
-            raise ValueError(t("esantionul nu mai e in arhivă"))
+            raise ValueError(t("eșantionul nu mai e în arhivă"))
         return e, None
     poza = b.get("poza") or ""
     m = re.match(r"^(\d{4}-\d{2}-\d{2})/(\d{6}_cam\d+_[A-Za-z0-9_.-]+\.jpg)$", poza)
@@ -773,7 +842,62 @@ def metrici_snapshot():
     import semantic
     out = metrici.snapshot()
     out["semantic_coada"] = semantic._queue.qsize()
+    import detect
+    out["detect_cadre"] = dict(detect._detect_stats)   # refolosite din urmarire vs inferate separat
     return jsonify(out)
+
+
+@app.route("/diag/memorie")
+def diag_memorie():
+    """Ce tine memoria procesului (diagnostic, cu jeton): numarul obiectelor Python pe tip si
+    tablourile numpy (cadre) pe forma, cu octetii lor. Doua citiri la cateva minute distanta arata
+    ce se acumuleaza, fara un profiler atasat la proces. Parcurgerea dureaza ~1-2 s."""
+    err = _guard()
+    if err:
+        return err
+    import collections
+    import ctypes
+    import gc
+
+    def _rss():
+        try:
+            with open("/proc/self/status") as f:
+                return next(int(l.split()[1]) for l in f if l.startswith("VmRSS")) // 1024
+        except (OSError, StopIteration):
+            return 0
+    trim = None
+    if request.args.get("trim"):
+        # cat din RSS e memorie eliberata pe care alocatorul n-a dat-o inapoi
+        inainte = _rss()
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except OSError:
+            pass
+        trim = {"inainte_mb": inainte, "dupa_mb": _rss()}
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    tipuri = collections.Counter()
+    forme = collections.Counter()
+    octeti = collections.Counter()
+    containere = (list, dict, tuple, collections.deque)
+    for o in gc.get_objects():
+        # unele obiecte (modulele lenese din transformers) arunca la inspectie: le sarim
+        try:
+            tipuri[type(o).__name__] += 1
+            if np is None or type(o) not in containere:
+                continue
+            for v in (o.values() if type(o) is dict else o):
+                if type(v) is np.ndarray and v.nbytes >= 65536:
+                    k = f"{v.dtype}{tuple(v.shape)}"
+                    forme[k] += 1
+                    octeti[k] += v.nbytes
+        except Exception:
+            continue
+    return jsonify({"rss_mb": _rss(), "fire": threading.active_count(), "trim": trim,
+                    "tipuri": tipuri.most_common(30),
+                    "numpy": [(k, forme[k], octeti[k] // 1048576) for k, _ in octeti.most_common(15)]})
 
 
 @app.route("/detect/state")
@@ -790,7 +914,7 @@ def detect_state():
 def detect_confirm():
     """?cam=N — confirmarea de intrus la perimetru: YOLO pe cadrul cald + HD, plus
     gating-ul Face ID (persoana cunoscuta nu e intrus) — ambele modele sunt aici.
-    Intoarce {gasit, nume, adnotat(b64)}; decizia si emiterea raman in web (camctl)."""
+    Intoarce {gasit, nume, chenare, adnotat(b64)}; decizia si emiterea raman in web (camctl)."""
     err = _guard()
     if err:
         return err
@@ -798,17 +922,17 @@ def detect_confirm():
     import detect
     cam_id = request.args.get("cam", type=int)
     try:
-        gasit, adnotat, img = detect.confirm_alarm(cam_id)
+        gasit, adnotat, img, chenare = detect.confirm_alarm(cam_id)
     except Exception as e:
         return jsonify({"error": str(e)[:120]}), 500
     nume = None
     if "person" in gasit and img is not None:
         try:
             import faces
-            nume = faces.known_face(img)
+            nume = faces.known_face(img, (chenare or {}).get(detect.OAMENI))
         except Exception as e:
             logare.info(f"[nvr-ai] known_face cam{cam_id}: {str(e)[:60]}")
-    out = {"gasit": gasit, "nume": nume}
+    out = {"gasit": gasit, "nume": nume, "chenare": chenare}
     if adnotat is not None:
         import cv2
         ok, buf = cv2.imencode(".jpg", adnotat, [cv2.IMWRITE_JPEG_QUALITY, 85])
@@ -880,7 +1004,7 @@ def semantic_search():
         rez = semantic.search((b.get("q") or "").strip(),
                               days=int(b.get("days") or 14),
                               limit=int(b.get("limit") or 40),
-                              visible=None if vis is None else {int(c) for c in vis})
+                              visible=None if vis is None else {int(c) for c in vis},review=b.get('review') is True)
         return jsonify({"results": rez})
     except Exception as e:
         return jsonify({"error": str(e)[:120]}), 500
@@ -900,7 +1024,7 @@ def ask_question():
     try:
         return jsonify(ask.answer((b.get("q") or "").strip(),
                                   visible=None if vis is None else {int(c) for c in vis},
-                                  cam_names=nume, cam=b.get("cam")))
+                                  cam_names=nume, cam=b.get("cam"), days=min(90, max(1, int(b.get('days') or 30)))))
     except Exception as e:
         return jsonify({"error": str(e)[:120]}), 500
 
@@ -1072,7 +1196,7 @@ def capabilities():
             "lpr": {"activ": bool(s["lpr_enabled"]), "incarcat": plates._alpr is not None},
             "describe": {"activ": bool(s["person_describe"]),
                          "incarcat": describe._model is not None,
-                         "nota": t("lazy; se descarca dupa inactivitate")},
+                         "nota": t("la cerere; se descarcă după inactivitate")},
             "semantic": {"activ": bool(s["semantic_enabled"]),
                          "incarcat": semantic._model is not None,
                          "backfill": dict(semantic.backfill_state)},
@@ -1122,6 +1246,9 @@ def main():
             if semantic.enabled():
                 import scena_fundal           # exemplele invatate din verdicte, aliniate la feedback.jsonl
                 threading.Thread(target=scena_fundal.reconstruieste, daemon=True, name="scena-fundal").start()
+        semantic.WORKER_READY = True
+        if semantic.enabled():
+            semantic._ensure_worker()        # reia si lease-urile persistente dupa restart
         ai_track.sync(emit)                   # urmaritorii dupa track_cams
         import detect
         detect.sync()                         # bucla de detectie (#9 pas 2) — AICI

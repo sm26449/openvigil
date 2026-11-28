@@ -17,13 +17,22 @@ x-openvigil: &openvigil
   env_file: ${ENV_FILE:-.env}
   environment:
     TZ: ${TZ:-UTC}
+  # Fiecare director mare poate sta pe alt disc: variabila lui din .env (lista completa si
+  # sfaturile in .env.example). Nesetata = subdirectorul lui din DATA_DIR, ca inainte.
+  # O singura lista pentru toate serviciile (web si ai o mostenesc; modelele au si ele loc aici).
   volumes:
     - ${DATA_DIR:-./data}:/opt/openvigil/data
-    # inregistrarile pot sta pe alt disc (RECORDINGS_DIR in .env); implicit sub DATA_DIR
     - ${RECORDINGS_DIR:-${DATA_DIR:-./data}/recordings}:/opt/openvigil/data/recordings
-    # la fel nivelul de arhiva si copiile de siguranta (arhiva_dir din Setari = /opt/openvigil/data/arhiva)
+    # arhiva_dir din Setari = /opt/openvigil/data/arhiva
     - ${ARHIVA_DIR:-${DATA_DIR:-./data}/arhiva}:/opt/openvigil/data/arhiva
     - ${BACKUP_DIR:-${DATA_DIR:-./data}/backup}:/opt/openvigil/data/backup
+    - ${SNAPSHOTS_DIR:-${DATA_DIR:-./data}/snapshots}:/opt/openvigil/data/snapshots
+    - ${SCENA_DIR:-${DATA_DIR:-./data}/scena}:/opt/openvigil/data/scena
+    - ${SEMANTIC_DIR:-${DATA_DIR:-./data}/semantic}:/opt/openvigil/data/semantic
+    - ${DATASET_DIR:-${DATA_DIR:-./data}/dataset}:/opt/openvigil/data/dataset
+    - ${FINETUNE_DIR:-${DATA_DIR:-./data}/finetune}:/opt/openvigil/data/finetune
+    - ${FACES_DIR:-${DATA_DIR:-./data}/faces}:/opt/openvigil/data/faces
+    - ${MODELS_DIR:-./models}:/home/openvigil/.cache
   restart: unless-stopped
   stop_grace_period: 25s
   logging:
@@ -42,6 +51,12 @@ services:
         PGID: ${PGID:-1000}
         OPENVIGIL_VERSION: ${OPENVIGIL_BUILD_VERSION:-dev}
     command: go2rtc
+    environment:
+      TZ: ${TZ:-UTC}
+      # runtime-ul Go foloseste implicit toate nucleele (56 pe o statie): planificatorul si
+      # colectorul de memorie platesc pentru fiecare. Retransmisia fluxurilor (copiere, fara
+      # transcodare) nu are nevoie de mai mult de cateva fire.
+      GOMAXPROCS: ${GO2RTC_PROCS:-4}
     healthcheck:
       test: ["CMD-SHELL", "curl -sf ${GO2RTC_API:-http://127.0.0.1:1984}/api"]
       interval: 15s
@@ -52,12 +67,6 @@ services:
   web:
     <<: *openvigil
     command: web
-    volumes:
-      - ${DATA_DIR:-./data}:/opt/openvigil/data
-      - ${RECORDINGS_DIR:-${DATA_DIR:-./data}/recordings}:/opt/openvigil/data/recordings
-      - ${ARHIVA_DIR:-${DATA_DIR:-./data}/arhiva}:/opt/openvigil/data/arhiva
-      - ${BACKUP_DIR:-${DATA_DIR:-./data}/backup}:/opt/openvigil/data/backup
-      - ${MODELS_DIR:-./models}:/home/openvigil/.cache
     depends_on:
       go2rtc:
         condition: service_healthy
@@ -95,12 +104,6 @@ services:
     # dataloader-ele PyTorch (antrenament, evaluare) trec loturile prin /dev/shm; cei 64 MB
     # impliciti ai Docker dau „unable to allocate shared memory” la primul lot
     shm_size: "2gb"
-    volumes:
-      - ${DATA_DIR:-./data}:/opt/openvigil/data
-      - ${RECORDINGS_DIR:-${DATA_DIR:-./data}/recordings}:/opt/openvigil/data/recordings
-      - ${ARHIVA_DIR:-${DATA_DIR:-./data}/arhiva}:/opt/openvigil/data/arhiva
-      - ${BACKUP_DIR:-${DATA_DIR:-./data}/backup}:/opt/openvigil/data/backup
-      - ${MODELS_DIR:-./models}:/home/openvigil/.cache
     depends_on:
       web:
         condition: service_started
@@ -115,9 +118,11 @@ services:
 
   # PostgreSQL 16 + pgvector (2.0.0): starea structurata si vectorii (fete, re-ID, scena,
   # scorerul de falsuri). Asculta DOAR pe 127.0.0.1 (listen_addresses), pe PG_PORT (implicit
-  # 5433, ca sa nu loveasca un Postgres de sistem). Datadir sub DATA_DIR => criptat fscrypt.
+  # 5433, ca sa nu loveasca un Postgres de sistem). Datadir: PG_DIR, implicit DATA_DIR/pg.
   db:
-    image: pgvector/pgvector:pg16
+    # fixata pe digest: o reconstruire a etichetei pg16 nu schimba baza pe sub instalare;
+    # se actualizeaza deliberat (aceeasi valoare si in .github/workflows/ci.yml + release.yml)
+    image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     network_mode: host
     command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
     environment:
@@ -128,7 +133,7 @@ services:
       PGDATA: /var/lib/postgresql/data/pgdata
       TZ: ${TZ:-UTC}
     volumes:
-      - ${DATA_DIR:-./data}/pg:/var/lib/postgresql/data
+      - ${PG_DIR:-${DATA_DIR:-./data}/pg}:/var/lib/postgresql/data
     restart: unless-stopped
     stop_grace_period: 30s
     healthcheck:

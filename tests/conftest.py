@@ -73,6 +73,14 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
+def _mod_necunoscut(monkeypatch):
+    # Gravitatea unui om depinde de modul sistemului (pe „acasa” coboara o treapta). Testele
+    # nu-l mostenesc din data/mod.json al masinii: implicit necunoscut, cele de mod il seteaza.
+    import rules
+    monkeypatch.setattr(rules, "_mod_acum", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def _izolare(tmp_path, monkeypatch):
     # auditul (JSONL) ramane pe fisier -> director temporar (lantul de custodie e pe PG, cu
     # propria fixtura in test_lant/test_arhiva)

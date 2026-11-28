@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Backend interfata NVR Hikvision.
-- /api/cameras            -> lista camerelor (din ISAPI, cache)
-- /api/recordings         -> cauta inregistrarile (ISAPI ContentMgmt/search)
-- /api/play               -> inregistreaza un stream de playback/HD in go2rtc, intoarce numele
-Streaming-ul efectiv (MSE/WebRTC) e servit de go2rtc; frontend-ul vorbeste direct cu el.
+"""Aplicatia Flask nvr-web: garda de acces, registrul de camere, fluxurile go2rtc, clipurile.
+
+- garda `guard()` (sesiune, roluri, CSRF): `VIEWER_GET`, `OPERATOR_ACTIONS`, `_visible_ids()`
+- registrul de camere (`get_cameras`, `resolve_camera`, data/cameras.json) si fluxurile
+  go2rtc (`reload_streams`, `register_stream`, `go2rtc_src`)
+- clipuri si exporturi cu ffmpeg (`render_clip`), /healthz, pagina si fisierele statice
+- rutele propriu-zise stau in blueprint-urile `routes_*.py` (`_register_blueprints()`)
+Browserul nu vorbeste direct cu go2rtc: fluxul trece prin releul autentificat (stream_proxy.py).
 """
 import hashlib, hmac, ipaddress, json, os, re, secrets, subprocess, sys, threading, time, urllib.parse
 from flask import (Flask, Response, g, redirect, request, jsonify,
@@ -155,7 +158,8 @@ VIEWER_GET = ("/api/me", "/api/cameras", "/api/events", "/api/pulse", "/api/reco
               "/api/incidents", "/api/cases", "/api/digest", "/api/speedtest", "/snapshots/",
               "/api/marcaje", "/api/probe", "/api/jobs", "/api/push", "/api/mod", "/api/harta",
               "/api/regiune", "/api/heatmap", "/api/timelapse", "/api/segmente",
-              "/api/flux", "/api/journal", "/api/plates", "/api/faces/history", "/api/reid/")
+              "/api/flux", "/api/journal", "/api/plates", "/api/faces/history", "/api/reid/",
+              "/api/rezumat/absenta")   # „Cât ai lipsit”: ruta filtreaza pe camerele contului
 # Actiunile live permise OPERATORULUI (paznicului): POST pe camera lui, fara nimic
 # de configurare (config/stream/zone/reboot/detect raman doar pentru admin).
 OPERATOR_ACTIONS = ("siren", "strobe", "output", "say", "volume", "ptz", "presets",
@@ -173,6 +177,15 @@ def _visible_ids():
 @app.errorhandler(jobs.PreaMulte)
 def _prea_multe_joburi(e):
     return jsonify({"error": t("ai deja prea multe joburi în lucru; așteaptă să se termine")}), 429
+
+
+def csrf_ok(antet, jeton):
+    """Jetonul CSRF din antet e cel al sesiunii. O sesiune FARA jeton nu trece niciodata: altfel
+    "" == "" ar deschide orice modificare fara antet (azi orice login pune jetonul, dar garda nu
+    are voie sa depinda de asta — un drum nou de autentificare l-ar fi uitat pe tacute)."""
+    if not jeton or not antet:
+        return False
+    return hmac.compare_digest(str(antet), str(jeton))
 
 
 @app.before_request
@@ -207,8 +220,7 @@ def guard():
         return redirect("/login")
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
         # CSRF: interfata trimite jetonul sesiunii in antetul X-CSRF la orice modificare
-        if not hmac.compare_digest(request.headers.get("X-CSRF", ""),
-                                   session.get("csrf", "")):
+        if not csrf_ok(request.headers.get("X-CSRF"), session.get("csrf")):
             return jsonify({"error": t("sesiune expirata — reîncarcă pagina")}), 403
         if u["role"] == "operator" and request.method == "POST":
             # paznicul actioneaza (sirena, vorbit, PTZ...) pe camerele lui, atat
@@ -219,7 +231,8 @@ def guard():
                     return None
                 return jsonify({"error": t("nu ai acces la această camera")}), 403
             # triajul incidentelor e treaba paznicului: confirma / marcheaza fals
-            if re.match(r"^/api/incidents/[a-z0-9]+/stare$", p):
+            # (si pe grupuri: ruta filtreaza singura incidentele dupa camerele contului)
+            if re.match(r"^/api/incidents/[a-z0-9]+/stare$", p) or p == "/api/incidents/stare-bloc":
                 return None
         # dosarele de caz le construieste paznicul: creare/adaugare/stergere proba
         if u["role"] == "operator" and re.match(
@@ -291,7 +304,9 @@ def security_headers(resp):
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline'",
         f"img-src 'self' data: blob: http://{releu} https://{releu}",
-        f"media-src 'self' blob: http://{releu} https://{releu}",
+        # data: — calea HLS din video-rtc.js (Safari/iOS fara MSE) da lista de redare ca
+        # data:application/vnd.apple.mpegurl; fara el rezerva Apple era blocata de CSP
+        f"media-src 'self' data: blob: http://{releu} https://{releu}",
         f"connect-src 'self' ws://{releu} wss://{releu} http://{releu} https://{releu} "
         f"wss://{host} ws://{host}",
         "object-src 'none'", "base-uri 'self'", "form-action 'self'",
@@ -484,7 +499,9 @@ def reload_streams():
             logare.warning(f"[server] ATENTIE: camerele {lipsa} lipsesc din configuratia de streaming "
                   f"— regenerez")
             gen_go2rtc.generate()
-            notify.send(f"⚠️ Configurația de streaming a fost regenerata: lipseau camerele {lipsa}")
+            import escaladare
+            escaladare.alerta("nvr_flux_regenerat",
+                              f"⚠️ Configurația de streaming a fost regenerată: lipseau camerele {lipsa}")
     except OSError as e:
         logare.info(f"[server] verificare configuratie: {e}")
     if written == inainte and _go2rtc_are(f"cam{load_ext()[0]['id']}_main" if load_ext() else None):
@@ -679,7 +696,8 @@ def _noise_event(cam_id, motiv, db):
     logare.info(f"[audio] {nume}: {motiv}")
     snaps.capture(cam_id, "zgomot")
     audit.log("alarma de zgomot", nume, {"nivel_db": db, "motiv": motiv})
-    notify.send(f"🔊 {nume}: {motiv}", key=(cam_id, "zgomot"))
+    import escaladare
+    escaladare.alerta("nvr_zgomot", f"🔊 {nume}: {motiv}", key=(cam_id, "zgomot"), cam=nume)
     try:
         hooks.emit("zgomot", cam_id, motiv=motiv, nivel_db=db)
     except Exception:
@@ -880,8 +898,13 @@ def sanatate():
             out["inregistrare"] = time.time() - ultim < 600
     except Exception:
         out["inregistrare"] = False
+    try:
+        import notify
+        out["supraveghere"] = notify.watchdog_viu()   # firul cam-watchdog (None = nu ruleaza aici)
+    except Exception:
+        out["supraveghere"] = None
     out["ok"] = (out["go2rtc"] and out["jurnal"] and out["inregistrare"] is not False
-                 and not out["blocat"])
+                 and not out["blocat"] and out["supraveghere"] is not False)
     return out
 
 
@@ -1191,7 +1214,7 @@ def main():
     _register_blueprints()
     ai_token()                # creeaza jetonul partajat cu nvr-ai daca lipseste
     init_ext()
-    jurnal.deschide()         # jurnalul SQLite (prima data: migrarea events.jsonl, ~10 s)
+    jurnal.deschide()         # jurnalul de evenimente: asigura schema PostgreSQL (tabelul `events`)
     jobs.start()              # lucratorii cozii de joburi (export, clip, dosar, camera noua)
     push.camere_fn = get_cameras   # notificarile push respecta restrictia pe camere a contului
     detect.sync()             # porneste workerii YOLO pentru camerele cu detectia activata
@@ -1216,6 +1239,16 @@ def main():
     # tine dtype-ul implicit global pe bfloat16 cat dureaza incarcarea, iar un
     # SigLIP incarcat in acea fereastra iese cu greutati bf16 si toate cautarile
     # pica. Ordinea stricta inchide fereastra; guard-ul din describe o si repara.
+    def _reaplica_verdicte():
+        try:
+            import incidents
+            incidents.porneste_invatarea()   # deciziile din triaj ramase neinvatate la oprire
+            n = incidents.reaplica_verdicte()
+            if n:
+                logare.info(f"[incidente] {n} verdicte de pe Telegram aplicate in triaj")
+        except Exception as e:
+            logare.info(f"[incidente] verdictele de pe Telegram: {str(e)[:80]}")
+
     def _describe_dupa_semantic():
         try:
             if semantic.enabled() and not _ai_remote:
@@ -1237,6 +1270,9 @@ def main():
     telegram_bot.start()      # /acasa /plecat /noapte /stare (daca e pornit din Setari)
     import vreme
     vreme.start()             # vremea (Open-Meteo + camere) -> data/vreme.json, campul `vreme` din jurnal
+    # verdictele date pe Telegram ajung si in triaj (idempotent; cele noi trec direct, din
+    # detectie_feedback.verdict — asta recupereaza ce s-a apasat cand webul era oprit)
+    __import__("threading").Thread(target=_reaplica_verdicte, daemon=True, name="verdicte-triaj").start()
     backup_nocturn.start()    # copia criptata zilnica la backup_ora (+ trimitere externa)
     import digest
     digest.start()            # rezumatul zilei pe Telegram, la digest_ora (daca e pornit)
@@ -1252,7 +1288,11 @@ def main():
     # go2rtc asculta doar pe localhost; browserul ajunge la el prin releul autentificat
     g = urllib.parse.urlsplit(C.GO2RTC_API)
     stream_proxy.start(app, current_user, _visible_ids, (g.hostname, g.port or 1984),
-                       C.WEB_HOST, getattr(C, "STREAM_PORT", 8076))
+                       C.WEB_HOST, getattr(C, "STREAM_PORT", 8076),
+                       # copia fara canal de vorbire exista doar dupa ce go2rtc si-a regenerat
+                       # configuratia; pana atunci viewerul primeste fluxul normal (nu ecran negru)
+                       are_vorbire=lambda cid: bool(((_cam_entry(cid) or {}).get("features") or {}).get("talk"))
+                       and _go2rtc_are(f"cam{cid}_v"))
     # waitress sterge implicit antetele X-Forwarded-* de la surse „neincredere" (toate);
     # le lasam sa treaca: _DinSpateleProxyului le crede doar de la proxy-ul de incredere
     # systemd: READY cand pornim sa servim; WATCHDOG=1 la 30 s cat timp go2rtc si jurnalul

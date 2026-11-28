@@ -16,12 +16,14 @@ curat. Bookkeeping-ul (numarare, directie) e din track.py; peste el, analitica (
 zone, viteza). Evenimentele pleaca prin callback la nvr-web.
 """
 import os
+import queue
 import threading
 import time
 
 import ai_analytics
 import ai_scene
 import detect
+import metrici
 import scena
 import scena_clasa
 import scena_fundal
@@ -36,9 +38,16 @@ RTSP = track.RTSP
 
 _model = None
 _init_lock = threading.Lock()
+SCENA_COADA = 24        # candidati „Invata scena” care asteapta clasificarea (peste: reluati mai tarziu)
+SCENA_HD_PROASPAT_S = 2.0   # un job mai vechi de atat se decupeaza din cadrul predat, nu din HD
 _predict_lock = threading.Lock()   # serializeaza predict-ul (bucla batch + detectia de clip)
 _cam_trackers = {}                 # cam_id -> BYTETracker (starea camerei)
 _clase = {}
+# Rezultatul ultimei inferente pe fiecare camera: cam -> (moment monotonic, cadru, rezultat YOLO,
+# generatia modelului). Detectia il refoloseste in loc sa ruleze ACELASI model (acelasi fisier,
+# aceleasi clase, acelasi prag, aceeasi marime, FP16) pe acelasi cadru a doua oara.
+_rezultate = {}
+_model_gen = 0                     # creste la fiecare incarcare: rezultatele modelului vechi expira
 _bt_args = None
 
 
@@ -106,9 +115,10 @@ def clip_detect(path, sample_fps=4, imgsz=640, conf=None):
 
 def _get_model():
     """Modelul partajat, incarcat o data (predict, fara track init). GPU daca e."""
-    global _model, _clase
+    global _model, _clase, _model_gen
     with _init_lock:
         if _model is None:
+            _model_gen += 1
             import numpy as np
             import torch
             from ultralytics import YOLO
@@ -219,6 +229,10 @@ class CamTrack(track.Tracker):
             logare.info(f"[ai-track] cam{self.cam_id} emit: {str(e)[:60]}")
 
 
+CADRU_MIN_S = 0.1     # cel mult 10 cadre/s convertite (bucla foloseste ~2/s); restul doar decodate
+CADRU_VECHI_S = 3.0   # un cadru mai vechi = fluxul s-a oprit (cap.read() blocat), nu imagine noua
+
+
 class FrameReader(threading.Thread):
     """Citeste continuu stream-ul RTSP al unei camere si tine DOAR ultimul cadru.
     Decode ~1ms; decupleaza rata camerei (25 fps) de rata de procesare (4 fps)."""
@@ -227,31 +241,71 @@ class FrameReader(threading.Thread):
         self.cam_id = cam_id
         self.stop_flag = False
         self._frame = None
+        self._t = 0.0                  # cand a sosit ultimul cadru (time.monotonic)
+        self._seq = 0                  # numarul capturii: acelasi cadru nu se numara de doua ori
         self._lock = threading.Lock()
 
-    def latest(self):
+    def latest(self, now=None):
+        """Ultimul cadru, sau None daca e mai vechi de CADRU_VECHI_S: cand cap.read() se blocheaza,
+        acelasi cadru dat la fiecare tura facea din O observatie un om „confirmat” (audit Codex 17)."""
+        now = time.monotonic() if now is None else now
         with self._lock:
+            if self._frame is None or now - self._t > CADRU_VECHI_S:
+                return None
             return self._frame
+
+    def ultimul(self, now=None):
+        """(cadru, numar_captura) atomic; cadrul None ca la latest(). Bucla nu da acelasi numar de
+        doua ori trackerului: sase ture pe aceeasi captura confirmau un om (audit Codex N03)."""
+        now = time.monotonic() if now is None else now
+        with self._lock:
+            if self._frame is None or now - self._t > CADRU_VECHI_S:
+                return None, self._seq
+            return self._frame, self._seq
 
     def run(self):
         import cv2
+        cv2.setNumThreads(2)   # fondul propriu al OpenCV (resize, conversii; global pe proces): nu cate un fir pe nucleu
         url = RTSP.format(cam_id=self.cam_id)
         while not self.stop_flag:
-            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+            # decodorul pe 2 fire: implicit OpenCV/FFmpeg pornea ~71 de fire PE FLUX (masurat; 18 camere =
+            # ~1200 de fire care se bat pe nuclee). Un substream se decodeaza lejer pe 2.
+            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 2])
             if not cap.isOpened():
                 cap.release()
                 time.sleep(10)
                 continue
             while not self.stop_flag:
-                ok, f = cap.read()
+                # grab() decodeaza (H.264 are nevoie de fiecare cadru), dar conversia in imagine BGR
+                # (retrieve) se face doar daca cadrul pastrat e mai vechi de CADRU_MIN_S: camera da
+                # 15-25 cadre/s, bucla de urmarire foloseste ~2/s, deci 80-90% din conversii erau
+                # aruncate (18 camere x 25/s = 450 conversii pe secunda)
+                if not cap.grab():
+                    break
+                if time.monotonic() - self._t < CADRU_MIN_S:
+                    continue
+                ok, f = cap.retrieve()
                 if not ok:
                     break
                 with self._lock:
                     self._frame = f
+                    self._t = time.monotonic()
+                    self._seq += 1
             cap.release()
             with self._lock:
                 self._frame = None
             time.sleep(3)
+
+
+def cadre_noi(cadre, folosite):
+    """Pur: din {cam: (cadru, numar)} -> ([(cam, cadru)] doar capturile inca nefolosite,
+    {cam: numar} de marcat dupa o inferenta reusita). O camera fara captura noua sare tura."""
+    valid, seq = [], {}
+    for c, (f, n) in cadre.items():
+        if f is not None and folosite.get(c) != n:
+            valid.append((c, f))
+            seq[c] = n
+    return valid, seq
 
 
 class BatchLoop(threading.Thread):
@@ -269,6 +323,35 @@ class BatchLoop(threading.Thread):
         self._scena_scris = {}         # cam_id -> cand am scris ultima data harta pe disc
         self._zona_citita = {}         # cam_id -> cand am recitit zona de detectie (detect.json)
         self._nec_tacut = {}           # cam_id -> cati „necunoscut" am tacut (vreme rea + noapte)
+        self._seq_folosit = {}         # cam_id -> numarul ultimei capturi date trackerului
+        # candidatii „Invata scena” maturi -> firul ai-scena (HD + clasificare in afara buclei)
+        self._scena_coada = queue.Queue(maxsize=SCENA_COADA)
+        self._scena_aruncate = 0
+        self.tura_s = 0.0              # durata medie recenta a unei ture (EMA) -> /health
+        # progresul real (time.monotonic): o bucla blocata in predict sau fara cadre pastra
+        # tura_s de dinainte si parea sanatoasa (audit Codex 04); la fel firul ai-scena (18)
+        self.tura_la = time.monotonic()
+        self.scena_la = time.monotonic()   # ultima clasificare REUSITA sau momentul cand a sosit
+                                           # lucru intr-o coada goala (repausul nu e blocaj)
+        self._scena_job_la = None          # de cand lucreaza firul la jobul curent (None = liber)
+        self.scena_erori = 0               # clasificari esuate la rand
+        self.pornita = False               # modelul incarcat, bucla in lucru (nu „blocata” la pornire)
+
+    def progres(self, now=None):
+        """{tura_varsta_s, scena_blocata_s, scena_erori, pornire}: de cand n-a mai terminat bucla
+        o tura (0 cat se incarca modelul), si de cand are firul scenei lucru fara sa termine reusit
+        ceva: jobul in lucru (si cu coada goala), sau coada care asteapta (audit Codex N06)."""
+        now = time.monotonic() if now is None else now
+        job = self._scena_job_la
+        if job is not None:
+            blocata = now - min(job, self.scena_la if self._scena_coada.qsize() else job)
+        elif self._scena_coada.qsize():
+            blocata = now - self.scena_la
+        else:
+            blocata = 0.0
+        return {"tura_varsta_s": round(now - self.tura_la, 1) if self.pornita else 0.0,
+                "scena_blocata_s": round(blocata, 1), "scena_erori": self.scena_erori,
+                "pornire": not self.pornita}
 
     def _sync(self, want):
         for c in list(self.readers):
@@ -285,8 +368,26 @@ class BatchLoop(threading.Thread):
                 self.cams[c] = CamTrack(c, self.emit_fn)
 
     def run(self):
-        model = _get_model()
-        logare.info("[ai-track] bucla batch pornita")
+        # orice iesire (oprire voita SAU exceptie scapata) opreste tot ce a pornit bucla: altfel
+        # sync() porneste alta bucla, iar cititoarele RTSP si firul ai-scena ale celei moarte
+        # raman in viata si se inmultesc la fiecare repornire (audit Codex 10)
+        try:
+            model = _get_model()
+            self.tura_la = self.scena_la = time.monotonic()   # incarcarea modelului nu e blocaj
+            self.pornita = True
+            threading.Thread(target=self._scena_lucrator, args=(model,), daemon=True,
+                             name="ai-scena").start()
+            logare.info("[ai-track] bucla batch pornita")
+            self._bucla(model)
+        except Exception as e:
+            logare.error(f"[ai-track] bucla batch a cazut: {type(e).__name__}: {str(e)[:120]}")
+        finally:
+            self.stop_flag = True
+            for r in list(self.readers.values()):
+                r.stop_flag = True
+            logare.info("[ai-track] bucla batch oprita")
+
+    def _bucla(self, model):
         while not self.stop_flag:
             t0 = time.time()
             ids = sorted(track.enabled_cams())
@@ -303,20 +404,20 @@ class BatchLoop(threading.Thread):
                 if c not in schimbare_cams:
                     del self.schimbare[c]
             if not ids:
+                self.tura_la = time.monotonic()   # nimic de urmarit e o stare voita, nu blocaj
                 time.sleep(1)
                 continue
-            frames = {c: self.readers[c].latest() for c in ids}
+            cadre = {c: self.readers[c].ultimul() for c in ids}
             now = time.time()
-            valid = [(c, f) for c in ids if frames.get(c) is not None for f in [frames[c]]]
+            valid, seq_noi = cadre_noi(cadre, self._seq_folosit)
             for c in ids:                    # camerele fara cadru: inchide track-urile
-                if frames.get(c) is None:
+                if cadre[c][0] is None:
                     for obj in self.cams[c].expire(now):
                         self.cams[c]._emit(obj)
             if not valid:
                 time.sleep(0.2)
                 continue
             try:
-                import metrici
                 with metrici.cronometru("tracking"), _predict_lock:
                     # lock partajat cu clip_detect (nu doua predict simultan)
                     # half: FP16 pe GPU (pe placile Ada ~1,7x mai rapid, aceeasi precizie la
@@ -327,7 +428,10 @@ class BatchLoop(threading.Thread):
                 logare.info(f"[ai-track] predict: {str(e)[:80]}")
                 time.sleep(0.3)
                 continue
+            self._seq_folosit.update(seq_noi)
+            acum = time.monotonic()
             for (c, frame), res in zip(valid, results):
+                _rezultate[c] = (acum, frame, res, _model_gen)
                 ct = self.cams[c]
                 ct._wh = (frame.shape[1], frame.shape[0])
                 bt = _cam_trackers.setdefault(c, _fresh_tracker())
@@ -392,11 +496,13 @@ class BatchLoop(threading.Thread):
                     except Exception as e:
                         logare.info(f"[scena] cam{c}: {str(e)[:80]}")
             dt = time.time() - t0
+            # cadenta reala a buclei (/metrici -> Stare): „tracking” masoara doar inferenta;
+            # tura intreaga arata daca ceva din bucla o franeaza (vezi _scena_schimbare)
+            metrici.record("tracking_tura", dt)
+            self.tura_s = dt if not self.tura_s else 0.95 * self.tura_s + 0.05 * dt
+            self.tura_la = time.monotonic()
             if dt < FRAME_INTERVAL:
                 time.sleep(FRAME_INTERVAL - dt)
-        for r in self.readers.values():
-            r.stop_flag = True
-        logare.info("[ai-track] bucla batch oprita")
 
 
 def _fp16():
@@ -433,66 +539,27 @@ def _scena_schimbare(self, c, frame, now, model):
         # aceeasi zona de detectie ca la YOLO (desenata in fisa camerei): ce e in afara ei nu
         # devine candidat, deci nu consuma clasificari
         self._zona_citita[c] = now
-        sc.set_zona(detect.cam_cfg(c).get("zone"))
+        sc.set_zona(detect.zona_activa(c, detect.cam_cfg(c)))
         try:
             import vreme
             sc.set_vreme_rea(vreme.citeste().get("rea"))   # pe ploaie: mai multe cadre pana la clasificare
         except Exception as e:
             logare.info(f"[scena] vreme: {str(e)[:60]}")
     maturi = sc.feed(frame, now)
-    hd = None
-    if maturi:
-        # decupajul din fluxul principal: un om la 30 m are 15 px pe substream si 100+ pe HD;
-        # cadrul HD se cere o data la 2 s per camera (go2rtc il decodeaza din fluxul deja deschis)
-        t_hd, img_hd = self._hd.get(c, (0, None))
-        if now - t_hd > 2:
-            img_hd = detect._fetch_frame(c, "_main")
-            self._hd[c] = (now, img_hd)
-        hd = img_hd
-    e_noapte = False
-    if maturi:
-        try:
-            import rules
-            e_noapte = rules._is_night()
-        except Exception:
-            e_noapte = False
+    # Clasificarea NU se face aici: cere cadrul HD de la go2rtc (sute de ms, pana la secunde cand
+    # fluxul principal trebuie deschis) si modelul, iar bucla asta urmareste TOATE camerele. Asa a
+    # fost pana pe 21 nov 2026: bucla ajunsese la ~0,7 ture/s in loc de ~2,5 si oamenii care
+    # traversau cadrul nu mai deveneau track-uri. Candidatul matur pleaca la firul „ai-scena”;
+    # cat e acolo (in_lucru), feed() nu-l mai da inca o data.
     for cand in maturi:
-        nbox = cand.nbox(sc.w, sc.h)
-        crop = scena.decupaj(hd if hd is not None else frame, nbox)
-        if crop is None:
-            continue
-        with _predict_lock:
-            rez = scena_clasa.clasifica(crop, model, _clase, _fp16())
-        emb = rez.pop("_emb", None)
-        # exemplele invatate din verdictele omului: aceeasi tufa / umbra / creanga seamana la >0,85
-        # cu un decupaj pe care el l-a numit deja „frunze” sau „nimic” -> ia numele lui, nu
-        # „necunoscut”; aceeasi gaina / prelata pe care a confirmat-o -> numele ei, in locul
-        # vocabularului nesigur (nu si in locul unui detector)
-        scena_fundal.aplica(c, emb, rez)
-        cand.clasificat = rez
-        cand.ultima_clasificare = now
-        # vreme rea + noapte: „necunoscut" = mai ales artefacte (ploaie/reflexe). Il clasificam (ca
-        # orice iese real — person/car/... — sa treaca normal, iar YOLO prinde oamenii independent),
-        # dar nu-l jurnalizam si nu-l notificam — doar il numaram, ca sa nu inecam jurnalul.
-        if _taci_necunoscut(rez["eticheta"], sc.vreme_rea, e_noapte):
-            self._nec_tacut[c] = self._nec_tacut.get(c, 0) + 1
-            continue
-        fn = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{cand.id}.jpg"
-        cale = os.path.join(_dir_scena(c), fn)
-        ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
-        if ok:
-            with open(cale, "wb") as f:
-                f.write(buf.tobytes())
-            if emb is not None and rez["eticheta"] not in scena_clasa.NEUTRE - {"necunoscut"}:
-                # ce a vazut scena se poate cauta apoi ca orice poza („mașină albă”, „om cu umbrelă”);
-                # ploaia, umbrele si frunzele nu merita loc in index
-                import semantic
-                semantic.adauga_scena(c, fn, rez["eticheta"], emb)
-        self.emit_fn("scena_candidat", c, {
-            "candidat": cand.id, "eticheta": rez["eticheta"], "incredere": rez["incredere"],
-            "sursa": rez["sursa"], "yolo": rez["yolo"], "lume": rez.get("lume"), "vocab": rez["vocab"],
-            "regiune": list(nbox), "cadre": cand.cadre, "durata": round(now - cand.t0, 1), "hd": hd is not None,
-            "poza": fn if ok else None, "model": detect.amprenta()})
+        cand.in_lucru = True
+        if self._scena_coada.empty() and self._scena_job_la is None:
+            self.scena_la = time.monotonic()   # lucru dupa repaus: ceasul porneste de acum
+        try:
+            self._scena_coada.put_nowait((c, sc, cand, cand.nbox(sc.w, sc.h), frame, now))
+        except queue.Full:
+            cand.in_lucru = False          # coada plina: il reia la o tura viitoare
+            self._scena_aruncate += 1
     if now - self._scena_scris.get(c, 0) >= 60:
         self._scena_scris[c] = now
         d = _dir_scena(c)
@@ -510,13 +577,266 @@ def _scena_schimbare(self, c, frame, now, model):
             pass
 
 
+def _scena_lucrator(self, model):
+    """Firul „ai-scena”: clasifica pe rand candidatii maturi predati de bucla, pe decupajul HD."""
+    while not self.stop_flag:
+        try:
+            job = self._scena_coada.get(timeout=1)
+        except queue.Empty:
+            continue
+        c, sc, cand, nbox, frame, now = job
+        self._scena_job_la = time.monotonic()
+        try:
+            with metrici.cronometru("scena_clasificare"):
+                self._scena_clasifica(c, sc, cand, nbox, frame, now, model)
+            self.scena_erori = 0
+            self.scena_la = time.monotonic()   # doar reusita misca ceasul (N06)
+        except Exception as e:
+            self.scena_erori += 1
+            logare.info(f"[scena] cam{c} clasificare: {str(e)[:80]}")
+        finally:
+            cand.in_lucru = False
+            self._scena_job_la = None
+
+
+def _scena_valabil(self, c, sc, cand):
+    """Jobul inca are sens: camera e tot vegheata de ACEEASI scena si candidatul exista."""
+    return self.schimbare.get(c) is sc and cand.id in sc.candidati
+
+
+def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
+    """Un candidat matur: decupaj (din HD daca se poate), modele, verdictele omului, emitere."""
+    import cv2
+    if cand.id not in sc.candidati:
+        return                             # a disparut cat a stat in coada: nimic de clasificat
+    # decupajul din fluxul principal: un om la 30 m are 15 px pe substream si 100+ pe HD;
+    # cadrul HD se cere o data la 2 s per camera (go2rtc il decodeaza din fluxul deja deschis).
+    # Doar pentru un job PROASPAT: cu coada plina, cadrul HD de acum arata alt moment decat cel
+    # in care s-a vazut candidatul (alt obiect / fundalul, audit Codex 09) -> cadrul predat.
+    hd = None
+    if time.time() - now <= SCENA_HD_PROASPAT_S:
+        t_hd, hd = self._hd.get(c, (0, None))
+        if time.time() - t_hd > 2:
+            hd = detect._fetch_frame(c, "_main")
+            self._hd[c] = (time.time(), hd)
+        # cererea HD poate dura pana la 8 s: un cadru sosit prea tarziu arata alt moment (N08)
+        if time.time() - now > SCENA_HD_PROASPAT_S + 2:
+            hd = None
+    if not self._scena_valabil(c, sc, cand):
+        return                             # camera oprita / candidatul disparut in timpul cererii
+    try:
+        import rules
+        e_noapte = rules._is_night()
+    except Exception:
+        e_noapte = False
+    crop = scena.decupaj(hd if hd is not None else frame, nbox)
+    if crop is None:
+        return
+    with _predict_lock:
+        rez = scena_clasa.clasifica(crop, model, _clase, _fp16())
+    emb = rez.pop("_emb", None)
+    # exemplele invatate din verdictele omului: aceeasi tufa / umbra / creanga seamana la >0,85
+    # cu un decupaj pe care el l-a numit deja „frunze” sau „nimic” -> ia numele lui, nu
+    # „necunoscut”; aceeasi gaina / prelata pe care a confirmat-o -> numele ei, in locul
+    # vocabularului nesigur (nu si in locul unui detector)
+    scena_fundal.aplica(c, emb, rez)
+    cand.clasificat = rez
+    cand.ultima_clasificare = now
+    # vreme rea + noapte: „necunoscut" = mai ales artefacte (ploaie/reflexe). Il clasificam (ca
+    # orice iese real — person/car/... — sa treaca normal, iar YOLO prinde oamenii independent),
+    # dar nu-l jurnalizam si nu-l notificam — doar il numaram, ca sa nu inecam jurnalul.
+    if _taci_necunoscut(rez["eticheta"], sc.vreme_rea, e_noapte):
+        self._nec_tacut[c] = self._nec_tacut.get(c, 0) + 1
+        return
+    fn = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{cand.id}.jpg"
+    cale = os.path.join(_dir_scena(c), fn)
+    ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    if ok:
+        with open(cale, "wb") as f:
+            f.write(buf.tobytes())
+        if emb is not None and rez["eticheta"] not in scena_clasa.NEUTRE - {"necunoscut"}:
+            # ce a vazut scena se poate cauta apoi ca orice poza („mașină albă”, „om cu umbrelă”);
+            # ploaia, umbrele si frunzele nu merita loc in index
+            import semantic
+            semantic.adauga_scena(c, fn, rez["eticheta"], emb)
+    self.emit_fn("scena_candidat", c, {
+        "candidat": cand.id, "eticheta": rez["eticheta"], "incredere": rez["incredere"],
+        "sursa": rez["sursa"], "yolo": rez["yolo"], "lume": rez.get("lume"), "vocab": rez["vocab"],
+        "regiune": list(nbox), "cadre": cand.cadre, "durata": round(now - cand.t0, 1), "hd": hd is not None,
+        "poza": fn if ok else None, "model": detect.amprenta()})
+
+
 BatchLoop._schimbare = _scena_schimbare
+BatchLoop._scena_lucrator = _scena_lucrator
+BatchLoop._scena_clasifica = _scena_clasifica
+BatchLoop._scena_valabil = _scena_valabil
 
 _loop = None
 
 
+def rezultat_proaspat(cam_id, varsta_max):
+    """(cadru, rezultat YOLO) din ultima tura de urmarire a camerei, daca e mai nou de
+    `varsta_max` secunde si vine de la modelul incarcat acum; altfel None. Cadrul e o copie
+    (consumatorul poate desena pe el); rezultatul e doar citit."""
+    v = _rezultate.get(int(cam_id))
+    if v is None or _model is None or v[3] != _model_gen or time.monotonic() - v[0] > varsta_max:
+        return None
+    return v[1].copy(), v[2]
+
+
+def cadru_curent(cam_id):
+    """Ultimul cadru (BGR) decodat de cititorul de urmarire al camerei, sau None (camera nu e
+    urmarita, fluxul s-a oprit, cadrul e vechi). Detectia il refoloseste in loc sa ceara o
+    captura JPEG de la go2rtc: fiecare captura pornea un ffmpeg nou (~12 pe secunda pe 18
+    camere), iar cadrul era oricum deja decodat aici. Copie: cititorul inlocuieste cadrul, dar
+    consumatorii pot desena pe al lor."""
+    loop = _loop
+    r = loop.readers.get(int(cam_id)) if loop is not None else None
+    if r is None or not r.is_alive():
+        return None
+    f = r.latest()
+    return None if f is None else f.copy()
+
+
+VERIF_CONF = 0.15        # pragul detectorului pe decupajul locului: cautam ceva anume, intr-un loc anume
+VERIF_MARGINE = 0.5      # cat largim locul parcarii la decupaj (din latura lui, pe fiecare parte)
+VERIF_MIN_PX = 160       # decupajul cel putin atat (o masina departe are 60 px pe HD)
+# „Absent” cere si ca LOCUL sa se fi schimbat fata de cadrul inregistrat cand masina era sigur
+# acolo. Masurat pe cam15, 2026-11-17, soare in obiectiv 07:46–08:15 (modelul nu vedea
+# masina): asemanarea formei cu referinta 0,58–0,97; 80 de zone martor (alt continut): <= 0,04.
+VERIF_ASEMANARE = 0.40
+
+
+def e_ir(img):
+    """Cadru pe infrarosu (sau alb-negru): saturatia medie aproape zero."""
+    import cv2
+    if img is None or img.ndim < 3:
+        return True
+    return float(cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[..., 1].mean()) < 12
+
+
+def _vehicule_gasite(model, img, ox, oy, W, H, imgsz, device):
+    """Vehiculele gasite pe `img` (cadrul intreg sau un decupaj care incepe la ox, oy), cu
+    chenarele normalizate in CADRUL INTREG W x H."""
+    import stationar
+    ids = [i for i, n in model.names.items() if n in stationar.VEHICULE]
+    rez = model.predict(img, imgsz=imgsz, conf=VERIF_CONF, classes=ids, device=device,
+                        verbose=False)[0]
+    out = []
+    for b in rez.boxes:
+        bx1, by1, bx2, by2 = b.xyxy[0].tolist()
+        out.append((model.names[int(b.cls)], float(b.conf),
+                    ((ox + bx1) / W, (oy + by1) / H, (bx2 - bx1) / W, (by2 - by1) / H)))
+    return out
+
+
+def forma(img):
+    """Contururile unei imagini (BGR sau gri), fara luminozitate si contrast: 128x96, trece-sus.
+    Soarele sau ceata schimba nivelul si contrastul; contururile raman in aceleasi locuri."""
+    import cv2
+    import numpy as np
+    g = img if img.ndim == 2 else cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    g = cv2.resize(g, (128, 96), interpolation=cv2.INTER_AREA).astype(np.float32)
+    return g - cv2.GaussianBlur(g, (0, 0), 3)
+
+
+def asemanare(a, b):
+    """Corelatia normalizata a doua forme (-1..1): ~1 acelasi lucru, ~0 altceva."""
+    import numpy as np
+    a, b = a - a.mean(), b - b.mean()
+    return float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-6))
+
+
+def _loc(img, box):
+    """Decupajul strict al locului (fara margine), pe orice rezolutie."""
+    H, W = img.shape[:2]
+    x, y, w, h = box
+    return img[int(y * H):int((y + h) * H), int(x * W):int((x + w) * W)]
+
+
+def _referinta(cam, ts):
+    """Cadrul inregistrat la `ts` (cand masina era sigur pe loc), decodat; None daca lipseste."""
+    import cv2
+    import numpy as np
+    import record
+    jpg = record.cadru_jpeg(cam, ts)
+    if not jpg:
+        return None
+    return cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
+
+
+def locul_s_a_schimbat(acum, ref, box):
+    """Pentru un „absent” al modelului: s-a schimbat locul fata de referinta?
+    -> (True, detaliu) da, plecarea e plauzibila; (False, detaliu) nu se poate spune / arata la fel."""
+    if ref is None:
+        return False, "fara cadru de referinta"
+    a, r = _loc(acum, box), _loc(ref, box)
+    if a.size == 0 or r.size == 0:
+        return False, "decupaj gol"
+    if e_ir(a) != e_ir(r):
+        return False, "referinta din alt regim de lumina (IR / zi)"
+    s = asemanare(forma(a), forma(r))
+    if s >= VERIF_ASEMANARE:
+        return False, f"locul arata la fel ca atunci ({s:.2f}): modelul nu vede, nu lipseste"
+    return True, f"locul s-a schimbat ({s:.2f})"
+
+
+def verifica_parcare(cam, box, lbl, ref_t=None):
+    """Ochii registrului de parcare (stationar.VERIFICATOR): e vehiculul tot pe locul lui?
+
+    Cadrul HD de acum, prin modelul STOCK (COCO, cel din verify.py), pe doua vederi: decupajul
+    marit in jurul locului si cadrul intreg. Nu modelul activ: antrenat pe cadre intregi de
+    curte, el NU gasea pe decupajele de noapte trei masini evidente (2026-11-16, 20:36), pe
+    care modelul stock le gasea cu 0,46–0,89."""
+    import stationar
+    import verify
+    img = detect._fetch_frame(cam, "_main")
+    if img is None:
+        img = detect._fetch_frame(cam)
+    if img is None:
+        return "nesigur", "fara cadru"
+    H, W = img.shape[:2]
+    x, y, w, h = box
+    mx, my = max(w * VERIF_MARGINE, VERIF_MIN_PX / W / 2), max(h * VERIF_MARGINE, VERIF_MIN_PX / H / 2)
+    px1, py1 = int(max(0.0, x - mx) * W), int(max(0.0, y - my) * H)
+    px2, py2 = int(min(1.0, x + w + mx) * W), int(min(1.0, y + h + my) * H)
+    crop = img[py1:py2, px1:px2]
+    if crop.size == 0:
+        return "nesigur", "decupaj gol"
+    model = verify._get_model()
+    # Mai multe scari, pana la prima care o gaseste: o masina mare in cadru se pierde cand e
+    # marita (cam15: 0,91 la 640 pe cadrul intreg, nimic la 1280), una mica si departe cere
+    # decupajul marit. Masurat pe trei masini reale, noaptea, pe IR (2026-11-16).
+    treceri = ((crop, px1, py1, 320), (crop, px1, py1, 640), (img, 0, 0, 640), (img, 0, 0, 1280))
+    gasite = []
+    with verify._lock:
+        for imagine, ox, oy, sz in treceri:
+            gasite += _vehicule_gasite(model, imagine, ox, oy, W, H, sz, verify._device)
+            if stationar.verdict_loc(gasite, box) == "prezent":
+                break
+    ir = e_ir(crop)
+    try:
+        import rules
+        intuneric = bool(rules._e_intuneric())
+    except Exception:
+        intuneric = False
+    verdict = stationar.verdict_loc(gasite, box, ir=ir, intuneric=intuneric)
+    detaliu = ", ".join(f"{n} {c:.2f}" for n, c, _ in gasite) or ("IR" if ir else "nimic")
+    if verdict == "absent":
+        # Modelul nu o vede. Inainte sa spunem „a plecat”: arata locul altfel decat atunci cand
+        # era sigur acolo? Soarele in obiectiv orbeste modelul, dar masina ramane in imagine.
+        ref = _referinta(cam, ref_t) if ref_t else None
+        schimbat, cum = locul_s_a_schimbat(img, ref, box)
+        detaliu = f"{detaliu}; {cum}"
+        if not schimbat:
+            verdict = "nesigur"
+    return verdict, detaliu
+
+
 def sync(emit_fn):
     """Porneste bucla batch daca nu ruleaza; ea urmareste singura track_cams."""
+    import stationar
+    stationar.VERIFICATOR = verifica_parcare   # registrul de parcare se uita activ la loc
     global _loop
     if _loop is None or not _loop.is_alive():
         _loop = BatchLoop(emit_fn)

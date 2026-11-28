@@ -127,6 +127,56 @@ def list_day(day, limit=None):
     return out
 
 
+_index = {}          # zi -> (moment, {cam: [(secunda_din_zi, fisier), ...] sortat})
+_INDEX_TTL = 30      # ziua de azi primeste cadre noi
+_INDEX_TTL_VECHI = 180   # zilele trecute se schimba doar la retentie (dupa ea, poze lipsa cel mult 3 min)
+_INDEX_MAX = 40      # zile tinute minte; cele mai vechi folosite ies primele
+
+
+def _index_zi(day):
+    """Cadrele unei zile indexate pe camera, refolosite (lista de incidente le cere la
+    fiecare reimprospatare; o zi poate avea mii de fisiere). Incidentele netratate acopera des
+    10-20 de zile: cu 8 zile tinute minte si golire completa la depasire, indexul se refacea
+    la fiecare cerere (120 de listari de director, ~0,7 s din fiecare /api/incidents)."""
+    now = time.time()
+    v = _index.pop(day, None)
+    ttl = _INDEX_TTL if day >= time.strftime("%Y-%m-%d") else _INDEX_TTL_VECHI
+    if v and now - v[0] < ttl:
+        _index[day] = v          # reinserat la capat = folosit recent
+        return v[1]
+    idx = {}
+    try:
+        for fn in os.listdir(os.path.join(SNAP_DIR, day)):
+            m = re.match(r"^(\d{2})(\d{2})(\d{2})_cam(\d+)_[A-Za-z0-9_.-]+\.jpg$", fn)
+            if m:
+                idx.setdefault(int(m[4]), []).append((int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]), fn))
+    except FileNotFoundError:
+        pass
+    for lst in idx.values():
+        lst.sort()
+    while len(_index) >= _INDEX_MAX:
+        _index.pop(next(iter(_index), None), None)   # tolerant la alt fir care a scos-o deja
+    _index[day] = (now, idx)
+    return idx
+
+
+def cel_mai_apropiat(cam, day, de_la, pana_la):
+    """Cadrul salvat al camerei cel mai apropiat de mijlocul intervalului [de_la, pana_la]
+    (secunde din zi), sau None. Pentru miniatura de pe cardurile de incident (audit UX-F)."""
+    import bisect
+    lst = _index_zi(day).get(int(cam)) if re.match(r"^\d{4}-\d{2}-\d{2}$", day or "") else None
+    if not lst:
+        return None
+    mij = (de_la + pana_la) / 2
+    i = bisect.bisect_left(lst, (int(mij), ""))
+    best = None
+    for j in (i - 1, i):
+        if 0 <= j < len(lst) and de_la <= lst[j][0] <= pana_la:
+            if best is None or abs(lst[j][0] - mij) < abs(best[0] - mij):
+                best = lst[j]
+    return best[1] if best else None
+
+
 # Doua cadre de pe aceeasi camera la mai putin de atat distanta sunt aceeasi intamplare.
 # Salvarea are deja un racord de 60s per (camera, eticheta), deci fereastra TREBUIE sa fie
 # mai mare decat el, altfel doua cadre ale aceleiasi etichete n-ar lega niciodata.

@@ -63,16 +63,45 @@ def enabled():
     return bool(settings.get("face_enabled"))
 
 
+def limiteaza_fire_onnx():
+    """Fiecare sesiune onnxruntime isi face un fond de fire cat numarul de nuclee si ignora
+    OMP_NUM_THREADS: cu cele 10 sesiuni ale procesului ai (Face ID 5, anti-spoof 2, LPR 2, re-ID 1)
+    asta insemna peste 1000 de fire pe statia cu 56 de nuclee. Inferenta lor e pe GPU (re-ID pe CPU,
+    mic): fondul se limiteaza la OPENVIGIL_AI_FIRE (implicit ca in ai_main). Se aplica o data, chiar
+    inainte de crearea primelor sesiuni, dupa torch (ordinea importurilor ramane cea de pana acum)."""
+    try:
+        import onnxruntime as ort
+    except ImportError:
+        return
+    init = ort.InferenceSession.__init__
+    if getattr(init, "_ov_limitat", False):
+        return
+    n = int(os.environ.get("OPENVIGIL_AI_FIRE") or max(2, min(4, (os.cpu_count() or 4) // 2)))
+
+    def _init(self, path_or_bytes, sess_options=None, *a, **kw):
+        so = sess_options if sess_options is not None else ort.SessionOptions()
+        if not so.intra_op_num_threads:
+            so.intra_op_num_threads = n
+        if not so.inter_op_num_threads:
+            so.inter_op_num_threads = 1
+        init(self, path_or_bytes, so, *a, **kw)
+    _init._ov_limitat = True
+    ort.InferenceSession.__init__ = _init
+
+
 def gpu_providers():
     """(provideri ONNX, ctx_id) — CUDA cand exista, altfel CPU. Importul torch nu e
     decorativ: el incarca librariile cuDNN din pachetele nvidia-*, fara de care
-    providerul CUDA al onnxruntime nu porneste."""
+    providerul CUDA al onnxruntime nu porneste. Toate sesiunile onnx trec pe aici inainte
+    de creare, deci aici se limiteaza si fondul lor de fire."""
     try:
         import torch
-        if torch.cuda.is_available():
-            return ["CUDAExecutionProvider", "CPUExecutionProvider"], 0
+        cuda = torch.cuda.is_available()
     except Exception:
-        pass
+        cuda = False
+    limiteaza_fire_onnx()
+    if cuda:
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"], 0
     return ["CPUExecutionProvider"], -1
 
 
@@ -107,7 +136,7 @@ def sanitize_name(name):
     s = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode()
     s = re.sub(r"[^a-z0-9-]+", "-", s.lower()).strip("-")
     if not re.match(r"^[a-z][a-z0-9-]{1,19}$", s):
-        raise ValueError(t("nume invalid (2-20 caractere, litere/cifre/liniuta, incepe cu litera)"))
+        raise ValueError(t("nume invalid (2–20 caractere, litere/cifre/liniuță, începe cu o literă)"))
     return s
 
 
@@ -164,10 +193,14 @@ def match(embedding, threshold=None):
     return None, best_sim
 
 
-def known_face(img):
+def known_face(img, oameni=None):
     """Numele unei persoane CUNOSCUTE (din biblioteca) gasite in cadru, sau None.
     Pentru gating-ul de intrus: o fata de familie nu e intrus. None si daca Face ID
-    e oprit, biblioteca e goala, sau fata e prea departe/intoarsa ca sa fie citita."""
+    e oprit, biblioteca e goala, sau fata e prea departe/intoarsa ca sa fie citita.
+
+    oameni = chenarele [x, y, w, h] normalizate ale oamenilor care au confirmat intrusul: atunci
+    FIECARE trebuie sa aiba o fata cunoscuta in chenarul lui. Altfel o fata de familie oriunde in
+    cadru disculpa un necunoscut din zona (audit Codex 01, 2026-11-27)."""
     if not enabled() or not _load_embeddings():
         return None                 # oprit sau biblioteca goala -> nimeni cunoscut
     try:
@@ -176,11 +209,43 @@ def known_face(img):
             found = _detect(img)
     except Exception:
         return None
+    h, w = img.shape[:2]
+    cunoscute = []                  # (nume, centrul fetei normalizat)
     for f in found:
         name, _ = match(f.normed_embedding)
         if name:
-            return name
-    return None
+            x1, y1, x2, y2 = (float(v) for v in f.bbox)
+            cunoscute.append((name, (x1 + x2) / 2 / w, (y1 + y2) / 2 / h))
+    return nume_pentru_oameni(cunoscute, oameni)
+
+
+def nume_pentru_oameni(cunoscute, oameni):
+    """Pur: numele daca fiecare om din `oameni` are O FATA CUNOSCUTA A LUI in chenar, altfel None.
+    Fiecare fata acopera un singur om (potrivire unu-la-unu): cu chenare suprapuse, fata cuiva din
+    familie aflata in intersectie scotea din alarma si strainul de langa el (audit Codex N01).
+    Fara `oameni` (apel vechi): prima fata cunoscuta din cadru."""
+    if not cunoscute:
+        return None
+    if not oameni:
+        return cunoscute[0][0]
+    # pentru fiecare om, fetele cunoscute al caror centru e in chenarul lui
+    cand = [[i for i, (_, cx, cy) in enumerate(cunoscute) if x <= cx <= x + bw and y <= cy <= y + bh]
+            for x, y, bw, bh in oameni]
+    fata_om = {}                    # indexul fetei -> omul care o foloseste
+
+    def potriveste(om, vazute):     # drum de crestere (Kuhn): cel mult cativa oameni, cateva fete
+        for i in cand[om]:
+            if i in vazute:
+                continue
+            vazute.add(i)
+            if i not in fata_om or potriveste(fata_om[i], vazute):
+                fata_om[i] = om
+                return True
+        return False
+
+    if not all(potriveste(om, set()) for om in range(len(oameni))):
+        return None                 # un om din zona fara o fata cunoscuta numai a lui = intrus
+    return cunoscute[min(fata_om, key=lambda i: fata_om[i])][0]
 
 
 def _rebuild_person(name):
@@ -237,7 +302,7 @@ def enroll(name, jpeg_bytes):
     name = sanitize_name(name)
     img = cv2.imdecode(np.frombuffer(jpeg_bytes, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
-        raise ValueError(t("imaginea nu poate fi citita"))
+        raise ValueError(t("imaginea nu poate fi citită"))
     faces = _detect(img)
     if not faces:
         raise ValueError(t("nicio față utilizabila în imagine (prea mica sau neclara)"))

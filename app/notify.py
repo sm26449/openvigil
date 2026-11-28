@@ -21,7 +21,7 @@ EXT_FILE = os.path.join(ROOT, "data", "cameras.json")
 
 RO = {"person": "Om", "bird": "Pasare", "cat": "Pisica", "dog": "Caine",
       "horse": "Cal", "sheep": "Oaie", "cow": "Vaca", "bear": "Urs",
-      "chicken": "Gaina", "pigeon": "Porumbel", "car": "Masina",
+      "chicken": "Găină", "pigeon": "Porumbel", "car": "Mașină",
       "truck": "Camion", "bus": "Autobuz", "motorcycle": "Motocicleta"}
 
 _last = {}
@@ -205,24 +205,84 @@ def _cam_name(cam_id):
 
 # ---- watchdog: camere standalone + NVR (offline/online) + spatiu pe disc ----
 _states = {}  # cam_id / "nvr" -> True (online) / False
-_disk_alerted = 0
+# Fiecare director mare poate sta pe alt disc (*_DIR in .env): se masoara FIECARE disc folosit,
+# nu doar cel al lui data/ — un disc separat al pozelor sau al scenei se umplea fara alerta
+# (audit Codex 11). Discul inregistrarilor pastreaza pragul lor (inainte de stergerea automata).
+DIRECTOARE_DATE = ("recordings", "", "snapshots", "scena", "semantic", "faces", "dataset",
+                   "finetune", "arhiva", "backup")
+DISC_MIN_GB_ALTE = 5          # celelalte discuri: sub atat scrierile (poze, index) incep sa pice
+_disc = {}                    # eticheta -> {"alertat": t, "vazut": bool}
+
+
+def _inchide_episod(tip, episod, **context):
+    """La prima verificare dupa pornire, cu starea buna: inchide in serviciul de alerte un episod
+    ramas deschis de dinainte de repornire (altfel urmatoarea cadere ar fi doar „repeat”, fara
+    mesaj). Nimic deschis = no-op la serviciu; fara rezerva pe bot."""
+    import escaladare
+    escaladare.alerta(tip, t("✅ Revenit (verificat după repornirea serverului)"), episod=episod,
+                      rezolvat=True, rezerva=False, **context)
 
 
 def offline_ids():
     return [cid for cid, ok in _states.items() if not ok]
 
 
-def _check_disk():
-    """Alerta cand spatiul liber se apropie de pragul de stergere (max 1 mesaj / 12h)."""
-    global _disk_alerted
-    import shutil as sh
+def volume_de_verificat(baza, dev=None):
+    """[(eticheta, cale, prag_gb)]: cate unul pe disc (dupa st_dev), inregistrarile primele.
+    `dev(cale)` e injectabil (teste); directoarele inexistente se sar."""
     import config as C
-    free_gb = sh.disk_usage(os.path.join(ROOT, "data")).free / 2**30
-    limit = C.RECORD_MIN_FREE_GB * 2
-    if free_gb < limit and time.time() - _disk_alerted > 12 * 3600:
-        _disk_alerted = time.time()
-        send(t("💾 Atentie: doar {liber}GB liberi pe disc (sub {prag}GB incep sa se stearga inregistrarile vechi)",
-               liber=f"{free_gb:.0f}", prag=C.RECORD_MIN_FREE_GB))
+    dev = dev or (lambda c: os.stat(c).st_dev)
+    out, vazute = [], set()
+    for sub in DIRECTOARE_DATE:
+        cale = os.path.join(baza, sub) if sub else baza
+        try:
+            d = dev(cale)
+        except OSError:
+            continue
+        if d in vazute:
+            continue
+        vazute.add(d)
+        prag = C.RECORD_MIN_FREE_GB * 2 if sub in ("recordings", "") and not out else DISC_MIN_GB_ALTE
+        out.append((sub or "data", cale, prag))
+    return out
+
+
+def _check_disk():
+    """Alerta cand spatiul liber al unui disc folosit se apropie de prag (max 1 mesaj / 12h / disc)."""
+    import shutil as sh
+    for i, (eticheta, cale, prag) in enumerate(volume_de_verificat(os.path.join(ROOT, "data"))):
+        try:
+            free_gb = sh.disk_usage(cale).free / 2**30
+        except OSError:
+            continue
+        _check_un_disc(eticheta, cale, free_gb, prag, principal=(i == 0))
+
+
+def _check_un_disc(eticheta, cale, free_gb, limit, principal=False):
+    import config as C
+    import escaladare
+    st = _disc.setdefault(eticheta, {"alertat": 0, "vazut": False})
+    # DOAR primul disc (al inregistrarilor) pastreaza episodul vechi „disc”; cu recordings si data
+    # pe discuri diferite, amandoua il foloseau, iar revenirea unuia inchidea alerta celuilalt
+    # (audit Codex N04)
+    episod = "disc" if principal else f"disc-{eticheta}"
+    if not st["vazut"]:
+        st["vazut"] = True
+        if free_gb >= limit:
+            _inchide_episod("nvr_disc_plin", episod, liber=f"{free_gb:.0f}")
+    if free_gb < limit and time.time() - st["alertat"] > 12 * 3600:
+        st["alertat"] = time.time()
+        if episod == "disc":
+            text = t("💾 Atenție: doar {liber} GB liberi pe disc (sub {prag} GB încep să se șteargă înregistrările vechi)",
+                     liber=f"{free_gb:.0f}", prag=C.RECORD_MIN_FREE_GB)
+        else:
+            text = t("💾 Atenție: doar {liber} GB liberi pe discul cu {dir} ({cale}); sub {prag} GB scrierile încep să pice",
+                     liber=f"{free_gb:.0f}", dir=eticheta, cale=cale, prag=limit)
+        escaladare.alerta("nvr_disc_plin", text, episod=episod, revenire="nvr_disc_ok", liber=f"{free_gb:.0f}")
+    elif st["alertat"] and free_gb >= limit * 1.1:    # histerezis: nu oscila la prag
+        st["alertat"] = 0
+        escaladare.alerta("nvr_disc_plin", t("💾 Spațiu pe disc din nou suficient: {liber} GB liberi",
+                          liber=f"{free_gb:.0f}"), episod=episod, rezolvat=True, liber=f"{free_gb:.0f}")
 
 
 def _check_nvr():
@@ -245,14 +305,22 @@ def _check_nvr():
         # altfel un NVR oprit inainte de repornirea serverului n-ar fi semnalat niciodata
         if ok:
             _states["nvr"] = True
+            _inchide_episod("nvr_nvr_cazut", "nvr", ip=C.NVR_IP)
         elif _fails["nvr"] >= OFFLINE_DUPA:
             _states["nvr"] = False
-            send(t("⚠️ NVR OFFLINE (de la pornirea serverului): {ip}", ip=C.NVR_IP))
+            _alerta_nvr(False, t("⚠️ NVR OFFLINE (de la pornirea serverului): {ip}", ip=C.NVR_IP))
         return
     nou = _stare_noua(prev, ok, _fails["nvr"])   # acelasi debounce ca la camere
     if nou != prev:
         _states["nvr"] = nou
-        send(t("✅ NVR revenit: {ip}", ip=C.NVR_IP) if nou else t("⚠️ NVR OFFLINE: {ip}", ip=C.NVR_IP))
+        _alerta_nvr(nou, t("✅ NVR revenit: {ip}", ip=C.NVR_IP) if nou else t("⚠️ NVR OFFLINE: {ip}", ip=C.NVR_IP))
+
+
+def _alerta_nvr(ok, text):
+    import config as C
+    import escaladare
+    escaladare.alerta("nvr_nvr_cazut", text, episod="nvr", rezolvat=ok, revenire="nvr_nvr_revenit",
+                      ip=C.NVR_IP)
 
 
 def stare_nvr():
@@ -286,8 +354,103 @@ def _check_streams():
     lipsa = [i for i in ids if f"cam{i}" not in have]
     if lipsa and time.time() - _stream_alerted > 6 * 3600:
         _stream_alerted = time.time()
-        send(t("⚠️ Camerele {lista} nu au flux video configurat — nu se vad in interfata", lista=lipsa))
+        import escaladare
+        escaladare.alerta("nvr_fluxuri_lipsa",
+                          t("⚠️ Camerele {lista} nu au flux video configurat — nu se văd în interfață", lista=lipsa))
         logare.info(f"[notify] camere fara stream: {lipsa}")
+
+
+# Urmarirea lenta: bucla ai-batch e gandita la ~0,4 s pe tura (toate camerele intr-un lot).
+# Peste URMARIRE_LENTA_S, URMARIRE_LENTA_DUPA verificari la rand (o verificare/min), oamenii care
+# traverseaza cadrul nu mai devin obiecte urmarite: fara episoade, fara traseu, fara re-ID.
+# Pe 21 nov 2026 asa a stat patru zile, fara niciun semn (tura ~1,5 s, blocata de cererile HD
+# ale „Invata scena”). Revenirea: sub prag la URMARIRE_LENTA_DUPA verificari la rand.
+URMARIRE_LENTA_S = 1.2
+URMARIRE_LENTA_DUPA = 5
+_urmarire = {"lenta": False, "peste": 0, "sub": 0}
+
+
+def _urmarire_pas(stare, tura_s):
+    """Pur si testabil: actualizeaza `stare` cu o masuratoare; intoarce "lenta", "revenita" sau None."""
+    if tura_s is None:
+        stare["peste"] = stare["sub"] = 0     # o intrerupere nu leaga masuratorile de dinainte si de dupa
+        return None
+    if tura_s > URMARIRE_LENTA_S:
+        stare["peste"] += 1
+        stare["sub"] = 0
+        if not stare["lenta"] and stare["peste"] >= URMARIRE_LENTA_DUPA:
+            stare["lenta"] = True
+            return "lenta"
+    else:
+        stare["sub"] += 1
+        stare["peste"] = 0
+        if stare["lenta"] and stare["sub"] >= URMARIRE_LENTA_DUPA:
+            stare["lenta"] = False
+            return "revenita"
+    return None
+
+
+def tura_efectiva(h):
+    """Pur: durata de raportat dintr-un /health al ai: tura medie, sau cat a trecut de la ultima
+    tura terminata daca e mai mult (bucla blocata isi pastra tura buna, audit Codex 04)."""
+    tura, varsta = h.get("tura_s"), h.get("tura_varsta_s")
+    if tura is None:
+        return None
+    return max(float(tura), float(varsta or 0))
+
+
+SCENA_BLOCATA_S = 300     # coada „Invata scena” care asteapta atat fara sa se termine nimic
+SCENA_ERORI_MAX = 5       # sau atatea clasificari esuate la rand
+_scena_blocata = {"lenta": False, "peste": 0, "sub": 0}
+
+
+def _check_urmarire():
+    import ai_client
+    h = (ai_client.health() or {}) if ai_client.remote() else {}
+    if not h:
+        # ai indisponibil / repornit: seriile nu leaga masuratori din doua vieti ale buclei, iar
+        # patru ture lente de dinainte plus una dupa nu fac „lenta” (audit Codex N09)
+        _urmarire_pas(_urmarire, None)
+        _urmarire_pas(_scena_blocata, None)
+        return
+    tura = tura_efectiva(h)
+    ce = _urmarire_pas(_urmarire, tura)
+    if ce:
+        import escaladare
+        if ce == "lenta" and tura > URMARIRE_LENTA_S * 10:
+            text = t("🛑 Urmărirea obiectelor s-a blocat: nicio tură terminată de {s} s. Oamenii nu mai devin episoade. Vezi Stare → AI.",
+                     s=f"{tura:.0f}")
+        elif ce == "lenta":
+            text = t("🐢 Urmărirea obiectelor e lentă: o tură durează {s} s (normal sub {prag} s). Oamenii care trec prin cadru pot scăpa neurmăriți (fără episoade). Vezi Stare → AI.",
+                     s=f"{tura:.1f}", prag=f"{URMARIRE_LENTA_S:.1f}")
+        else:
+            text = t("✅ Urmărirea obiectelor merge din nou normal ({s} s pe tură).", s=f"{tura:.1f}")
+        logare.info(f"[notify] urmarire {ce}: tura {tura} s")
+        escaladare.alerta("nvr_urmarire_lenta", text, episod="urmarire", rezolvat=(ce == "revenita"),
+                          revenire="nvr_urmarire_revenita", tura_s=tura)
+    _check_scena(h)
+
+
+def _check_scena(h):
+    """Firul „ai-scena” blocat: coada are lucru, dar nu se termina nimic (audit Codex 18)."""
+    v = h.get("scena_blocata_s")
+    if v is None:
+        return
+    if (h.get("scena_erori") or 0) >= SCENA_ERORI_MAX:
+        v = max(v, SCENA_BLOCATA_S + 1)    # fiecare clasificare pica: tot nimic nu se numeste (N06)
+    # aceeasi masina de stari ca urmarirea: pragul e SCENA_BLOCATA_S, nu durata unei ture
+    ce = _urmarire_pas(_scena_blocata, URMARIRE_LENTA_S + 1 if v > SCENA_BLOCATA_S else 0.0)
+    if not ce:
+        return
+    import escaladare
+    if ce == "lenta":
+        text = t("🧩 „Învață scena” s-a blocat: {n} candidați așteaptă de {s} s fără să se clasifice nimic. Obiectele noi din scenă nu mai sunt numite.",
+                 n=h.get("scena_coada", "?"), s=f"{v:.0f}")
+    else:
+        text = t("✅ „Învață scena” clasifică din nou.")
+    logare.info(f"[notify] scena {ce}: {v} s")
+    escaladare.alerta("nvr_scena_blocata", text, episod="scena", rezolvat=(ce == "revenita"),
+                      revenire="nvr_scena_revenita")
 
 
 # Debounce: offline abia dupa atatea maturi esuate LA RAND (~2 min). Un singur
@@ -308,61 +471,228 @@ def _stare_noua(prev, ok, esecuri):
     return False if esecuri >= OFFLINE_DUPA else prev
 
 
+# ---- camera cazuta: prima alerta, apoi mementouri exponentiale, apoi zilnic, pana revine ----
+# Starea sta pe disc (data/camere_cazute.json: {cid: {de_la, n}}), ca programul sa continue peste
+# o repornire si sa stim la pornire ca o camera era deja cazuta (sau a revenit intre timp).
+CAZUTE_FILE = os.path.join(ROOT, "data", "camere_cazute.json")
+# dupa a n-a alerta (n >= 1), urmatoarea vine cand camera e cazuta de MEMENTO[n-1] secunde;
+# dupa ultima treapta (1 zi), cate una pe zi — o camera moarta nu are voie sa fie uitata
+MEMENTO = (240, 480, 960, 1920, 3600, 7200, 14400, 28800, 57600, 86400)
+
+
+def memento_scadent(de_la, n, acum):
+    """Pur si testabil: dupa n alerte trimise, e vremea urmatoarei?"""
+    i = max(0, n - 1)
+    prag = MEMENTO[i] if i < len(MEMENTO) else 86400 * (i - len(MEMENTO) + 2)
+    return acum - de_la >= prag
+
+
+def durata(sec):
+    """„7 min”, „3 h 10 min”, „13 zile 4 h” — cat a stat camera cazuta."""
+    m = int(sec // 60)
+    if m < 60:
+        return t("{n} min", n=max(1, m))
+    h, m = divmod(m, 60)
+    if h < 24:
+        return t("{h} h {m} min", h=h, m=m) if m else t("{h} h", h=h)
+    z, h = divmod(h, 24)
+    return t("{z} zile {h} h", z=z, h=h) if z > 1 else t("1 zi {h} h", h=h)
+
+
+def _cazute():
+    import store
+    return store.load_json(CAZUTE_FILE, None) or {}
+
+
+def _scrie_cazute(d):
+    import store
+    try:
+        store.atomic_write_json(CAZUTE_FILE, d)
+    except OSError as e:
+        logare.info(f"[notify] camere cazute: {e}")
+
+
+def _de_cand_cazuta(cid):
+    """Pentru o camera gasita cazuta la pornire, fara stare salvata: ultimul camera_offline din
+    jurnal, daca nu e urmat de un camera_online. Altfel None (cazuta „de acum”)."""
+    try:
+        import jurnal
+        jos = jurnal.query(limit=1, tip="camera_offline", cam=cid)
+        sus = jurnal.query(limit=1, tip="camera_online", cam=cid)
+        if jos and (not sus or sus[0]["t"] < jos[0]["t"]):
+            return time.mktime(time.strptime(jos[0]["t"], "%Y-%m-%d %H:%M:%S"))
+    except Exception:
+        pass
+    return None
+
+
+def _cam_cazuta(cam, acum, la_pornire=False):
+    import escaladare
+    cid, nume = cam["id"], cam.get("name") or f"cam {cam['id']}"
+    de_la = _de_cand_cazuta(cid) if la_pornire else None
+    if de_la is None:
+        de_la = acum
+    n = 1
+    while memento_scadent(de_la, n, acum):     # cazuta de mult: sarim treptele trecute
+        n += 1
+    d = _cazute()
+    d[str(cid)] = {"de_la": de_la, "n": n}
+    _scrie_cazute(d)
+    if acum - de_la >= 120:
+        text = t("⚠️ Camera OFFLINE de {durata}: {cam} ({ip})", durata=durata(acum - de_la), cam=nume, ip=cam.get("ip"))
+    elif la_pornire:
+        text = t("⚠️ Camera OFFLINE (de la pornirea serverului): {cam} ({ip})", cam=nume, ip=cam.get("ip"))
+    else:
+        text = t("⚠️ Camera OFFLINE: {cam} ({ip})", cam=nume, ip=cam.get("ip"))
+    escaladare.alerta("nvr_camera_cazuta", text, episod=f"cam-{cid}", revenire="nvr_camera_revenita",
+                      cam=nume, ip=cam.get("ip"))
+
+
+def _cam_memento(cam, acum):
+    """Camera e tot cazuta: memento dupa program (fara episod — episodul deschis ar inghiti
+    mesajul ca „repeat”; acelasi sablon, deci aceleasi canale)."""
+    import escaladare
+    d = _cazute()
+    e = d.get(str(cam["id"]))
+    if not e:
+        return _cam_cazuta(cam, acum)
+    if not memento_scadent(e["de_la"], e["n"], acum):
+        return
+    e["n"] += 1
+    _scrie_cazute(d)
+    nume = cam.get("name") or f"cam {cam['id']}"
+    escaladare.alerta("nvr_camera_cazuta", t("⏰ Camera {cam} ({ip}) e tot OFFLINE, de {durata}",
+                                             cam=nume, ip=cam.get("ip"), durata=durata(acum - e["de_la"])),
+                      cam=nume, ip=cam.get("ip"))
+
+
+def _cam_revenita(cam, acum):
+    import escaladare
+    d = _cazute()
+    e = d.pop(str(cam["id"]), None)
+    _scrie_cazute(d)
+    nume = cam.get("name") or f"cam {cam['id']}"
+    dupa = t(" după {durata}", durata=durata(acum - e["de_la"])) if e else ""
+    escaladare.alerta("nvr_camera_cazuta", t("✅ Camera revenita: {cam} ({ip})", cam=nume, ip=cam.get("ip")) + dupa,
+                      episod=f"cam-{cam['id']}", rezolvat=True, cam=nume, ip=cam.get("ip"))
+
+
+def _schimbare_cam(cid, nou):
+    """Jurnal + incident pentru o camera cazuta/revenita (reguli, webhook, triaj)."""
+    try:
+        import hooks
+        hooks.emit("camera_online" if nou else "camera_offline", cid)
+    except Exception:
+        pass
+    if nou:
+        # camera a revenit -> incidentul de offline nu mai e relevant
+        try:
+            import incidents
+            incidents.resolve_recent(cid, "camera_offline")
+        except Exception:
+            pass
+
+
+def _verifica_cam(cam, ok, acum):
+    """O verificare a unei camere: starea (cu debounce) + alertele. Separat de bucla, testabil."""
+    cid = cam["id"]
+    _fails[cid] = 0 if ok else _fails.get(cid, 0) + 1
+    prev = _states.get(cid)
+    if prev is None:
+        # prima verificare de la pornire: comparam cu ce stiam inainte de repornire
+        salvata = str(cid) in _cazute()
+        if ok:
+            _states[cid] = True
+            if salvata:
+                _cam_revenita(cam, acum)          # a revenit cat serverul era oprit
+                _schimbare_cam(cid, True)
+            else:
+                _inchide_episod("nvr_camera_cazuta", f"cam-{cid}",
+                                cam=cam.get("name") or f"cam {cid}", ip=cam.get("ip"))
+        elif _fails[cid] >= OFFLINE_DUPA:
+            _states[cid] = False
+            if salvata:
+                _cam_memento(cam, acum)           # programul continua de unde a ramas
+            else:
+                _cam_cazuta(cam, acum, la_pornire=True)
+                _schimbare_cam(cid, False)
+        return
+    nou = _stare_noua(prev, ok, _fails[cid])
+    if nou != prev:
+        _states[cid] = nou
+        (_cam_revenita if nou else _cam_cazuta)(cam, acum)
+        _schimbare_cam(cid, nou)
+    elif not nou:
+        _cam_memento(cam, acum)
+
+
 def _watchdog():
     while True:
         try:
             _check_nvr()
             _check_disk()
             _check_streams()
+            _check_urmarire()
         except Exception as e:
             # watchdog-ul care moare tacut = exact defectiunea pe care o pazeste
             logare.info(f"[notify] watchdog: {str(e)[:80]}")
         try:
-            with open(EXT_FILE) as f:
-                cams = json.load(f)
-        except (FileNotFoundError, ValueError):
-            cams = []
-        # + camerele de pe NVR accesate direct (watchdog pe fiecare)
-        try:
-            with open(os.path.join(ROOT, "data", "nvrcams.json")) as f:
-                cams += [{"id": int(ch), "name": t("canal {ch} ({model})", ch=ch, model=e.get('model', '?')), **e}
-                         for ch, e in json.load(f).items()]
-        except (FileNotFoundError, ValueError):
-            pass
-        for cam in cams:
-            import drivers
-            ok = drivers.ping(cam)          # ISAPI deviceInfo sau ONVIF GetDeviceInformation
-            cid = cam["id"]
-            _fails[cid] = 0 if ok else _fails.get(cid, 0) + 1
-            prev = _states.get(cid)
-            if prev is None:
-                _states[cid] = ok
-                continue
-            nou = _stare_noua(prev, ok, _fails[cid])
-            if nou != prev:
-                _states[cid] = nou
-                nume = cam.get("name") or f"cam {cid}"
-                send(t("✅ Camera revenita: {cam} ({ip})", cam=nume, ip=cam['ip']) if nou
-                     else t("⚠️ Camera OFFLINE: {cam} ({ip})", cam=nume, ip=cam['ip']))
-                try:
-                    import hooks
-                    hooks.emit("camera_online" if nou else "camera_offline", cid)
-                except Exception:
-                    pass
-                if nou:
-                    # camera a revenit -> incidentul de offline nu mai e relevant
-                    try:
-                        import incidents
-                        incidents.resolve_recent(cid, "camera_offline")
-                    except Exception:
-                        pass
-        ids = {c["id"] for c in cams}
-        for cid in list(_states):
-            if cid != "nvr" and cid not in ids:
-                del _states[cid]
-                _fails.pop(cid, None)
+            _watchdog_camere()
+        except Exception as e:
+            # o configurare ilizibila (drepturi, camera fara id) nu are voie sa opreasca firul:
+            # cu el s-ar opri si verificarile de disc, fluxuri si AI (audit Codex 05)
+            logare.error(f"[notify] watchdog camere: {type(e).__name__}: {str(e)[:80]}")
+        global WATCHDOG_ULTIMA
+        WATCHDOG_ULTIMA = time.time()
         time.sleep(60)
 
 
+WATCHDOG_ULTIMA = 0.0     # ultima iteratie incheiata a firului cam-watchdog (/healthz)
+WATCHDOG_PORNIT = 0.0
+WATCHDOG_MORT_DUPA = 600  # o iteratie dureaza ~1-2 min (ping la camere + 60 s pauza)
+
+
+def watchdog_viu(now=None):
+    """None daca firul nu ruleaza in procesul asta; altfel a terminat o iteratie de curand?
+    Un fir mort face /healthz 503 -> containerul „unhealthy” -> paznicul gazdei afla."""
+    if not WATCHDOG_PORNIT:
+        return None
+    now = time.time() if now is None else now
+    return now - (WATCHDOG_ULTIMA or WATCHDOG_PORNIT) < WATCHDOG_MORT_DUPA
+
+
+def _watchdog_camere():
+    try:
+        with open(EXT_FILE) as f:
+            cams = json.load(f)
+    except (FileNotFoundError, ValueError):
+        cams = []
+    # + camerele de pe NVR accesate direct (watchdog pe fiecare)
+    try:
+        with open(os.path.join(ROOT, "data", "nvrcams.json")) as f:
+            cams += [{"id": int(ch), "name": t("canal {ch} ({model})", ch=ch, model=e.get('model', '?')), **e}
+                     for ch, e in json.load(f).items()]
+    except (FileNotFoundError, ValueError):
+        pass
+    cams = [c for c in cams if isinstance(c, dict) and c.get("id") is not None]
+    import drivers
+    for cam in cams:
+        try:
+            # ISAPI deviceInfo sau ONVIF GetDeviceInformation
+            _verifica_cam(cam, drivers.ping(cam), time.time())
+        except Exception as e:
+            logare.info(f"[notify] watchdog cam{cam.get('id')}: {str(e)[:80]}")
+    ids = {c["id"] for c in cams}
+    for cid in list(_states):
+        if cid != "nvr" and cid not in ids:
+            del _states[cid]
+            _fails.pop(cid, None)
+    d = _cazute()
+    if any(int(k) not in ids for k in d):    # camera stearsa din configurare: uitam de ea
+        _scrie_cazute({k: v for k, v in d.items() if int(k) in ids})
+
+
 def start_watchdog():
+    global WATCHDOG_PORNIT
+    WATCHDOG_PORNIT = time.time()
     threading.Thread(target=_watchdog, daemon=True, name="cam-watchdog").start()

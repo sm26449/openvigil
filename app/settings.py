@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Setari editabile din UI, persistate in data/settings.json (chmod 600 — contine parole).
 Fallback la valorile din config.py pentru instalarile existente."""
+import copy
 import os
 import threading
 
@@ -70,7 +71,7 @@ DEFAULTS = {
     "backup_remote": "",
     "backup_pastreaza": 14,
     "backup_fete": True,           # biblioteca de fete (persoane + embeddings, fara modele)
-    "events_keep_days": 365,       # jurnalul de evenimente (SQLite, ~45MB/luna)
+    "events_keep_days": 365,       # jurnalul de evenimente (PostgreSQL, tabelul `events`)
     # Alarma de zgomot (pe camerele cu microfon). Pragurile sunt in dBFS: 0 = maxim,
     # -60 = foarte liniste. Fondul obisnuit al unei curti e in jur de -45 dBFS.
     "webhook_urls": [],          # adresele catre care trimitem evenimente (Node-RED etc.)
@@ -171,6 +172,7 @@ DEFAULTS = {
     "lpr_alert_cams": [],        # ...doar pe camerele astea (gol = toate); ex. poarta
     # Cautare semantica in alarme (SigLIP multilingual, index in data/semantic/)
     "semantic_enabled": False,
+    "semantic_persistent": False,  # activat de migrarea verificata; coada PG si controlul backendului
     # Puntea MQTT (evenimente publicate + actiunea "mqtt" din reguli)
     "mqtt_enabled": False,
     "mqtt_host": "",
@@ -202,10 +204,38 @@ DEFAULTS = {
 }
 
 
+# Fisierul parsat, refolosit cat timp nu s-a schimbat pe disc (cale, inode, mtime, marime):
+# lista de incidente citea settings.json de ~2400 de ori pe cerere (3 pe eveniment, din
+# event_severity), adica o treime din timpul ei. Scrierea e atomica (os.replace), deci orice
+# schimbare — si din alt proces — da alt inode/mtime.
+_cache = (None, None)
+
+
+def _saved():
+    global _cache
+    try:
+        st = os.stat(FILE)
+        cheie = (FILE, st.st_ino, st.st_mtime_ns, st.st_size)
+    except OSError:
+        cheie = None
+    if cheie is not None and _cache[0] == cheie:
+        return _cache[1]
+    saved = store.load_json(FILE, {}) or {}
+    _cache = (cheie, saved)
+    return saved
+
+
+def _copie(v):
+    """Valorile modificabile (liste, dictionare) se dau ca o copie: fisierul parsat e refolosit
+    intre apelanti, iar primul care ar modifica pe loc ce a primit l-ar strica pentru toti
+    (audit UX 2026-11-27 V09). Scalarii se dau direct."""
+    return copy.deepcopy(v) if isinstance(v, (dict, list)) else v
+
+
 def _read():
     """Config complet de pe disc (fara lock — apelantul il detine daca e nevoie)."""
-    saved = store.load_json(FILE, {}) or {}
-    out = dict(DEFAULTS)
+    saved = {k: _copie(v) for k, v in _saved().items()}
+    out = {k: _copie(v) for k, v in DEFAULTS.items()}
     out.update({k: v for k, v in saved.items() if k in DEFAULTS})
     return out
 
@@ -216,7 +246,10 @@ def load():
 
 
 def get(key):
-    return load()[key]
+    # o singura cheie: fara copia intregii configuratii (lista de incidente o cere de ~2400 de ori)
+    with _lock:
+        saved = _saved()
+        return _copie(saved[key] if key in saved and key in DEFAULTS else DEFAULTS[key])
 
 
 def nvr_retras():

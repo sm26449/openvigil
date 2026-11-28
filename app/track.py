@@ -26,14 +26,48 @@ RO = {"person": "om", "car": "masina", "motorcycle": "motocicleta", "bus": "auto
 
 FRAME_INTERVAL = 0.4    # ~2,5 inferente/s: cu 18 camere in lot, 4/s satura GPU-ul (masurat 2026-10-27); ByteTrack leaga ID-urile si asa
 CONF = 0.5
-MIN_FRAMES = 6          # un track confirmat = vazut in minim 6 cadre (~1,5s)
+MIN_FRAMES = 6          # un track confirmat = vazut in minim 6 cadre (~2,4 s la cadenta normala)...
+# ...sau, cand bucla merge mai rar decat ar trebui, macar MIN_FRAMES_TIMP cadre intinse pe
+# CONFIRMA_SEC. Pragul doar in cadre presupunea cadenta de ~2,5/s; pe 21 nov 2026 bucla ajunsese
+# la ~0,7/s (blocata de cererile HD ale „Invata scena”) si un om care traversa cadrul nu mai
+# strangea 6 cadre: 145 de detectii de om intr-o zi, 6 obiecte urmarite, 0 episoade.
+MIN_FRAMES_TIMP = 3
+CONFIRMA_SEC = 2.4
 LOST_TTL = 2.5          # secunde fara ID -> obiectul a iesit din cadru
 TRAIL_PAS = 2.0         # secunde intre punctele de traiectorie (episoade E3)
 TRAIL_MAX = 150         # puncte pastrate; la umplere se injumatateste rezolutia
 MIN_MOVE = 40           # px de deplasare neta sub care obiectul e "stationar"
+# Un „om” urmarit care sta nemiscat intr-un loc invatat ca fals (scorer_fp, aceeasi memorie a
+# verdictelor ca la detectie) nu intra in episoade. Pana acum vetoul era doar pe drumul detectiei:
+# pe cam6, urmaritorul a facut 253 de episoade false noaptea (2-4 si 13 nov 2026), „a zabovit pe
+# loc”, in timp ce detectia le taia. Un om care se misca peste OM_MISCARE (deplasare neta, in
+# fractiuni din cadru) e real de atunci incolo, oricat ar zice memoria.
+OM_MISCARE = 0.05
+OM_REVERIFICA = 30.0    # secunde intre doua intrebari la scorer pentru acelasi track
 RTSP = C.GO2RTC_RTSP + "/cam{cam_id}"
 
 workers = {}
+
+
+def _loc_invatat_fals(cam_id, nbox, now):
+    """Memoria verdictelor (scorer_fp) zice ca un om in `nbox` [x, y, w, h normalizat] e fals pe
+    camera asta, la ora asta? Doar pe camerele cu `scorer_fp` pornit (ca la detectie)."""
+    try:
+        import detect
+        if not detect.cam_cfg(cam_id).get("scorer_fp"):
+            return False
+        import scorer_fp
+        regim = scorer_fp.regim_din_ora(time.localtime(now).tm_hour)
+        return bool(scorer_fp.scor(cam_id, "person", regim, list(nbox))["suprima"])
+    except Exception:
+        return False
+
+
+def confirmat(t):
+    """Track-ul e un obiect, nu zgomot: MIN_FRAMES cadre, sau MIN_FRAMES_TIMP cadre pe cel putin
+    CONFIRMA_SEC (acelasi prag in timp, cand cadenta buclei scade)."""
+    n = t["n"]
+    return n >= MIN_FRAMES or (n >= MIN_FRAMES_TIMP and t["last"] - t["t0"] >= CONFIRMA_SEC)
 
 
 def enabled_cams():
@@ -81,22 +115,46 @@ class Tracker(threading.Thread):
                 t["nbox"] = nbox          # ultimul box: re-ID (persoane) + cautarea pe regiune
                 if lbl == "person":
                     centru = (nbox[0] + nbox[2] / 2, nbox[1] + nbox[3] / 2)
-                    if t["n"] >= MIN_FRAMES:
+                    if confirmat(t) and not self._om_invatat_fals(t, centru, nbox, now):
                         persoane.append(centru)
-                    self._traseu(t, centru, now)
+                    self._traseu(t, centru, now, nbox[3] / 2)
         if persoane:
             import episoade
             episoade.cadru(self.cam_id, persoane, now)
 
-    def _traseu(self, t, centru, now):
+    def _om_invatat_fals(self, t, centru, nbox, now):
+        """True cat timp omul urmarit sta pe loc intr-un patratel invatat ca fals pentru camera
+        si regimul (zi/noapte) de acum. FAIL-SAFE ca la detectie: scorer oprit pe camera, eroare,
+        PostgreSQL indisponibil -> False (omul intra in episod)."""
+        if t.get("om_real"):
+            return False
+        if "om_ax" not in t:
+            t["om_ax"], t["om_ay"] = centru
+        elif abs(centru[0] - t["om_ax"]) + abs(centru[1] - t["om_ay"]) > OM_MISCARE:
+            t["om_real"] = True                       # s-a miscat: de acum e om, definitiv
+            t.pop("om_fals", None)
+            return False
+        if now - t.get("om_intrebat", -1e9) >= OM_REVERIFICA:
+            t["om_intrebat"] = now
+            t["om_fals"] = _loc_invatat_fals(self.cam_id, nbox, now)
+            if t["om_fals"] and not t.get("om_anuntat"):
+                t["om_anuntat"] = True
+                logare.info(f"[track] cam{self.cam_id}: om nemiscat intr-un loc invatat ca fals "
+                            f"— nu intra in episod cat sta pe loc")
+        return bool(t.get("om_fals"))
+
+    def _traseu(self, t, centru, now, jumatate=None):
         """Traiectoria esantionata a unui om (episoade E3: "ce a facut" + mini-harta).
         Un punct la ~TRAIL_PAS secunde; cand se umple, injumatatim rezolutia —
-        FORMA drumului conteaza, nu fiecare pas."""
+        FORMA drumului conteaza, nu fiecare pas. Punctul e centrul chenarului (x, y) plus,
+        al treilea, jumatatea inaltimii lui: y + jumatate = picioarele, punctul de pe sol
+        pe care harta il proiecteaza pe plan (cine citeste doar p[0], p[1] nu simte)."""
         if now - t.get("trail_t", 0.0) < TRAIL_PAS:
             return
         t["trail_t"] = now
         tr = t.setdefault("trail", [])
-        tr.append((round(centru[0], 3), round(centru[1], 3)))
+        pct = (round(centru[0], 3), round(centru[1], 3))
+        tr.append(pct + ((round(jumatate, 3),) if jumatate is not None else ()))
         if len(tr) > TRAIL_MAX:
             t["trail"] = tr[::2]
 
@@ -144,7 +202,7 @@ class Tracker(threading.Thread):
             del self.tracks[tid]
             if t.get("stationar"):
                 continue        # episodul de parcare il acopera; nu-l numaram si ca obiect
-            if t["n"] < MIN_FRAMES:
+            if not confirmat(t):
                 continue        # aparitie de-un cadru-doua = zgomot, nu obiect
             if t["lbl"] == "person":
                 episoade.track_inchis(self.cam_id,
@@ -199,7 +257,9 @@ class Tracker(threading.Thread):
         url = RTSP.format(cam_id=self.cam_id)
         logare.info(f"[track] cam{self.cam_id}: pornesc urmarirea ({url})")
         while not self.stop_flag:
-            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
+            # decodorul pe 2 fire: implicit OpenCV/FFmpeg pornea ~71 de fire PE FLUX (masurat; 18 camere =
+            # ~1200 de fire care se bat pe nuclee). Un substream se decodeaza lejer pe 2.
+            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 2])
             if not cap.isOpened():
                 cap.release()
                 time.sleep(10)

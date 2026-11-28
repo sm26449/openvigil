@@ -96,7 +96,7 @@ def api_focus(cam_id):
     if not cam:
         return jsonify({"error": t("camera inexistenta")}), 404
     if not drivers.este_hik(cam):
-        return jsonify({"error": t("focalizarea se seteaza doar pe camerele Hikvision")}), 400
+        return jsonify({"error": t("focalizarea se setează doar pe camerele Hikvision")}), 400
     try:
         if request.method == "GET":
             return jsonify({"mod": camctl.get_focus_mode(cam), "optiuni": camctl.FOCUS_MODES})
@@ -145,6 +145,8 @@ def api_zone(cam_id):
     pts = (request.get_json(silent=True) or {}).get("points")
     if pts is not None and (not isinstance(pts, list) or len(pts) < 3):
         return jsonify({"error": t("minim 3 puncte")}), 400
+    if pts is not None and not detect.zona_valida(pts):
+        return jsonify({"error": t("zona trebuie să aibă colțuri în imagine și o suprafață, nu o linie")}), 400
     detect.set_zone(cam_id, pts)
     return jsonify({"ok": True})
 
@@ -187,7 +189,7 @@ def api_deploy_smart(cam_id):
     lines = (settings.get("count_lines") or {}).get(str(cam_id)) or []
     zones = (settings.get("count_zones") or {}).get(str(cam_id)) or []
     if not lines and not zones:
-        return jsonify({"error": t("desenează întâi o linie sau o zona")}), 400
+        return jsonify({"error": t("desenează întâi o linie sau o zonă")}), 400
     try:
         res = camctl.deploy_smart(cam, lines, zones)
     except Exception as e:
@@ -203,6 +205,8 @@ def api_cameras():
         auto = detect.auto_siren_on()
         out = [{**c, "detect": c["id"] in on, "auto_siren": c["id"] in auto,
                 "cadere": bool(detect.cam_cfg(c["id"]).get("cadere")),
+                "scorer_fp": bool(detect.cam_cfg(c["id"]).get("scorer_fp")),
+                "grup_parcare": detect.cam_cfg(c["id"]).get("grup_parcare") or "",
                 "zone": detect.cam_cfg(c["id"]).get("zone"),
                 "playback": c["playback"] or (c["source"] == "ext"
                                               and record.has_recordings(c["id"]))}
@@ -268,7 +272,7 @@ def _job_camera_noua(job):
     try:
         r = sess.get(f"http://{ip}/ISAPI/System/deviceInfo", timeout=12)
         if r.status_code == 401:
-            raise jobs.JobError(t("autentificare esuata (user/parola)"))
+            raise jobs.JobError(t("autentificare eșuată (utilizator/parolă)"))
         r.raise_for_status()
         info = ET.fromstring(r.text)
         model = xml_text(info, "model")
@@ -509,7 +513,9 @@ def api_volume(cam_id):
 
 @bp.route("/api/cam/<int:cam_id>/detect", methods=["POST"])
 def api_detect(cam_id):
-    """Body: {on: bool} si/sau {auto_siren: bool} — detectia si sirena automata la caine."""
+    """Body: {on, auto_siren, conf_noapte, cadere, scorer_fp, grup_parcare} (oricare) — detectia,
+    sirena automata, pragul de noapte, alerta la cadere, filtrul invatat din verdicte, grupul de
+    parcare (camerele care vad aceleasi locuri: sosirile/plecarile lor se comaseaza)."""
     if not any(c["id"] == cam_id for c in get_cameras()):
         return jsonify({"error": t("camera nu există")}), 404
     b = request.get_json(silent=True) or {}
@@ -517,7 +523,9 @@ def api_detect(cam_id):
                       on=b.get("on") if "on" in b else None,
                       auto_siren=b.get("auto_siren") if "auto_siren" in b else None,
                       conf_noapte=b.get("conf_noapte") if "conf_noapte" in b else None,
-                      cadere=b.get("cadere") if "cadere" in b else None)
+                      cadere=b.get("cadere") if "cadere" in b else None,
+                      scorer_fp=b.get("scorer_fp") if "scorer_fp" in b else None,
+                      grup_parcare=b.get("grup_parcare") if "grup_parcare" in b else None)
     return jsonify({"ok": True, **detect.cam_cfg(cam_id)})
 
 
@@ -648,7 +656,7 @@ def api_cam_config(cam_id):
                     cam["onvif"] = probe["onvif"]
             except Exception as e:
                 msg = str(e)
-                if "401" in msg or msg == t("autentificare esuata (user/parola)"):
+                if "401" in msg or msg == t("autentificare eșuată (utilizator/parolă)"):
                     return jsonify({"error": t("utilizator sau parola greșite")}), 401
                 return jsonify({"error": t("nu pot contacta camera la {ip}: {e}", ip=probe["ip"], e=msg[:80])}), 502
             cam.update(conn)

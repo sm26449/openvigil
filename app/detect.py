@@ -200,8 +200,12 @@ def amprenta():
 INTRUS_CLASE = {"person", "car", "truck", "bus", "motorcycle"}
 
 
+OAMENI = "oameni"      # cheia din chenarele confirmarii cu TOTI oamenii din zona (Face ID)
+
+
 def _run_confirm(img, imgsz, cam_id=None):
-    """YOLO pe un cadru -> (dict {eticheta: incredere pt. clasele de intrus}, adnotat).
+    """YOLO pe un cadru -> (dict {eticheta: incredere pt. clasele de intrus}, adnotat,
+    dict {eticheta: [x, y, w, h] normalizat al celui mai sigur chenar}).
 
     Trece detectiile 'person' printr-o a doua opinie (verify): la lumina slaba curte-v1
     confunda caini/vehicule cu oameni, iar un 'person' fals ar declansa un intrus fals.
@@ -225,22 +229,37 @@ def _run_confirm(img, imgsz, cam_id=None):
             verify.refine(img, boxes)
         except Exception as e:
             logare.info(f"[detect] verify: {str(e)[:70]}")
-    found = {}
+    # zona de detectie a camerei (desenata in fisa ei) hotaraste si intrusul: conteaza unde
+    # CALCA obiectul (mijlocul laturii de jos: picioare / roti), nu doar ce e. Fara asta, o masina
+    # pe drumul de dincolo de gard era „intrus masina” (13 incidente false, 14–21 nov 2026), fiindca
+    # zona din camera acoperea tot cadrul. Fara zona desenata: tot cadrul, ca inainte.
+    zona = zona_activa(cam_id, cam_cfg(cam_id)) if cam_id is not None else None
+    found, chenare, oameni = {}, {}, []
     for bx in boxes:
         if bx["lbl"] not in INTRUS_CLASE:
+            continue
+        if zona and not _in_zone(zona, bx["x"] + bx["w"] / 2, bx["y"] + bx["h"]):
             continue
         # vehiculul PARCAT (registrul de stationare) nu e un intrus nou — el a
         # declansat "intrus masina" la fiecare miscare din cadru, toata noaptea
         if cam_id is not None and bx["lbl"] in stationar.VEHICULE and \
                 stationar.suprapune(cam_id, (bx["x"], bx["y"], bx["w"], bx["h"])):
             continue
-        found[bx["lbl"]] = max(found.get(bx["lbl"], 0.0), bx["conf"])
-    return found, (res.plot() if found else None)
+        if bx["lbl"] == "person":
+            oameni.append([round(bx[k], 4) for k in ("x", "y", "w", "h")])
+        if bx["conf"] >= found.get(bx["lbl"], 0.0):
+            found[bx["lbl"]] = bx["conf"]
+            # chenarul ajunge in eveniment: triajul il invata ca loc fals (scorer_fp)
+            chenare[bx["lbl"]] = [round(bx[k], 4) for k in ("x", "y", "w", "h")]
+    if oameni:
+        chenare[OAMENI] = oameni           # toti oamenii din zona: fiecare trece prin Face ID
+    return found, (res.plot() if found else None), chenare
 
 
 def confirm_alarm(cam_id, imgsz=1280):
     """La o alarma de perimetru a camerei (linie/intrare), ruleaza YOLO ca sa confirme CE
-    a declansat-o. Intoarce (dict {eticheta: incredere}, cadru_adnotat_sau_None, cadru).
+    a declansat-o. Intoarce (dict {eticheta: incredere}, cadru_adnotat_sau_None, cadru,
+    dict {eticheta: chenar normalizat}).
 
     Doua incercari, ca sa prindem si timing-ul si rezolutia:
     1) cadrul SUBSTREAM cald (instant, din go2rtc) — un om/masina care trece la perimetru e
@@ -250,18 +269,18 @@ def confirm_alarm(cam_id, imgsz=1280):
        prinde obiectele mici la distanta pe campurile intinse; astea sunt statice -> delay OK)."""
     cam = _ext_cam(cam_id)
     if not cam:
-        return {}, None, None
+        return {}, None, None, {}
     img = _fetch_frame(cam_id)                       # 1) substream cald (instant)
     if img is not None:
-        found, plot = _run_confirm(img, imgsz, cam_id)
+        found, plot, chenare = _run_confirm(img, imgsz, cam_id)
         if found:
-            return found, plot, img
+            return found, plot, img, chenare
     hd = faces.hd_frame(cam)                          # 2) fallback HD (rezolutie)
     if hd is not None:
-        found, plot = _run_confirm(hd, imgsz, cam_id)
+        found, plot, chenare = _run_confirm(hd, imgsz, cam_id)
         if found or img is None:
-            return found, plot, hd
-    return {}, None, img
+            return found, plot, hd, chenare
+    return {}, None, img, {}
 
 
 from concurrent.futures import ThreadPoolExecutor
@@ -345,11 +364,50 @@ def expand_region(region, margin=TILE_MARGIN):
             min(1.0, x2 + mx), min(1.0, y2 + my))
 
 
+REZ_MAX_S = 2.0   # cat de vechi poate fi rezultatul urmaririi refolosit (o tura are ~0,4-0,6 s)
+_detect_stats = {"refolosite": 0, "inferate": 0}
+
+
+def _refolosire_permisa():
+    """Rezultatul urmaririi e echivalent doar cu acelasi model, aceleasi clase si acelasi prag."""
+    import ai_track
+    return (ai_track.CONF == CONF and ai_track._model is not None and _model is not None
+            and set(ai_track._clase.values()) == set(CLASSES.values()))
+
+
+def _cadru_si_rezultat(cam_id):
+    """(cadru, rezultat YOLO sau None) pentru detectie. In procesul ai, urmarirea a rulat deja
+    ACELASI model pe acelasi substream (acelasi fisier, clase, prag 0.5, imgsz 640, FP16): ii
+    refolosim rezultatul in loc sa inferam a doua oara (jumatate din munca GPU, masurat
+    2026-11-28). Pragurile pe camera (zona, noapte/meteo, filtrul invatat) se aplica tot aici,
+    dupa model, deci decizia de alarma e aceeasi. Fara rezultat proaspat: cadru + inferenta."""
+    if IS_HOST:
+        try:
+            import ai_track
+            if _refolosire_permisa():
+                r = ai_track.rezultat_proaspat(cam_id, REZ_MAX_S)
+                if r is not None:
+                    return r
+        except Exception:
+            pass
+    return _fetch_frame(cam_id), None
+
+
 def _fetch_frame(cam_id, sufix=""):
-    """Un cadru JPEG de la go2rtc: substream-ul (implicit) sau, cu sufix="_main", fluxul
-    principal (HD) — pentru decupajele care cer rezolutie."""
+    """Un cadru: substream-ul (implicit) sau, cu sufix="_main", fluxul principal (HD) — pentru
+    decupajele care cer rezolutie. Substream-ul vine intai din cititorul de urmarire din acelasi
+    proces (deja decodat); doar fara el se cere o captura JPEG de la go2rtc, care porneste un
+    ffmpeg pentru fiecare cerere (~12/s pe 18 camere: ~2 nuclee in go2rtc, masurat 2026-11-28)."""
     import cv2
     import numpy as np
+    if not sufix and IS_HOST:
+        try:
+            import ai_track
+            img = ai_track.cadru_curent(cam_id)
+            if img is not None:
+                return img
+        except Exception:
+            pass
     try:
         r = requests.get(f"{C.GO2RTC_API}/api/frame.jpeg",
                          params={"src": f"cam{cam_id}{sufix}"}, timeout=8)
@@ -457,7 +515,7 @@ class CamState:
                     prag_vreme = 0.0
         except Exception:
             prag_vreme = 0.0
-        return {"zone": cfg.get("zone"), "invata": bool(cfg.get("scorer_fp")),
+        return {"zone": zona_activa(self.cam_id, cfg), "invata": bool(cfg.get("scorer_fp")),
                 "semantic": bool(cfg.get("scorer_semantic")),
                 "noapte": noapte, "e_noapte": bool(prag_noapte) and noapte,
                 "prag_noapte": prag_noapte, "prag_vreme": prag_vreme}
@@ -765,7 +823,8 @@ class BatchLoop(threading.Thread):
                 ids = sorted(detectors)
                 if ids:
                     fetch, _ = _pools()
-                    frames = list(fetch.map(_fetch_frame, ids))
+                    _get_model()   # CLASSES + modelul pentru camerele fara rezultat de urmarire
+                    perechi = list(fetch.map(_cadru_si_rezultat, ids))
                     now = time.time()
                     gate_on = settings.get("motion_gate")
                     tile_cams = {int(c) for c in (settings.get("tile_cams") or [])}
@@ -773,7 +832,7 @@ class BatchLoop(threading.Thread):
                     # fost inferate de HEARTBEAT secunde). Cadrul gri-mic se retine oricum,
                     # ca sa avem referinta pentru diff la iteratia urmatoare.
                     lot = []
-                    for cid, img in zip(ids, frames):
+                    for cid, (img, rez) in zip(ids, perechi):
                         if img is None:
                             continue
                         st = detectors.get(cid)
@@ -797,16 +856,22 @@ class BatchLoop(threading.Thread):
                             _gate_stats["gated"] += 1
                             continue
                         st._last_infer = now
-                        lot.append((cid, img, st))
-                    if lot:
+                        lot.append((cid, img, st, rez))
+                    # doar camerele fara rezultat proaspat de la urmarire trec prin model aici
+                    de_inferat = [i for i, x in enumerate(lot) if x[3] is None]
+                    _detect_stats["refolosite"] += len(lot) - len(de_inferat)
+                    _detect_stats["inferate"] += len(de_inferat)
+                    if de_inferat:
                         import metrici
                         with metrici.cronometru("detect"), _lock:
                             # _get_model aici -> hot-reload dupa fine-tune
                             results = _get_model().predict(
-                                [img for _, img, _ in lot], imgsz=640, conf=CONF,
+                                [lot[i][1] for i in de_inferat], imgsz=640, conf=CONF,
                                 classes=list(CLASSES), device=_device, verbose=False,
                                 quantize=("fp16" if str(_device) not in ("cpu", "None") else None))   # FP16 pe GPU
-                        for (cid, img, st), res in zip(lot, results):
+                        for i, res in zip(de_inferat, results):
+                            lot[i] = lot[i][:3] + (res,)
+                    for cid, img, st, res in lot:
                             try:
                                 st.process(img, res, now)
                             except Exception as e:
@@ -856,10 +921,12 @@ def auto_siren_on():
     return {int(k) for k, v in load_cfg().items() if v.get("auto_siren")}
 
 
-def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=None, cadere=None):
+def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=None, cadere=None,
+               scorer_fp=None, grup_parcare=None):
     """None = neschimbat; conf_noapte / scena_noapte 0/False scot pragul respectiv de noapte
     (conf_noapte = YOLO pe cadru; scena_noapte = candidatii scenei trimisi pe Telegram).
-    cadere = regula de cadere pe camera (pose + VLM + escaladare)."""
+    cadere = regula de cadere pe camera (pose + VLM + escaladare).
+    scorer_fp = filtrul invatat din verdictele omului (detectie + urmarire; scorer_fp.py)."""
     cfg = load_cfg()
     entry = cfg.get(str(cam_id), {"on": False, "auto_siren": False})
     if on is not None:
@@ -868,6 +935,14 @@ def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=
         entry["auto_siren"] = bool(auto_siren)
     if cadere is not None:
         entry["cadere"] = bool(cadere)
+    if scorer_fp is not None:
+        entry["scorer_fp"] = bool(scorer_fp)
+    if grup_parcare is not None:          # camerele care vad aceleasi locuri (stationar._dublura)
+        g = str(grup_parcare).strip()[:40]
+        if g:
+            entry["grup_parcare"] = g
+        else:
+            entry.pop("grup_parcare", None)
     for cheie, val in (("conf_noapte", conf_noapte), ("scena_noapte", scena_noapte)):
         if val is None:
             continue
@@ -890,6 +965,42 @@ def set_zone(cam_id, points):
         entry.pop("zone", None)
     cfg[str(cam_id)] = entry
     save_cfg(cfg)
+
+
+ZONA_ARIE_MIN = 0.002   # din cadru (~0,2%): sub atat e o linie sau un punct, nu o zona
+
+
+def zona_valida(points):
+    """Pur: lista de puncte [x, y] finite in [0, 1], cu suprafata (formula lui Gauss). O zona
+    „salvata” dar fara arie (puncte in linie) taia toti intrusii camerei (audit Codex 12)."""
+    import math
+    try:
+        if any(len(p) != 2 for p in points):   # [x, y, z] trecea, apoi set_zone cadea (N10)
+            return False
+        pts = [(float(p[0]), float(p[1])) for p in points]
+    except (TypeError, ValueError, IndexError, KeyError):
+        return False
+    if len(pts) < 3 or not all(math.isfinite(v) and 0 <= v <= 1 for p in pts for v in p):
+        return False
+    arie = abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(pts, pts[1:] + pts[:1]))) / 2
+    return arie >= ZONA_ARIE_MIN
+
+
+_zona_rea_anuntata = set()
+
+
+def zona_activa(cam_id, cfg):
+    """Zona de folosit: cea salvata, daca e valida; altfel None (tot cadrul). O zona veche fara
+    suprafata, salvata inainte de validare, taia toti intrusii camerei pe tacute (audit Codex N10):
+    mai bine o alarma in plus decat un om ratat. Se anunta o data in jurnalul serviciului."""
+    zona = (cfg or {}).get("zone")
+    if not zona or zona_valida(zona):
+        return zona or None
+    if cam_id not in _zona_rea_anuntata:
+        _zona_rea_anuntata.add(cam_id)
+        logare.error(f"[detect] cam{cam_id}: zona de detectie salvata e invalida (fara suprafata) — "
+                     f"ignorata, tot cadrul conteaza; redeseneaz-o din fisa camerei")
+    return None
 
 
 def _in_zone(poly, x, y):

@@ -210,7 +210,7 @@ def detect_state():
 
 def detect_confirm(cam_id):
     """Confirmarea de intrus (YOLO + gating Face ID) in nvr-ai.
-    -> {gasit, nume, adnotat(b64)?} sau None la esec (fallback local in camctl)."""
+    -> {gasit, nume, chenare, adnotat(b64)?} sau None la esec (fallback local in camctl)."""
     return _post("/detect/confirm", timeout=45, cam=cam_id)
 
 
@@ -248,18 +248,18 @@ def semantic_prune():
     _post_json("/semantic/prune", timeout=30)
 
 
-def semantic_search(q, days, limit, visible):
+def semantic_search(q, days, limit, visible, review=False):
     """-> lista de rezultate sau None (fallback local)."""
     d = _post_json("/semantic/search", timeout=60, q=q, days=days, limit=limit,
-                   visible=None if visible is None else sorted(visible))
+                   visible=None if visible is None else sorted(visible),review=bool(review))
     return None if d is None or "results" not in d else d["results"]
 
 
-def ask(q, visible, cam_names, cam):
+def ask(q, visible, cam_names, cam, days=30):
     """-> raspunsul lui ask.answer sau None (fallback local)."""
     return _post_json("/ask", timeout=90, q=q,
                       visible=None if visible is None else sorted(visible),
-                      cam_names=cam_names, cam=cam)
+                      cam_names=cam_names, cam=cam, days=days)
 
 
 def semantic_status():
@@ -315,6 +315,14 @@ def metrici():
     """Metricile per model din nvr-ai (faza 6), sau None."""
     try:
         return requests.get(f"{AI}/metrici", timeout=6).json()
+    except Exception:
+        return None
+
+
+def diag_memorie():
+    """Ce tine memoria procesului ai (tipuri de obiecte, tablouri numpy), sau None."""
+    try:
+        return requests.get(f"{AI}/diag/memorie", params={"token": _token()}, timeout=30).json()
     except Exception:
         return None
 

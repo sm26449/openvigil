@@ -11,6 +11,21 @@
 //   T1  „Contul meu" e buton real, focusabil de la tastatura
 //   P0  PWA instalabil cu push: meta iOS, manifest (standalone/maskable/scurtaturi), icon-uri
 //   M0  mobil (390px): fara debordare pe 6 ecrane; Inregistrari cu unelte export/analiza pliate
+//   PI  aplicatia instalata (standalone + notch emulat): niciun control sub marginile nesigure,
+//       in picioare si culcat, pe ecrane, foaia „Mai mult”, HD si un modal pe tot ecranul
+//   BF  selectiile multiple (Ctrl+clic) sunt bife, sincronizate in ambele sensuri cu select-ul
+//   UG  „Cât ai lipsit” la intoarcere + glisarea in triaj pe telefon, cu „Anulează”
+//   FL  HD: „Flux mic” = doar substream-ul, „HD 720p” = doar fluxul HD (un singur strat)
+//   GR  triaj: incidentele repetate de pe aceeasi camera devin un grup cu actiuni pe toate
+//   TE  triaj la eroare: un 500 NU e „Liniște”, insigna nu dispare, lista vazuta ramane, iar la
+//       revenire acelasi critic nu suna din nou (audit UX 2026-11-27 U01/U02/U12)
+//   W   a treia trecere: fisa grupului cu poza lui (W01), criticul din afara paginii cerut o data
+//       (W02), mesajul urmeaza fereastra (W03), antetul urmeaza totalul (W04)
+//   NV  navigare: legatura de admin deschisa de viewer -> Live + mesaj; camera din #pb nevazuta ->
+//       mesaj; Inapoi revine la ecranul anterior; fisa: verdict -> „Următorul” (U05/U15/U16/U18)
+//   PR  precizia incidentelor (din verdicte): tabel pe tip si camera, perioada, Esc
+//   AX  accesibilitate (axe-core, WCAG 2.1 AA): zero incalcari critice/serioase pe ecranele
+//       principale + reper <main>, titlu de pagina pe ecran, tinte >= 24 px (audit UX 2026-11-14)
 // Ruleaza: node tests/ui-regresie.js   (are nevoie de Chromium — npx playwright install chromium)
 const { chromium } = require('playwright');
 const { startStatic, installApi, err500 } = require('./ui-fixtures');
@@ -25,7 +40,7 @@ const eStream = (t) => /:8076|go2rtc|videortc|video-stream|ws(e)?\b|websocket/i.
 
 // deschide aplicatia cu un set de raspunsuri /api si asteapta boot-ul complet (app.js pune
 // data-gata='2' dupa loadCameras().then(routeHash)). Intoarce { page, calls, errors, close }.
-async function openApp(browser, { api = {}, viewport, mobile = false } = {}) {
+async function openApp(browser, { api = {}, viewport, mobile = false, init = null, instalat = null } = {}) {
   const dev = mobile ? { isMobile: true, hasTouch: true, deviceScaleFactor: 3 } : {};   // declanseaza pointer:coarse
   const ctx = await browser.newContext({ locale: 'ro-RO', viewport: viewport || { width: 1280, height: 900 }, bypassCSP: true, ...dev });
   const page = await ctx.newPage();
@@ -33,6 +48,8 @@ async function openApp(browser, { api = {}, viewport, mobile = false } = {}) {
   page.on('console', (m) => { if (m.type() === 'error' && !eStream(m.text())) errors.push(m.text().slice(0, 160)); });
   page.on('pageerror', (e) => { if (!eStream(String(e))) errors.push('EXCEPTIE: ' + String(e).slice(0, 160)); });
   const calls = await installApi(page, api);
+  if (init) await page.addInitScript(init);
+  if (instalat) await caAplicatieInstalata(ctx, page, instalat);
   const origin = globalThis.__ORIGIN;
   await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 20000 });
   await page.waitForSelector('html[data-gata="2"]', { timeout: 15000 });
@@ -298,14 +315,20 @@ async function scenM0(browser) {
     const liveSecVizibil = await page.evaluate(() => getComputedStyle(document.querySelector('#preview')).display !== 'none');
     liveSecVizibil ? ok('butonul „⋯" (Live) desface actiunile secundare') : bad('M0', '⋯ Live nu desface .live-sec');
 
-    // 6) Setari: toate sub-taburile se vad (se rup pe randuri, niciunul taiat la dreapta)
+    // 6) Setari: sub-taburile stau pe un rand derulabil (UX-E); fiecare poate fi adus in ecran,
+    //    iar pagina nu se largeste
     await page.evaluate(() => document.querySelector('#tab-set')?.click());
     await page.waitForTimeout(250);
-    const taiate = await page.evaluate(() => {
-      const w = document.documentElement.clientWidth;
-      return [...document.querySelectorAll('#set-nav .snav-item')].filter((e) => e.getBoundingClientRect().right > w + 1).length;
+    const tab = await page.evaluate(() => {
+      const w = document.documentElement.clientWidth, rand = document.querySelector('#set-nav .snav-tabs');
+      const ultim = [...document.querySelectorAll('#set-nav .snav-item')].at(-1);
+      ultim.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      const q = ultim.getBoundingClientRect();
+      return { derulabil: ['auto', 'scroll'].includes(getComputedStyle(rand).overflowX), ultimInEcran: q.right <= w + 1 && q.left >= 0,
+        lata: document.documentElement.scrollWidth > w + 1 };
     });
-    taiate === 0 ? ok('Setari: toate sub-taburile vizibile (niciunul taiat la dreapta)') : bad('M0', `${taiate} sub-taburi taiate la dreapta`);
+    (tab.derulabil && tab.ultimInEcran && !tab.lata) ? ok('Setari: sub-taburile pe un rand derulabil, ultimul se poate aduce in ecran, pagina nu se largeste')
+      : bad('M0', 'sub-taburi: ' + JSON.stringify(tab));
 
     // 7) campuri text >= 16px pe mobil (altfel iOS da zoom la focus)
     const inputMic = await page.evaluate(() => {
@@ -405,12 +428,467 @@ async function scenOV(browser) {
   } finally { await app.close(); }
 }
 
+// Aplicatia instalata pe ecranul de start (PWA): fara bara browserului, cu `viewport-fit=cover`,
+// deci pagina ajunge sub bara de stare / notch si sub bara „home" de jos. Chromium emuleaza
+// marginile sigure (env(safe-area-inset-*)) prin CDP; `display-mode: standalone` nu se poate
+// emula, asa ca il raspundem din matchMedia (doar JS-ul il citeste, CSS-ul nu).
+async function caAplicatieInstalata(ctx, page, insets) {
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets });
+  await page.addInitScript(() => {
+    const mm = window.matchMedia.bind(window);
+    window.matchMedia = (q) => {
+      if (!/display-mode:\s*standalone/.test(q)) return mm(q);
+      const r = mm('all'); Object.defineProperty(r, 'matches', { value: true }); Object.defineProperty(r, 'media', { value: q }); return r;
+    };
+    Object.defineProperty(navigator, 'standalone', { get: () => true });
+  });
+}
+
+// Controalele care intra sub marginile nesigure (notch, bara de stare, bara „home", notch-ul
+// lateral cand telefonul e culcat). Sus si lateral: orice control vizibil (la derulare 0 nimic nu
+// are voie acolo). Jos: doar ce e fix/lipicios (continutul derulabil trece legitim pe sub bara).
+// Dreptunghiul se taie cu stramosii care taie (overflow), ca filele derulate in afara sa nu conteze.
+function controaleSubMargini(page, ins) {
+  return page.evaluate((ins) => {
+    const W = innerWidth, H = innerHeight, out = [];
+    // fix = are un stramos fix/lipicios INAINTE de orice derulare: ce sta intr-un panou care se
+    // deruleaza (corpul unui modal) poate trece pe sub bara „home"; acolo conteaza capatul derularii
+    const fixa = (el) => { for (let e = el.parentElement ? el : null; e && e !== document.body; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (e !== el && /auto|scroll/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 1) return false;
+      if (cs.position === 'fixed' || cs.position === 'sticky') return true; } return false; };
+    const vizibil = (el) => {
+      let r = el.getBoundingClientRect(), t = r.top, b = r.bottom, l = r.left, d = r.right;
+      for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+          const q = e.getBoundingClientRect();
+          if (cs.overflowY !== 'visible') { t = Math.max(t, q.top); b = Math.min(b, q.bottom); }
+          if (cs.overflowX !== 'visible') { l = Math.max(l, q.left); d = Math.min(d, q.right); }
+        }
+      }
+      return { t, b, l, d };
+    };
+    for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab]')) {
+      if (el.closest('[inert], .hidden, [aria-hidden="true"]')) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) continue;
+      const r = vizibil(el);
+      if (r.d - r.l < 4 || r.b - r.t < 4 || r.b <= 0 || r.t >= H || r.d <= 0 || r.l >= W) continue;
+      const unde = [];
+      if (r.t < ins.top - 1) unde.push('sus');
+      if (fixa(el) && r.b > H - ins.bottom + 1) unde.push('jos');
+      if (r.l < ins.left - 1) unde.push('stanga');
+      if (r.d > W - ins.right + 1) unde.push('dreapta');
+      if (unde.length) out.push(`${el.id ? '#' + el.id : el.tagName.toLowerCase()}${el.id ? '' : '「' + (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 18) + '」'} ${unde.join('+')}`);
+    }
+    return [...new Set(out)];
+  }, ins);
+}
+
+// ---- PI: aplicatia instalata pe telefon (ecran complet + notch), in picioare si culcat ----
+// Problemele de pe telefon le-a gasit pana acum omul, pe aplicatia instalata: „✕" din HD sub
+// notch, bara modalelor taiata, antetul sub bara de stare. Testele vechi rulau in browser, unde
+// marginile sigure sunt 0. Aici le punem ca pe un iPhone cu Dynamic Island.
+async function scenPI(browser) {
+  console.log('\n== PI. Aplicatia instalata pe telefon: nimic sub notch / bara de stare / bara „home" ==');
+  for (const [forma, viewport, ins] of [
+    ['in picioare', { width: 393, height: 852 }, { top: 59, bottom: 34, left: 0, right: 0 }],
+    ['culcat', { width: 852, height: 393 }, { top: 0, bottom: 21, left: 59, right: 59 }],
+  ]) {
+    const app = await openApp(browser, { viewport, mobile: true, instalat: ins });
+    const { page } = app;
+    const verifica = async (unde) => {
+      const sub = await controaleSubMargini(page, ins);
+      sub.length ? bad(`PI ${forma}`, `${unde}: ${sub.slice(0, 6).join(' | ')}`) : ok(`${forma}, ${unde}: niciun control sub marginile nesigure`);
+    };
+    try {
+      if (forma === 'in picioare') {
+        const inst = await page.evaluate(() => matchMedia('(display-mode: standalone)').matches);
+        inst ? ok('ruleaza ca aplicatie instalata (display-mode: standalone)') : bad('PI', 'emularea standalone nu s-a aplicat');
+      }
+      for (const [nume, tab] of [['Live', null], ['Harta', '#tab-harta'], ['Evenimente', '#tab-ev'], ['Inregistrari', '#tab-pb'], ['Camere', '#tab-cams'], ['Setari', '#tab-set']]) {
+        if (tab) { await page.evaluate((s) => document.querySelector(s)?.click(), tab); await page.waitForTimeout(250); }
+        await page.evaluate(() => scrollTo(0, 0));
+        await verifica(nume);
+      }
+      // in Setari, aplicatia deja instalata nu mai ofera „instaleaza"
+      if (forma === 'in picioare') {
+        const ascuns = await page.evaluate(() => document.querySelector('#instalare-app')?.classList.contains('hidden'));
+        ascuns ? ok('Setari: blocul „instaleaza aplicatia" ascuns cand e deja instalata') : bad('PI', 'blocul de instalare apare in aplicatia instalata');
+      }
+      // foaia „Mai mult" (doar unde bara de jos are butonul)
+      if (await page.evaluate(() => { const b = document.querySelector('#nav-more'); return !!b && getComputedStyle(b).display !== 'none'; })) {
+        await page.evaluate(() => document.querySelector('#nav-more').click());
+        await page.waitForSelector('#sheet:not(.hidden)', { timeout: 3000 });
+        await verifica('foaia „Mai mult”');
+        await page.keyboard.press('Escape');
+      }
+      // HD peste grila
+      await page.evaluate(() => document.querySelector('#tab-live')?.click());
+      await page.waitForTimeout(200);
+      await page.evaluate(() => document.querySelector('#grid .tile')?.click());
+      await page.waitForSelector('#hd-overlay:not(.hidden)', { timeout: 5000 });
+      await page.waitForTimeout(200);
+      await verifica('HD');
+      await page.evaluate(() => document.querySelector('#hd-close').click());
+      await page.waitForSelector('#hd-overlay.hidden', { state: 'attached', timeout: 3000 });
+      // un modal pe tot ecranul (Program)
+      await page.evaluate(() => document.querySelector('#tab-program')?.click());
+      await page.waitForSelector('#program-overlay:not(.hidden)', { timeout: 5000 });
+      await verifica('modalul Program');
+      // derulat pana la capat, ultimul control iese deasupra barei „home"
+      const jos = await page.evaluate((ins) => {
+        const b = document.querySelector('#program-overlay .ov-body'); b.scrollTop = b.scrollHeight;
+        const c = [...b.querySelectorAll('button, input, select, a[href]')].filter((e) => e.getClientRects().length).pop();
+        return c ? { ok: c.getBoundingClientRect().bottom <= innerHeight - ins.bottom + 1, txt: (c.id || c.textContent).trim().slice(0, 20) } : { ok: true };
+      }, ins);
+      jos.ok ? ok(`${forma}, modalul Program derulat la capat: ultimul control deasupra barei „home”`) : bad(`PI ${forma}`, `la capatul derularii, „${jos.txt}” ramane sub bara „home”`);
+    } finally { await app.close(); }
+  }
+}
+
+// ---- PR: precizia incidentelor (Evenimente → ⋯ → Precizie) ----
+async function scenPR(browser) {
+  console.log('\n== PR. Precizia incidentelor: tabel pe tip si camera, din verdicte ==');
+  const r = (cheie, incidente, confirmate, fals, precizie) => ({ cheie, incidente, confirmate, false: fals, fara_verdict: incidente - confirmate - fals, precizie });
+  const date = (zile) => ({ zile, total: r('total', 40, 6, 9, 0.4),
+    pe_tip: [r('episod', 30, 1, 9, 0.1), r('intrus:person', 6, 5, 0, 1), r('parcare_inceput', 4, 0, 0, null)],
+    pe_camera: [r(1, 31, 1, 9, 0.1), r(2, 9, 5, 0, 1)] });
+  const app = await openApp(browser, { viewport: { width: 390, height: 844 }, mobile: true,
+    api: { '/api/incidents/precizie': ({ url }) => date(+url.searchParams.get('zile')) } });
+  const { page, calls, errors } = app;
+  try {
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
+    await page.waitForSelector('#inc-more', { state: 'visible', timeout: 6000 });
+    await page.click('#inc-more');
+    await page.click('#inc-prec');
+    await page.waitForSelector('#prec-body .prec-tab', { timeout: 5000 });
+    const v = await page.evaluate(() => {
+      const tab = [...document.querySelectorAll('#prec-body .prec-tab')];
+      const rand = (i, j) => [...([...tab[i].querySelectorAll('tbody tr')][j]?.cells || [])].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join('|');
+      return { n: tab.length, tip0: rand(0, 0), tip1: rand(0, 1), tip2: rand(0, 2), cam1: rand(1, 1),
+        slab: !!tab[0].querySelector('tbody tr .prec-bar.slab'),
+        total: [...document.querySelectorAll('#prec-body .dig-num b')].map((b) => b.textContent).join('|') };
+    });
+    (v.n === 2 && v.tip0 === 'Episod de prezență|30|1|9|20|10%' && /^INTRUS confirmat · Om\|6\|5\|0\|1\|100% \(5\)$/.test(v.tip1) && /\|—$/.test(v.tip2))
+      ? ok('tabelul pe tip: nume citibile, procentul pe randurile judecate, „—” fara verdicte') : bad('PR', JSON.stringify(v));
+    (v.slab && v.total === '40|6|9|40%') ? ok('sus: totalul; sub 50% bara e marcata slaba') : bad('PR', JSON.stringify(v));
+    (v.cam1 === 'Terasă|9|5|0|4|100% (5)') ? ok('pe camera: numele camerei, iar sub 10 verdicte procentul arata cate sunt') : bad('PR', 'randul camerei: ' + v.cam1);
+    await page.selectOption('#prec-zile', '7');
+    await page.waitForTimeout(200);
+    calls.some((c) => c.path === '/api/incidents/precizie' && c.method === 'GET') ? ok('perioada aleasa reincarca raportul') : bad('PR', 'nicio cerere');
+    await page.keyboard.press('Escape');
+    const inchis = await page.evaluate(() => document.querySelector('#prec-modal').classList.contains('hidden'));
+    inchis ? ok('Esc inchide fereastra') : bad('PR', 'Esc nu a inchis');
+    errors.length ? bad('PR', 'erori in consola: ' + errors.join(' | ')) : ok('fara erori in consola');
+  } finally { await app.close(); }
+}
+
+// ---- BF: <select multiple> -> bife (audit UX-E) ----
+async function scenBF(browser) {
+  console.log('\n== BF. Selectiile multiple sunt bife, pe telefon ==');
+  const app = await openApp(browser, { viewport: { width: 390, height: 844 }, mobile: true,
+    api: { '/api/rules': { rules: [], triggers: { persoana_necunoscuta: 'Persoană necunoscută' }, zile: ['Lu', 'Ma', 'Mi', 'Jo', 'Vi', 'Sa', 'Du'], groups: ['Curte', 'Strada'] } } });
+  const { page } = app;
+  try {
+    await page.evaluate(() => { location.hash = '#ai/reguli'; });
+    await page.waitForFunction(() => document.querySelectorAll('#ru-cams + .bife .bifa').length >= 2, null, { timeout: 6000 });
+    const a = await page.evaluate(() => ({ selVizibil: getComputedStyle(document.querySelector('#ru-cams')).display !== 'none',
+      bife: document.querySelectorAll('#ru-cams + .bife .bifa').length, grupuri: document.querySelectorAll('#ru-groups + .bife .bifa').length }));
+    (!a.selVizibil && a.bife === 2 && a.grupuri === 2) ? ok('lista Ctrl+clic e inlocuita de bife (2 camere, 2 zone)') : bad('BF', JSON.stringify(a));
+    await page.locator('#ru-cams + .bife .bifa').nth(1).click();
+    const sel = await page.evaluate(() => [...document.querySelector('#ru-cams').selectedOptions].map((o) => o.value));
+    sel.length === 1 && sel[0] === '2' ? ok('o atingere pe bifa selecteaza optiunea din select') : bad('BF', 'selectate: ' + sel);
+    const sync = await page.evaluate(async () => {
+      for (const o of document.querySelector('#ru-cams').options) o.selected = o.value === '1';   // ca la editarea unei reguli
+      await new Promise((r) => setTimeout(r, 0));
+      return [...document.querySelectorAll('#ru-cams + .bife input')].map((c) => c.checked);
+    });
+    JSON.stringify(sync) === '[true,false]' ? ok('setarea din cod (editare regula) se vede in bife') : bad('BF', 'bife: ' + JSON.stringify(sync));
+  } finally { await app.close(); }
+}
+
+// ---- UG: „Cât ai lipsit” + glisare (audit UX-G) ----
+async function scenUG(browser) {
+  console.log('\n== UG. Rezumatul de la intoarcere si glisarea in triaj ==');
+  const rez = { de_la: '2026-11-14 01:00:00', ore: 7.5, incidente: 4, critice: 3, netratate: 4, grupuri_total: 1,
+    grupuri: [{ tip: 'episod', cam: 1, n: 3, netratate: 3, sev: 'critic', de_la: '2026-11-14 01:00:00', pana_la: '2026-11-14 01:30:00',
+      id: 'ep0', text: 'o persoană necunoscută', poza: '/api/flux/thumb/2026-11-14/013000_cam1_person.jpg' }],
+    persoane: [{ nume: 'ana', n: 2 }], vehicule: [], camere_cazute: [2] };
+  const ep = (i, ora) => ({ id: 'ep' + i, tip: 'episod', cam: 1, sev: 'critic', stare: 'nou', t: `2026-11-14 ${ora}`, text: 'x' });
+  const app = await openApp(browser, { viewport: { width: 390, height: 844 }, mobile: true,
+    init: () => { try { localStorage.setItem('ov.vazutLa.admin', String(Math.round(Date.now() / 1000) - 5 * 3600)); } catch (e) {} },
+    api: { '/api/rezumat/absenta': rez,
+      '/api/incidents': { incidente: [ep(0, '23:45:00'), { id: 'x', tip: 'intrus', cam: 2, sev: 'critic', stare: 'nou', t: '2026-11-14 22:00:00', eticheta: 'person' }], counts: { noi: 2, critic_noi: 2 } },
+      '/api/incidents/stare-bloc': ({ body }) => ({ ok: true, n: (body && body.ids || []).length }) } });
+  const { page, calls } = app;
+  try {
+    await page.waitForSelector('#absenta:not(.hidden)', { timeout: 6000 });
+    const a = await page.evaluate(() => ({ titlu: document.querySelector('#absenta h2')?.textContent, n: document.querySelectorAll('#absenta .abs-item').length,
+      rez: document.querySelector('#absenta .abs-rez')?.textContent || '', fisa: !!document.querySelector('#absenta [data-fisa]') }));
+    (a.titlu === 'Cât ai lipsit' && a.n === 1 && /ana de 2 ori/.test(a.rez) && /nu răspund: Terasă/.test(a.rez) && a.fisa)
+      ? ok('dupa 5 ore, „Cât ai lipsit” arata grupul, pe ana si camera cazuta (cu nume), cu fisa') : bad('UG', JSON.stringify(a));
+    await page.click('#absenta .abs-ok');
+    const dupa = await page.evaluate(() => ({ ascuns: document.querySelector('#absenta').classList.contains('hidden'),
+      vazut: +localStorage.getItem('ov.vazutLa.admin') }));
+    (dupa.ascuns && Date.now() / 1000 - dupa.vazut < 60) ? ok('„Am văzut” il inchide si muta reperul la acum') : bad('UG', JSON.stringify(dupa));
+    // glisare spre dreapta pe primul incident = confirmat, cu „Anulează”
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
+    await page.waitForSelector('#inc-list .inc-card', { timeout: 6000 });
+    await page.evaluate(() => {
+      const c = document.querySelector('#inc-list .inc-card'); const r = c.getBoundingClientRect(), y = r.top + r.height / 2;
+      const ev = (tip, x) => c.dispatchEvent(new PointerEvent(tip, { pointerType: 'touch', clientX: x, clientY: y, bubbles: true, isPrimary: true }));
+      ev('pointerdown', r.left + 20); for (const x of [40, 80, 160, 260, 340]) ev('pointermove', r.left + x); ev('pointerup', r.left + 340);
+    });
+    const c1 = await waitForCall(calls, '/api/incidents/stare-bloc', 'POST');
+    (c1 && c1.body.stare === 'confirmat' && c1.body.ids[0] === 'ep0') ? ok('glisarea spre dreapta confirma incidentul') : bad('UG', 'cerere: ' + JSON.stringify(c1 && c1.body));
+    await page.waitForSelector('#inc-anulare.show', { timeout: 3000 });
+    calls.length = 0;
+    await page.click('#inc-anulare button');
+    const c2 = await waitForCall(calls, '/api/incidents/stare-bloc', 'POST');
+    (c2 && c2.body.stare === 'nou' && c2.body.ids[0] === 'ep0') ? ok('„Anulează” il readuce la netratat') : bad('UG', 'anulare: ' + JSON.stringify(c2 && c2.body));
+  } finally { await app.close(); }
+}
+
+// ---- FL: un singur flux vizibil in HD, ales din „Calitate” ----
+async function scenFL(browser) {
+  console.log('\n== FL. HD cu un singur strat: Flux mic / HD 720p ==');
+  for (const [mod, asteptat] of [['mic', 'cam1'], ['eco', 'hd1_h720']]) {
+    const app = await openApp(browser, { viewport: { width: 390, height: 844 }, mobile: true,
+      init: (m) => { try { localStorage.setItem('hd_quality', m); } catch (e) {} },
+      api: { '/api/play': { stream: 'hd1_h720' } } });
+    const { page, calls } = app;
+    try {
+      await page.evaluate((m) => { localStorage.setItem('hd_quality', m); location.hash = '#hd/1'; }, mod);
+      await page.waitForSelector('#hd-overlay:not(.hidden) #hd-player video-stream', { timeout: 6000 });
+      await page.waitForTimeout(600);
+      const r = await page.evaluate(() => ({ n: document.querySelectorAll('#hd-player video-stream').length,
+        src: [...document.querySelectorAll('#hd-player video-stream')].map((e) => String(e.wsURL || e.getAttribute('src') || '')) }));
+      const play = calls.some((c) => c.path === '/api/play');
+      const ok1 = r.n === 1 && r.src[0].includes(asteptat) && (mod === 'mic' ? !play : play);
+      ok1 ? ok(`„${mod}”: un singur flux in HD (${asteptat})${mod === 'mic' ? ', fara cerere de transcodare' : ''}`) : bad('FL', mod + ' ' + JSON.stringify({ ...r, play }));
+    } finally { await app.close(); }
+  }
+}
+
+// ---- GR: triaj pe grupuri (audit UX-F) ----
+async function scenGR(browser) {
+  console.log('\n== GR. Incidentele repetate devin un grup, tratat dintr-un clic ==');
+  const ep = (i, ora) => ({ id: 'ep' + i, tip: 'episod', cam: 1, sev: 'critic', stare: 'nou', t: `2026-11-14 ${ora}`,
+    text: 'o persoană necunoscută · 45s · a zăbovit pe loc', poza: i === 0 ? '/api/flux/thumb/2026-11-14/120000_cam1_person.jpg' : undefined });
+  const inc = [ep(0, '23:45:00'), ep(1, '23:30:00'), ep(2, '23:10:00'), ep(3, '22:55:00'),
+    { id: 'x', tip: 'intrus', cam: 2, sev: 'critic', stare: 'nou', t: '2026-11-14 23:40:00', eticheta: 'person' }];
+  const app = await openApp(browser, { api: {
+    '/api/incidents': { incidente: inc, counts: { noi: 5, critic_noi: 5 } },
+    '/api/incidents/stare-bloc': ({ body }) => ({ ok: true, n: (body && body.ids || []).length, ignorate: 0 }),
+  } });
+  const { page, calls } = app;
+  try {
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
+    await page.waitForSelector('#inc-list .inc-grup', { timeout: 6000 });
+    const m = await page.evaluate(() => ({ grupuri: document.querySelectorAll('#inc-list .inc-grup').length,
+      carduri: document.querySelectorAll('#inc-list .inc-card:not(.inc-grup)').length,
+      ids: document.querySelector('#inc-list .inc-grup').dataset.ids,
+      poza: !!document.querySelector('#inc-list .inc-grup img.inc-poza'),
+      info: document.querySelector('#inc-info').textContent }));
+    (m.grupuri === 1 && m.carduri === 1) ? ok('4 episoade de pe aceeasi camera = 1 grup; intrusul ramane separat') : bad('GR', JSON.stringify(m));
+    m.ids === 'ep0,ep1,ep2,ep3' ? ok('grupul are toate cele 4 id-uri') : bad('GR', 'ids=' + m.ids);
+    m.poza ? ok('grupul arata miniatura cadrului') : bad('GR', 'fara miniatura');
+    /5 de tratat/.test(m.info) ? ok(`numarul de tratat vine din counts: „${m.info}”`) : bad('GR', 'info=' + m.info);
+    await page.click('#inc-list .inc-grup .inc-grup-ok');
+    const c = await waitForCall(calls, '/api/incidents/stare-bloc', 'POST');
+    (c && c.body && c.body.stare === 'confirmat' && c.body.ids.length === 4) ? ok('„confirmă toate” trimite cele 4 id-uri intr-o cerere') : bad('GR', 'cerere: ' + JSON.stringify(c && c.body));
+    await page.waitForSelector('#inc-list .inc-grup', { timeout: 6000 });
+    await page.click('#inc-list .inc-grup .inc-grup-arata');
+    const n = await page.evaluate(() => document.querySelectorAll('#inc-list .inc-grup-desfasurat .inc-card').length);
+    n === 4 ? ok('„Arată toate” desface grupul in 4 carduri') : bad('GR', `desfasurat: ${n}`);
+  } finally { await app.close(); }
+}
+
+// ---- TE: triajul la eroare (audit UX 2026-11-27 U01/U02/U12; a doua trecere V01/V03) ----
+async function scenTE(browser) {
+  console.log('\n== TE. Triajul la eroare: indisponibil, nu „Liniște”; alarma doar pentru critice noi ==');
+  let stare = 'ok';
+  const vechi = { id: 'c0', tip: 'intrus', cam: 1, sev: 'critic', stare: 'nou', t: '2026-11-25 03:12:00', eticheta: 'person' };
+  const crit = { id: 'c1', tip: 'intrus', cam: 1, sev: 'critic', stare: 'nou', t: '2026-11-27 03:12:00', eticheta: 'person' };
+  let lista = [vechi];
+  const app = await openApp(browser, { api: {
+    '/api/incidents': () => (stare === 'ok' ? { incidente: lista, counts: { noi: lista.length, critic_noi: lista.length, critic_ids: lista.map((x) => x.id) } } : err500()),
+  } });
+  const { page } = app;
+  try {
+    await page.waitForTimeout(1500);
+    const t0 = await page.evaluate(() => (document.querySelector('#toast') || {}).textContent || '');
+    !/CRITIC/.test(t0) ? ok('la deschidere, un critic deja netratat nu mai suna (insigna il arata)') : bad('TE', 'alarma la incarcare: ' + t0);
+    lista = [crit, vechi];                       // apare un critic NOU: alarma la urmatoarea sondare
+    await page.waitForSelector('#toast.show .toast-act', { timeout: 9000 });
+    const t1 = await page.evaluate(() => ({ txt: document.querySelector('#toast').textContent,
+      fisa: JSON.parse(document.querySelector('#toast .toast-act').dataset.fisa || '{}').id }));
+    (/CRITIC/.test(t1.txt) && t1.txt.includes('·') && t1.fisa === 'c1') ? ok(`criticul nou: camera + drum la fisa lui: „${t1.txt}”`) : bad('TE', 'toast ' + JSON.stringify(t1));
+    // atingerea il inchide si nu mai prinde clicuri (V01: caseta invizibila deschidea fisa)
+    await page.click('#toast', { position: { x: 6, y: 6 } });
+    await page.waitForTimeout(400);
+    const v = await page.evaluate(() => { const e = document.querySelector('#toast');
+      return { pe: getComputedStyle(e).pointerEvents, btn: !!e.querySelector('.toast-act'), show: e.classList.contains('show') }; });
+    (!v.show && v.pe === 'none' && !v.btn) ? ok('mesajul inchis nu mai prinde clicuri si nu mai are buton') : bad('TE', 'V01 ' + JSON.stringify(v));
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
+    await page.waitForSelector('#inc-list .inc-card', { timeout: 6000 });
+    stare = 'err';
+    await page.waitForSelector('#inc-info .inc-eroare', { timeout: 9000 });
+    const a = await page.evaluate(() => ({ info: document.querySelector('#inc-info').textContent,
+      carduri: document.querySelectorAll('#inc-list .inc-card').length,
+      badge: !document.querySelector('#inc-badge').classList.contains('hidden'),
+      vechi: document.querySelector('#inc-badge').classList.contains('vechi') }));
+    (a.carduri === 2 && /lista e cea de la/.test(a.info) && a.badge && a.vechi) ? ok('la eroare in sondare lista si insigna raman (insigna marcata veche), cu ora') : bad('TE', JSON.stringify(a));
+    await page.click('#inc-filter button[data-f="noi"]');
+    await page.waitForFunction(() => /nu s-au putut încărca/.test(document.querySelector('#inc-info').textContent), null, { timeout: 6000 });
+    const b = await page.evaluate(() => ({ lista: document.querySelector('#inc-list').textContent, retry: !!document.querySelector('#inc-retry') }));
+    (!/Liniște/.test(b.lista) && b.retry) ? ok('500 = „nu s-au putut încărca” + Reîncearcă, fara „Liniște”') : bad('TE', JSON.stringify(b));
+    stare = 'ok';
+    await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+    await page.click('#inc-retry');
+    await page.waitForSelector('#inc-list .inc-card', { timeout: 6000 });
+    await page.waitForTimeout(400);
+    const c = await page.evaluate(() => ({ info: document.querySelector('#inc-info').textContent, toast: (document.querySelector('#toast') || {}).textContent || '' }));
+    (/2 de tratat/.test(c.info) && !/CRITIC/.test(c.toast)) ? ok('la revenire: lista refacuta, acelasi critic nu mai suna') : bad('TE', JSON.stringify(c));
+    // V02: un mesaj de eroare cu fisa deschisa apare IN fisa (deasupra voalului), nu sub ea
+    await page.click('#inc-list .inc-card[data-id="c1"] .fisa-btn');
+    await page.waitForSelector('dialog#fisa[open]');
+    const inFisa = await page.evaluate(async () => { const m = await import('/js/00-core.js'); m.toast('eroare de proba', true);
+      return !!document.querySelector('dialog#fisa #toast.show'); });
+    inFisa ? ok('cu fisa deschisa, mesajul de eroare apare in ea, deasupra voalului') : bad('TE', 'V02: toast in afara fisei');
+  } finally { await app.close(); }
+}
+
+// ---- NV: roluri pe legaturi, istoric, fisa (audit UX 2026-11-27 U05/U15/U16/U18) ----
+async function scenNV(browser) {
+  console.log('\n== NV. Legaturi pe roluri, Inapoi intre ecrane, fisa -> Următorul ==');
+  let app = await openApp(browser, { api: { '/api/me': { user: 'v', role: 'viewer', csrf: 'x', totp: false, versiune: 'test' } } });
+  try {
+    const { page } = app;
+    await page.evaluate(() => { location.hash = '#set/notif'; });
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => ({ h: location.hash, set: !document.querySelector('#set').classList.contains('hidden'),
+      toast: (document.querySelector('#toast') || {}).textContent || '' }));
+    (r.h === '#live' && !r.set && /doar pentru administrator/.test(r.toast)) ? ok('viewer pe #set/notif: ajunge pe Live, cu explicatie') : bad('NV', JSON.stringify(r));
+    await page.evaluate(() => { location.hash = '#pb/99/2026-11-27/100'; });
+    await page.waitForTimeout(500);
+    const p = await page.evaluate(() => (document.querySelector('#toast') || {}).textContent || '');
+    /nu e disponibilă pentru acest cont/.test(p) ? ok('#pb cu o camera nevazuta: spune de ce') : bad('NV', 'pb: ' + p);
+  } finally { await app.close(); }
+  const inc = ['a', 'b'].map((id, i) => ({ id, tip: 'intrus', cam: 1 + i, sev: 'atentie', stare: 'nou', t: `2026-11-27 0${3 + i}:00:00`, eticheta: 'person' }));
+  app = await openApp(browser, { api: { '/api/incidents': { incidente: inc, counts: { noi: 2, critic_noi: 0 } },
+    '/api/incidents/a/stare': { ok: true } } });
+  try {
+    const { page } = app;
+    await page.click('#tab-ev'); await page.waitForTimeout(200);
+    await page.click('#tab-pb'); await page.waitForTimeout(200);
+    await page.goBack(); await page.waitForTimeout(400);
+    const ev = await page.evaluate(() => !document.querySelector('#ev').classList.contains('hidden'));
+    ev ? ok('Inapoi din Înregistrări revine la Evenimente') : bad('NV', 'Inapoi: ' + await page.evaluate(() => location.hash));
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
+    await page.waitForSelector('#inc-list .inc-card[data-id="a"] .fisa-btn', { timeout: 6000 });
+    await page.click('#inc-list .inc-card[data-id="a"] .fisa-btn');
+    await page.waitForSelector('dialog#fisa[open]');
+    await page.click('#fisa-ok');
+    await page.waitForSelector('#fisa-urm:not(.hidden)', { timeout: 4000 });
+    await page.click('#fisa-urm'); await page.waitForTimeout(300);
+    const unde = await page.evaluate(() => document.querySelector('#fisa-meta').textContent);
+    /Terasă/.test(unde) ? ok('fisa: dupa verdict, „Următorul” deschide incidentul urmator') : bad('NV', 'fisa: ' + unde);
+  } finally { await app.close(); }
+}
+
+// ---- W: a treia trecere a auditului UX (W01-W04) ----
+async function scenW(browser) {
+  console.log('\n== W. Fisa grupului, criticul din afara paginii, mesajul si antetul ==');
+  const ep = (i, ora, poza) => ({ id: 'g' + i, tip: 'episod', cam: 1, sev: 'atentie', stare: 'nou', t: `2026-11-27 ${ora}`, poza });
+  let total = 4, ids = ['c0'];
+  const pagina = [ep(0, '12:03:00'), ep(1, '12:02:00', '/api/flux/thumb/2026-11-27/120200_cam1_person.jpg'), ep(2, '12:01:00'), ep(3, '12:00:00')];
+  const app = await openApp(browser, { api: {
+    '/api/incidents': () => ({ incidente: pagina, counts: { noi: total, critic_noi: ids.length, critic_ids: ids } }) } });
+  const { page, calls } = app;
+  try {
+    await page.evaluate(() => { location.hash = '#ev/inc'; });
+    await page.waitForSelector('#inc-list .inc-grup', { timeout: 6000 });
+    const prim = await page.evaluate(() => JSON.parse(document.querySelector('#inc-list .inc-grup').dataset.fisaPrim || '{}'));
+    (prim.id === 'g0' && !prim.poza) ? ok('fisa grupului: primul incident, fara poza altui membru') : bad('W01', JSON.stringify(prim));
+    total = 5; ids = ['c0', 'z9'];                 // alt total + un critic redeschis, din afara paginii
+    const n0 = calls.filter((c) => c.path === '/api/incidents').length;
+    await page.waitForFunction(() => /5 de tratat/.test(document.querySelector('#inc-info').textContent), null, { timeout: 9000 })
+      .then(() => ok('antetul urmeaza totalul chiar cu aceleasi carduri')).catch(() => bad('W04', 'antet: ' + 'neschimbat'));
+    await page.waitForTimeout(1500);
+    const n1 = calls.filter((c) => c.path === '/api/incidents').length - n0;
+    const toastTxt = await page.evaluate(() => (document.querySelector('#toast') || {}).textContent || '');
+    (n1 <= 3 && /CRITIC/.test(toastTxt)) ? ok(`criticul din afara paginii: ${n1} cereri, alarma generala cu drum la triaj`) : bad('W02', `cereri=${n1} toast=${toastTxt}`);
+    // W03: mesajul vizibil intra in fereastra deschisa dupa el si iese cand ea se inchide
+    await page.evaluate(async () => { const m = await import('/js/00-core.js'); m.toast('mesaj de proba', true); });
+    await page.click('#inc-list .inc-grup .inc-grup-arata');
+    await page.click('#inc-list .inc-card[data-id="g1"] .fisa-btn');
+    await page.waitForSelector('dialog#fisa[open]');
+    const inFisa = await page.evaluate(() => !!document.querySelector('dialog#fisa #toast.show'));
+    await page.click('#fisa-close'); await page.waitForTimeout(100);
+    const inBody = await page.evaluate(() => document.querySelector('#toast').parentNode === document.body);
+    (inFisa && inBody) ? ok('mesajul activ urmeaza fereastra (deschidere si inchidere)') : bad('W03', JSON.stringify({ inFisa, inBody }));
+  } finally { await app.close(); }
+}
+
+// ---- AX: accesibilitate automata (axe-core) pe ecranele principale, desktop si telefon ----
+const AXE_SRC = require('fs').readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+const AX_ECRANE = ['#live', '#ev/inc', '#ev/jurnal', '#ev/poze', '#pb', '#ai/pers', '#ai/reguli', '#cams', '#set/stare', '#set/notif', '#set/sistem', '#set/utilizatori'];
+async function scenAX(browser) {
+  console.log('\n== AX. Accesibilitate (axe-core, WCAG 2.1 AA) pe ecranele principale ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }], ['culcat', { viewport: { width: 844, height: 390 }, mobile: true }]]) {
+    // fluxul de langa Live cu 30 de cadre: prinde randurile strivite (regresia din UX-B)
+    const cadre = Array.from({ length: 30 }, (_, i) => ({ cat: 'om', cam: 1, cam_nume: 'Poartă', zi: '2026-01-01',
+      time: `12:${String(59 - i).padStart(2, '0')}:00`, url: `/snapshots/2026-01-01/12${String(59 - i).padStart(2, '0')}00_cam1_person.jpg`,
+      thumb: `/api/flux/thumb/2026-01-01/12${String(59 - i).padStart(2, '0')}00_cam1_person.jpg`, label: 'person' }));
+    const app = await openApp(browser, { ...opt, api: { '/api/flux': { zi: '2026-01-01', cadre } } });
+    const { page } = app;
+    try {
+      await page.evaluate(() => { if (document.querySelector('#flux')?.classList.contains('hidden')) document.querySelector('#flux-toggle')?.click(); });
+      await page.waitForTimeout(300);
+      await page.addScriptTag({ content: AXE_SRC });
+      const grave = new Map(); const titluri = new Set(); const mici = new Set(); const strivite = new Set();
+      for (const h of AX_ECRANE) {
+        await page.evaluate((x) => { location.hash = x; }, h);
+        await page.waitForTimeout(400);
+        titluri.add(await page.title());
+        const r = await page.evaluate(async () => {
+          const v = (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'] }, resultTypes: ['violations'] })).violations;
+          const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert]'); };
+          const tinte = [...document.querySelectorAll('button, a[href], select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=range])')]
+            .filter(vis).filter((e) => { const b = e.getBoundingClientRect(); return b.height < 23.5 && !e.closest('p, li, td, .hint'); })
+            .slice(0, 5).map((e) => (e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + (e.className || '').toString().split(' ')[0]) + ' ' + Math.round(e.getBoundingClientRect().height) + 'px');
+          // controale strivite sub continutul lor (ex. randurile din fluxul Live, 24 px peste o poza de 54)
+          const strivite = [...document.querySelectorAll('button, .link-btn')].filter(vis)
+            .filter((e) => e.scrollHeight > e.clientHeight + 2 && getComputedStyle(e).overflowY === 'visible')
+            .slice(0, 3).map((e) => (e.id ? '#' + e.id : e.tagName.toLowerCase() + '.' + String(e.className).split(' ')[0]) + ` ${e.clientHeight}<${e.scrollHeight}`);
+          return { v: v.filter((x) => x.impact === 'critical' || x.impact === 'serious')
+            .map((x) => `${x.id} (${x.impact}): ${x.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(', ')}`), tinte, strivite };
+        });
+        for (const x of r.v) if (!grave.has(x.split(':')[0])) grave.set(x.split(':')[0], `${h} ${x}`);
+        for (const x of r.tinte) mici.add(`${h} ${x}`);
+        for (const x of r.strivite) strivite.add(`${h} ${x}`);
+      }
+      grave.size ? bad(`AX ${nume}`, `${grave.size} incalcari critice/serioase: ` + [...grave.values()].slice(0, 6).join(' | '))
+        : ok(`AX ${nume}: zero incalcari critice/serioase pe ${AX_ECRANE.length} ecrane`);
+      const m = await page.evaluate(() => ({ main: document.querySelectorAll('main').length, sari: !!document.querySelector('.sari-continut') }));
+      (m.main === 1 && m.sari) ? ok(`AX ${nume}: un singur <main> + „Sari la conținut”`) : bad(`AX ${nume}`, `main=${m.main} sari=${m.sari}`);
+      titluri.size >= 5 ? ok(`AX ${nume}: titlul paginii se schimba pe ecran (${titluri.size} titluri distincte)`) : bad(`AX ${nume}`, `titlul nu se schimba: ${[...titluri].join(' | ')}`);
+      mici.size ? bad(`AX ${nume}`, `tinte sub 24 px: ${[...mici].slice(0, 6).join(' | ')}`) : ok(`AX ${nume}: nicio tinta de control sub 24 px`);
+      strivite.size ? bad(`AX ${nume}`, `controale strivite sub continut: ${[...strivite].slice(0, 6).join(' | ')}`) : ok(`AX ${nume}: niciun control strivit sub continutul lui`);
+    } finally { await app.close(); }
+  }
+}
+
 (async () => {
   const srv = await startStatic();
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenW, scenNV, scenUG, scenPR, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

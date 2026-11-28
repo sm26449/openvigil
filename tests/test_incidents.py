@@ -63,6 +63,20 @@ def test_counts():
     _seed()
     c = incidents.counts()
     assert c["noi"] == 2 and c["critic_noi"] == 1
+    # id-ul criticului netratat: interfata detecteaza un critic nou din orice filtru (UX U03)
+    assert len(c["critic_ids"]) == 1
+
+
+def test_feed_spune_daca_fereastra_e_plina(monkeypatch):
+    """„N de tratat” vine din cele mai noi FEED_FEREASTRA evenimente; cu fereastra plina,
+    interfata spune de la ce data (a doua trecere UX, V05)."""
+    _seed()
+    info = {}
+    incidents.feed(limit=None, info=info)
+    assert info["plin"] is False and info["de_la"]
+    monkeypatch.setattr(incidents, "FEED_FEREASTRA", 1)
+    incidents.feed(limit=None, info=info)
+    assert info["plin"] is True
 
 
 def test_resolve_recent_auto_rezolva_offline():
@@ -86,3 +100,24 @@ def test_filtru_pe_camere_vizibile():
     f = incidents.feed(visible={5})
     assert all(e.get("cam") == 5 for e in f)
     assert incidents.counts(visible={5})["critic_noi"] == 0
+
+
+def test_ferestrele_triajului_nu_ascund_incidentele_operatorului():
+    """audit F2: (1) camerele altora nu umplu fereastra de 800 a triajului; (2) un incident
+    ramane tratabil si dupa sute de evenimente informative venite dupa el."""
+    import time
+    import jurnal
+    t0 = time.time() - 3600
+    jurnal.insert({"id": "al-meu", "t": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t0)),
+                   "tip": "persoana_necunoscuta", "sev": "critic", "cam": 5}, ts=t0)
+    for i in range(810):                              # rafala de incidente pe camera altcuiva
+        ts = t0 + 1 + i
+        jurnal.insert({"id": f"altul{i}", "t": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)),
+                       "tip": "persoana_necunoscuta", "sev": "critic", "cam": 9}, ts=ts)
+    for i in range(410):                              # si evenimente informative dupa
+        ts = t0 + 1000 + i
+        jurnal.insert({"id": f"info{i}", "t": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)),
+                       "tip": "detectie", "sev": "info", "cam": 5, "eticheta": "cat"}, ts=ts)
+    assert "al-meu" in [e["id"] for e in incidents.feed(limit=None, visible={5})]
+    assert incidents.cam_incident("al-meu") == 5
+    assert incidents.cam_incident("nu-exista") is None

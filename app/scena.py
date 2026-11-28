@@ -56,7 +56,7 @@ VREME_REA = {"cadre_min": 12, "clasificari_pe_min": 4}
 
 class Candidat:
     __slots__ = ("id", "box", "t0", "last", "cadre", "cx0", "cy0", "cx", "cy",
-                 "clasificat", "ultima_clasificare", "arie0")
+                 "clasificat", "ultima_clasificare", "arie0", "in_lucru")
 
     def __init__(self, cid, box, now):
         self.id = cid
@@ -68,6 +68,7 @@ class Candidat:
         self.arie0 = box[2] * box[3]
         self.clasificat = None             # rezultatul modelelor, pus de apelant
         self.ultima_clasificare = 0.0
+        self.in_lucru = False              # predat clasificatorului (alt fir), rezultat inca neprimit
 
     def nbox(self, w, h):
         """Cutia normalizata (0..1) fata de cadrul de lucru."""
@@ -267,7 +268,7 @@ class Scena:
         for c in sorted(self.candidati.values(), key=lambda c: -(c.box[2] * c.box[3])):
             if buget <= 0:
                 break
-            if c.cadre < cfg["cadre_min"]:
+            if c.in_lucru or c.cadre < cfg["cadre_min"]:
                 continue
             arie = c.box[2] * c.box[3]
             if c.deplasare() < dep_min and not (c.arie0 and arie > 1.5 * c.arie0):
