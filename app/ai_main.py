@@ -41,6 +41,12 @@ try:
     import ctypes
     _libc = ctypes.CDLL("libc.so.6")
     _libc.mallopt(-8, int(os.environ.get("OPENVIGIL_AI_ARENE") or 4))   # M_ARENA_MAX
+    # Pragul mmap FIX (128 KB): glibc il ridica singur dupa primele eliberari (pana la 32 MB), iar
+    # bufferele de cadre (0,7-1 MB, numpy/OpenCV, mii pe minut) ajung in heap, il fragmenteaza si nu
+    # se mai dau inapoi: RSS-ul crestea ~130 MB/min cu obiectele Python stabile (/diag/memorie).
+    # Cu pragul fix, fiecare buffer mare are mmap-ul lui si se intoarce sistemului la eliberare.
+    _libc.mallopt(-3, 128 * 1024)   # M_MMAP_THRESHOLD
+    _libc.mallopt(-1, 128 * 1024)   # M_TRIM_THRESHOLD: si varful heap-ului se elibereaza
 
     # Numele firului Python (ai-batch, ai-read-cam3, semantic-index...) devine si numele firului in
     # sistem (top -H, /proc/<pid>/task/*/comm): fara el toate apar „python”, iar un fir care tine un
@@ -848,7 +854,24 @@ def diag_memorie():
     if err:
         return err
     import collections
+    import ctypes
     import gc
+
+    def _rss():
+        try:
+            with open("/proc/self/status") as f:
+                return next(int(l.split()[1]) for l in f if l.startswith("VmRSS")) // 1024
+        except (OSError, StopIteration):
+            return 0
+    trim = None
+    if request.args.get("trim"):
+        # cat din RSS e memorie eliberata pe care alocatorul n-a dat-o inapoi
+        inainte = _rss()
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except OSError:
+            pass
+        trim = {"inainte_mb": inainte, "dupa_mb": _rss()}
     try:
         import numpy as np
     except ImportError:
@@ -870,13 +893,7 @@ def diag_memorie():
                     octeti[k] += v.nbytes
         except Exception:
             continue
-    rss = 0
-    try:
-        with open("/proc/self/status") as f:
-            rss = next(int(l.split()[1]) for l in f if l.startswith("VmRSS")) // 1024
-    except (OSError, StopIteration):
-        pass
-    return jsonify({"rss_mb": rss, "fire": threading.active_count(),
+    return jsonify({"rss_mb": _rss(), "fire": threading.active_count(), "trim": trim,
                     "tipuri": tipuri.most_common(30),
                     "numpy": [(k, forme[k], octeti[k] // 1048576) for k, _ in octeti.most_common(15)]})
 
