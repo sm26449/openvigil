@@ -20,6 +20,8 @@ The screenshots are taken in demo mode (synthetic cameras), so they show nobody'
 - [System alerts through an external service, and cameras that are down](#system-alerts-through-an-external-service-and-cameras-that-are-down)
 - [Persistent semantic search and "Teach search"](#persistent-semantic-search-and-teach-search)
 - [Interface: navigation, controls, accessibility](#interface-navigation-controls-accessibility)
+- [How often incidents are right: Precision](#how-often-incidents-are-right-precision)
+- [Lighter on the machine, and each folder on the disk you choose](#lighter-on-the-machine-and-each-folder-on-the-disk-you-choose)
 - [Upgrading from 2.1.x](#upgrading-from-21x)
 
 ---
@@ -235,14 +237,47 @@ works from the top bar.
   that never gets lost, targets of at least 24 px (32 px on touch screens), Esc closes any
   window. The window title tells you which screen you are on.
 
+## How often incidents are right: Precision
+
+**Where:** Events → **⋯** → **🎯 Precision**.
+
+- Over 7, 14 or 30 days: how many incidents were confirmed, how many were false and how many got
+  no verdict, per type and per camera. A camera with many false incidents is the first one to
+  look at (a zone, a learned filter, a different threshold).
+- **Telegram verdicts count too.** ✓ / ✕ under a detection notification now also marks the
+  incident from that moment (any ✓ confirms it, only ✕ make it false); a decision taken in triage
+  is never overwritten. Verdicts from the last 30 days are applied at startup, so the report has
+  data from day one.
+
+## Lighter on the machine, and each folder on the disk you choose
+
+- **The AI service uses far fewer resources:** a few hundred threads instead of ~1900 on a large
+  workstation, memory that no longer grows over hours, the GPU wait no longer keeps a core busy,
+  and detection reuses the tracking result instead of running the model a second time.
+  `go2rtc` no longer starts an `ffmpeg` for every detection frame (from ~2.4 to ~0.5 cores).
+- **The incident list loads several times faster,** and semantic search no longer slows tracking
+  every 5 minutes.
+- **Each large folder on its own disk (admin, optional).** Alarm pictures (`SNAPSHOTS_DIR`),
+  datasets and training runs (`DATASET_DIR`, `FINETUNE_DIR`), "Learn the scene" (`SCENA_DIR`), the
+  visual search index (`SEMANTIC_DIR`), faces (`FACES_DIR`) and the PostgreSQL database
+  (`PG_DIR`) can each live on another disk, set in `.env`. Unset, everything stays in `DATA_DIR`.
+  What fits on the big disk and what on the fast one: `.env.example` and
+  [docs/operare.md](../operare.md).
+
 ## Upgrading from 2.1.x
 
 ```bash
 sudo ./install.sh --update     # git pull, the new image, restart
 ```
 
-- **No changes to Compose or `.env`.** The database already uses the `pgvector/pgvector:pg16`
-  image, and the `vector` extension is created automatically.
+- **No changes to Compose or `.env` are required.** The database already uses the
+  `pgvector/pgvector:pg16` image (now pinned by digest, so a rebuilt `pg16` tag no longer changes it
+  under you), and the `vector` extension is created automatically. New optional settings:
+  `OPENVIGIL_AI_FIRE`, `OPENVIGIL_AI_ARENE`, `GO2RTC_PROCS` ("Resources" in `.env.example`) and the
+  `*_DIR` folders above.
+- **Operator verdicts** still change the incident, but feed the learned filter only after an
+  administrator approves them (**To approve**). Fill in the **Served area** on cameras that see the
+  same parking spots, otherwise each camera keeps its own parking incidents.
 - **Semantic search stays on the per-day files** until you move it explicitly
   (see [docs/semantic-search.md](../semantic-search.md)); nothing is recomputed on its own.
 - **Map:** existing plans, cameras and cones stay. Mounting, scale and calibration are optional;

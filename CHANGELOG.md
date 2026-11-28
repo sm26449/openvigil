@@ -44,6 +44,12 @@ where things happen. **Where to find each feature and how to use it, with screen
   camera draws the ground area it really sees. Calibrate a camera with 4+
   matching ground points and its detections appear live as dots on the plan, plus a heat map of
   where people walk across the whole property.
+- **Know how often incidents are right.** Events → ⋯ → 🎯 Precision shows, over 7/14/30 days,
+  confirmed, false and unjudged incidents per type and camera; Telegram ✓ / ✕ now count as triage.
+- **Lighter on the machine.** The AI service runs with a fraction of the threads and stable memory,
+  detection reuses the tracking result, and `go2rtc` no longer spawns an `ffmpeg` per frame.
+- **Each large folder on the disk you choose** (`SNAPSHOTS_DIR`, `PG_DIR`, `SEMANTIC_DIR`, …),
+  all optional; unset, everything stays in `DATA_DIR`.
 
 ### Notă de actualizare (instalări existente)
 - Nu e nevoie de schimbări în Compose: baza folosește deja imaginea `pgvector/pgvector:pg16`, iar
@@ -63,7 +69,7 @@ where things happen. **Where to find each feature and how to use it, with screen
   învățat doar după ce le aprobă un administrator (Evenimente → De tratat → *De aprobat*).
   Verdictele administratorilor intră direct, ca înainte.
 - **Dublurile de parcare** (aceeași mașină văzută de mai multe camere) se comasează acum doar între
-  camerele cu aceeași *Zonă deservită* (panoul camerei → Detecție AI). Fără ea, fiecare cameră își
+  camerele cu aceeași *Zona deservită* (panoul camerei → Detecție AI). Fără ea, fiecare cameră își
   păstrează incidentele: completează câmpul la camerele care văd aceleași locuri de parcare.
 - Setări noi, opționale, în `.env` (secțiunea „Resurse” din `.env.example`): `OPENVIGIL_AI_FIRE`,
   `OPENVIGIL_AI_ARENE`, `GO2RTC_PROCS`. Valorile implicite se potrivesc și unui PC cu 4–6 nuclee.

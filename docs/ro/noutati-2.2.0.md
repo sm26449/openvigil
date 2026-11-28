@@ -20,6 +20,8 @@ Capturile sunt făcute în modul demo (camere sintetice), deci nu arată nicio c
 - [Alerte de sistem prin serviciul extern și camerele căzute](#alerte-de-sistem-prin-serviciul-extern-și-camerele-căzute)
 - [Căutare semantică persistentă și „Învață căutarea”](#căutare-semantică-persistentă-și-învață-căutarea)
 - [Interfața: navigare, controale, accesibilitate](#interfața-navigare-controale-accesibilitate)
+- [Cât de des au dreptate incidentele: Precizie](#cât-de-des-au-dreptate-incidentele-precizie)
+- [Mai ușor pentru mașină și fiecare director pe discul ales](#mai-ușor-pentru-mașină-și-fiecare-director-pe-discul-ales)
 - [Actualizarea de la 2.1.x](#actualizarea-de-la-21x)
 
 ---
@@ -55,7 +57,7 @@ Capturile sunt făcute în modul demo (camere sintetice), deci nu arată nicio c
 - **Când serverul nu răspunde,** lista spune că incidentele nu s-au putut încărca, cu
   **Reîncearcă**, în loc de „Liniște”. Alarma critică numește camera și are **Vezi incidentul**.
 - **Aceeași mașină, mai multe camere.** Camerele care văd aceleași locuri de parcare primesc aceeași
-  **Zonă deservită** (panoul camerei → Detecție AI): o sosire sau o plecare văzută de mai multe e un
+  **Zona deservită** (panoul camerei → Detecție AI): o sosire sau o plecare văzută de mai multe e un
   singur incident. Fără zonă, fiecare cameră își păstrează incidentele.
 
 <p align="center"><img src="../img/2.2.0/ro/triaj-telefon.png" width="260" alt="Triaj pe telefon"></p>
@@ -234,14 +236,46 @@ merge și din bara de sus.
   focus care nu se pierde, ținte de minimum 24 px (32 px pe ecran tactil), Esc închide orice
   fereastră. Titlul ferestrei spune ecranul în care ești.
 
+## Cât de des au dreptate incidentele: Precizie
+
+**Unde:** Evenimente → **⋯** → **🎯 Precizie**.
+
+- Pe 7, 14 sau 30 de zile: câte incidente au fost confirmate, câte false și câte n-au primit
+  verdict, pe tip și pe cameră. O cameră cu multe incidente false e prima la care te uiți (o zonă,
+  filtrul învățat, alt prag).
+- **Contează și verdictele de pe Telegram.** ✓ / ✕ sub o notificare de detecție marchează acum și
+  incidentul de la acel moment (orice ✓ îl confirmă, doar ✕ îl fac fals); o decizie luată în triaj
+  nu se suprascrie. Verdictele din ultimele 30 de zile se aplică la pornire, deci raportul are date
+  din prima zi.
+
+## Mai ușor pentru mașină și fiecare director pe discul ales
+
+- **Serviciul AI folosește mult mai puține resurse:** câteva sute de fire în loc de ~1900 pe o
+  stație mare, memorie care nu mai crește în timp, așteptarea după GPU nu mai ține un nucleu ocupat,
+  iar detecția refolosește rezultatul urmăririi în loc să ruleze modelul a doua oară. `go2rtc` nu
+  mai pornește un `ffmpeg` pentru fiecare cadru al detecției (de la ~2,4 la ~0,5 nuclee).
+- **Lista de incidente se încarcă de câteva ori mai repede,** iar căutarea semantică nu mai
+  încetinește urmărirea la fiecare 5 minute.
+- **Fiecare director mare pe discul lui (admin, opțional).** Pozele de alarmă (`SNAPSHOTS_DIR`),
+  exemplele și rulările de antrenare (`DATASET_DIR`, `FINETUNE_DIR`), „Învață scena” (`SCENA_DIR`),
+  indexul căutării vizuale (`SEMANTIC_DIR`), fețele (`FACES_DIR`) și baza PostgreSQL (`PG_DIR`) pot
+  sta fiecare pe alt disc, setate în `.env`. Nesetate, totul rămâne în `DATA_DIR`. Ce se potrivește
+  pe discul mare și ce pe cel rapid: `.env.example` și [docs/operare.md](../operare.md).
+
 ## Actualizarea de la 2.1.x
 
 ```bash
 sudo ./install.sh --update     # git pull, imaginea nouă, repornire
 ```
 
-- **Fără schimbări în Compose sau în `.env`.** Baza de date folosește deja imaginea
-  `pgvector/pgvector:pg16`, iar extensia `vector` se creează singură.
+- **Nu sunt necesare schimbări în Compose sau în `.env`.** Baza de date folosește deja imaginea
+  `pgvector/pgvector:pg16` (acum fixată pe digest: o reconstruire a etichetei `pg16` nu o mai schimbă
+  pe sub instalare), iar extensia `vector` se creează singură. Setări noi, opționale:
+  `OPENVIGIL_AI_FIRE`, `OPENVIGIL_AI_ARENE`, `GO2RTC_PROCS` („Resurse” în `.env.example`) și
+  directoarele `*_DIR` de mai sus.
+- **Verdictele operatorilor** schimbă în continuare incidentul, dar hrănesc filtrul învățat doar
+  după ce le aprobă un administrator (**De aprobat**). Completează **Zona deservită** la camerele care
+  văd aceleași locuri de parcare, altfel fiecare cameră își păstrează incidentele de parcare.
 - **Căutarea semantică rămâne pe fișierele pe zile** până o muți explicit
   (vezi [docs/semantic-search.md](../semantic-search.md)); nimic nu se recalculează singur.
 - **Harta:** planurile, camerele și conurile existente rămân. Montajul, scara și calibrarea sunt
