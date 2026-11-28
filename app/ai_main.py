@@ -57,6 +57,32 @@ try:
 except (OSError, AttributeError, ValueError):
     pass   # alt libc (ex. musl): nu se aplica
 
+
+def _cuda_asteptare_blocanta():
+    """Implicit, un fir care asteapta GPU-ul (sincronizarea dupa predict) invarte procesorul cat
+    asteapta: bucla de urmarire tinea un nucleu intreg ocupat, desi GPU-ul lucra doar o parte din
+    tura (masurat: CPU = timpul real al apelului; cu asteptare blocanta, CPU ~jumatate, acelasi
+    timp real). Flag-ul se pune pe contextul primar, deci INAINTE ca torch sa-l creeze; fara torch
+    importat aici, ordinea de pornire a modelelor ramane cea de pana acum.
+    OPENVIGIL_CUDA_ASTEPTARE=spin pastreaza comportamentul vechi."""
+    if os.environ.get("OPENVIGIL_CUDA_ASTEPTARE", "blocanta") != "blocanta":
+        return
+    import glob
+    import site
+    for baza in site.getsitepackages():
+        for lib in sorted(glob.glob(os.path.join(baza, "nvidia", "*", "lib", "libcudart.so*"))):
+            try:
+                ctypes.CDLL(lib).cudaSetDeviceFlags(4)   # cudaDeviceScheduleBlockingSync
+                return
+            except OSError:
+                continue
+
+
+try:
+    _cuda_asteptare_blocanta()
+except Exception:
+    pass   # fara CUDA (ai pe CPU) sau alta structura de pachete: comportamentul implicit
+
 import requests
 from flask import Flask, jsonify, request
 
