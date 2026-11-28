@@ -25,6 +25,25 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+# Fondurile de fire, INAINTE de importul lui torch / OpenCV / numpy: fiecare biblioteca (OpenMP-ul
+# lui torch, MKL, OpenBLAS) isi face altfel cate un fond egal cu numarul de nuclee, iar decodorul
+# FFmpeg din OpenCV 16 fire pe camera. Pe statia cu 56 de nuclee procesul ajungea la ~1900 de fire
+# care se bat pe aceleasi nuclee; pe un PC cu 6 nuclee ar fi doar contentie. Inferenta grea e pe GPU,
+# iar CPU-ul face pre/post-procesare: 4 fire ajung. OPENVIGIL_AI_FIRE suprascrie (ex. 8 pe o statie).
+_FIRE = os.environ.get("OPENVIGIL_AI_FIRE") or str(max(2, min(4, (os.cpu_count() or 4) // 2)))
+for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ.setdefault(_k, _FIRE)
+# substream-urile camerelor (sub 1 MP) se decodeaza lejer pe un fir; doua pentru rezerva
+os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "threads;2")
+# Arenele glibc: implicit pana la 8 x nuclee (448 pe statie), cate una pe firul care aloca; cu sute
+# de fire care aloca imagini, memoria se fragmenteaza si RSS-ul tot creste (masurat: 4 GB dupa
+# pornire, 17 GB dupa 9 ore). Limita se pune inainte sa existe fire; OPENVIGIL_AI_ARENE suprascrie.
+try:
+    import ctypes
+    ctypes.CDLL("libc.so.6").mallopt(-8, int(os.environ.get("OPENVIGIL_AI_ARENE") or 4))   # M_ARENA_MAX
+except (OSError, AttributeError, ValueError):
+    pass   # alt libc (ex. musl): nu se aplica
+
 import requests
 from flask import Flask, jsonify, request
 

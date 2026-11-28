@@ -223,6 +223,7 @@ class CamTrack(track.Tracker):
             logare.info(f"[ai-track] cam{self.cam_id} emit: {str(e)[:60]}")
 
 
+CADRU_MIN_S = 0.1     # cel mult 10 cadre/s convertite (bucla foloseste ~2/s); restul doar decodate
 CADRU_VECHI_S = 3.0   # un cadru mai vechi = fluxul s-a oprit (cap.read() blocat), nu imagine noua
 
 
@@ -258,6 +259,7 @@ class FrameReader(threading.Thread):
 
     def run(self):
         import cv2
+        cv2.setNumThreads(2)   # fondul propriu al OpenCV (resize, conversii; global pe proces): nu cate un fir pe nucleu
         url = RTSP.format(cam_id=self.cam_id)
         while not self.stop_flag:
             cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
@@ -266,7 +268,15 @@ class FrameReader(threading.Thread):
                 time.sleep(10)
                 continue
             while not self.stop_flag:
-                ok, f = cap.read()
+                # grab() decodeaza (H.264 are nevoie de fiecare cadru), dar conversia in imagine BGR
+                # (retrieve) se face doar daca cadrul pastrat e mai vechi de CADRU_MIN_S: camera da
+                # 15-25 cadre/s, bucla de urmarire foloseste ~2/s, deci 80-90% din conversii erau
+                # aruncate (18 camere x 25/s = 450 conversii pe secunda)
+                if not cap.grab():
+                    break
+                if time.monotonic() - self._t < CADRU_MIN_S:
+                    continue
+                ok, f = cap.retrieve()
                 if not ok:
                     break
                 with self._lock:
