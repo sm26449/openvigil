@@ -839,6 +839,44 @@ def metrici_snapshot():
     return jsonify(out)
 
 
+@app.route("/diag/memorie")
+def diag_memorie():
+    """Ce tine memoria procesului (diagnostic, cu jeton): numarul obiectelor Python pe tip si
+    tablourile numpy (cadre) pe forma, cu octetii lor. Doua citiri la cateva minute distanta arata
+    ce se acumuleaza, fara un profiler atasat la proces. Parcurgerea dureaza ~1-2 s."""
+    err = _guard()
+    if err:
+        return err
+    import collections
+    import gc
+    try:
+        import numpy as np
+    except ImportError:
+        np = None
+    tipuri = collections.Counter()
+    forme = collections.Counter()
+    octeti = collections.Counter()
+    for o in gc.get_objects():
+        tipuri[type(o).__name__] += 1
+    if np is not None:
+        for o in gc.get_objects():
+            if isinstance(o, (list, dict, tuple, collections.deque)):
+                for v in (o.values() if isinstance(o, dict) else o):
+                    if isinstance(v, np.ndarray) and v.nbytes >= 65536:
+                        k = f"{v.dtype}{tuple(v.shape)}"
+                        forme[k] += 1
+                        octeti[k] += v.nbytes
+    rss = 0
+    try:
+        with open("/proc/self/status") as f:
+            rss = next(int(l.split()[1]) for l in f if l.startswith("VmRSS")) // 1024
+    except (OSError, StopIteration):
+        pass
+    return jsonify({"rss_mb": rss, "fire": threading.active_count(),
+                    "tipuri": tipuri.most_common(30),
+                    "numpy": [(k, forme[k], octeti[k] // 1048576) for k, _ in octeti.most_common(15)]})
+
+
 @app.route("/detect/state")
 def detect_state():
     """Starea detectiei (badge-uri active + istoricul recent) + rata motion-gate +

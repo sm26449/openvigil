@@ -319,6 +319,14 @@ def metrici():
         return None
 
 
+def diag_memorie():
+    """Ce tine memoria procesului ai (tipuri de obiecte, tablouri numpy), sau None."""
+    try:
+        return requests.get(f"{AI}/diag/memorie", params={"token": _token()}, timeout=30).json()
+    except Exception:
+        return None
+
+
 def track_state():
     try:
         return requests.get(f"{AI}/state", timeout=6).json()
