@@ -364,6 +364,35 @@ def expand_region(region, margin=TILE_MARGIN):
             min(1.0, x2 + mx), min(1.0, y2 + my))
 
 
+REZ_MAX_S = 2.0   # cat de vechi poate fi rezultatul urmaririi refolosit (o tura are ~0,4-0,6 s)
+_detect_stats = {"refolosite": 0, "inferate": 0}
+
+
+def _refolosire_permisa():
+    """Rezultatul urmaririi e echivalent doar cu acelasi model, aceleasi clase si acelasi prag."""
+    import ai_track
+    return (ai_track.CONF == CONF and ai_track._model is not None and _model is not None
+            and set(ai_track._clase.values()) == set(CLASSES.values()))
+
+
+def _cadru_si_rezultat(cam_id):
+    """(cadru, rezultat YOLO sau None) pentru detectie. In procesul ai, urmarirea a rulat deja
+    ACELASI model pe acelasi substream (acelasi fisier, clase, prag 0.5, imgsz 640, FP16): ii
+    refolosim rezultatul in loc sa inferam a doua oara (jumatate din munca GPU, masurat
+    2026-11-28). Pragurile pe camera (zona, noapte/meteo, filtrul invatat) se aplica tot aici,
+    dupa model, deci decizia de alarma e aceeasi. Fara rezultat proaspat: cadru + inferenta."""
+    if IS_HOST:
+        try:
+            import ai_track
+            if _refolosire_permisa():
+                r = ai_track.rezultat_proaspat(cam_id, REZ_MAX_S)
+                if r is not None:
+                    return r
+        except Exception:
+            pass
+    return _fetch_frame(cam_id), None
+
+
 def _fetch_frame(cam_id, sufix=""):
     """Un cadru: substream-ul (implicit) sau, cu sufix="_main", fluxul principal (HD) — pentru
     decupajele care cer rezolutie. Substream-ul vine intai din cititorul de urmarire din acelasi
@@ -794,7 +823,8 @@ class BatchLoop(threading.Thread):
                 ids = sorted(detectors)
                 if ids:
                     fetch, _ = _pools()
-                    frames = list(fetch.map(_fetch_frame, ids))
+                    _get_model()   # CLASSES + modelul pentru camerele fara rezultat de urmarire
+                    perechi = list(fetch.map(_cadru_si_rezultat, ids))
                     now = time.time()
                     gate_on = settings.get("motion_gate")
                     tile_cams = {int(c) for c in (settings.get("tile_cams") or [])}
@@ -802,7 +832,7 @@ class BatchLoop(threading.Thread):
                     # fost inferate de HEARTBEAT secunde). Cadrul gri-mic se retine oricum,
                     # ca sa avem referinta pentru diff la iteratia urmatoare.
                     lot = []
-                    for cid, img in zip(ids, frames):
+                    for cid, (img, rez) in zip(ids, perechi):
                         if img is None:
                             continue
                         st = detectors.get(cid)
@@ -826,16 +856,22 @@ class BatchLoop(threading.Thread):
                             _gate_stats["gated"] += 1
                             continue
                         st._last_infer = now
-                        lot.append((cid, img, st))
-                    if lot:
+                        lot.append((cid, img, st, rez))
+                    # doar camerele fara rezultat proaspat de la urmarire trec prin model aici
+                    de_inferat = [i for i, x in enumerate(lot) if x[3] is None]
+                    _detect_stats["refolosite"] += len(lot) - len(de_inferat)
+                    _detect_stats["inferate"] += len(de_inferat)
+                    if de_inferat:
                         import metrici
                         with metrici.cronometru("detect"), _lock:
                             # _get_model aici -> hot-reload dupa fine-tune
                             results = _get_model().predict(
-                                [img for _, img, _ in lot], imgsz=640, conf=CONF,
+                                [lot[i][1] for i in de_inferat], imgsz=640, conf=CONF,
                                 classes=list(CLASSES), device=_device, verbose=False,
                                 quantize=("fp16" if str(_device) not in ("cpu", "None") else None))   # FP16 pe GPU
-                        for (cid, img, st), res in zip(lot, results):
+                        for i, res in zip(de_inferat, results):
+                            lot[i] = lot[i][:3] + (res,)
+                    for cid, img, st, res in lot:
                             try:
                                 st.process(img, res, now)
                             except Exception as e:

@@ -43,6 +43,11 @@ SCENA_HD_PROASPAT_S = 2.0   # un job mai vechi de atat se decupeaza din cadrul p
 _predict_lock = threading.Lock()   # serializeaza predict-ul (bucla batch + detectia de clip)
 _cam_trackers = {}                 # cam_id -> BYTETracker (starea camerei)
 _clase = {}
+# Rezultatul ultimei inferente pe fiecare camera: cam -> (moment monotonic, cadru, rezultat YOLO,
+# generatia modelului). Detectia il refoloseste in loc sa ruleze ACELASI model (acelasi fisier,
+# aceleasi clase, acelasi prag, aceeasi marime, FP16) pe acelasi cadru a doua oara.
+_rezultate = {}
+_model_gen = 0                     # creste la fiecare incarcare: rezultatele modelului vechi expira
 _bt_args = None
 
 
@@ -110,9 +115,10 @@ def clip_detect(path, sample_fps=4, imgsz=640, conf=None):
 
 def _get_model():
     """Modelul partajat, incarcat o data (predict, fara track init). GPU daca e."""
-    global _model, _clase
+    global _model, _clase, _model_gen
     with _init_lock:
         if _model is None:
+            _model_gen += 1
             import numpy as np
             import torch
             from ultralytics import YOLO
@@ -423,7 +429,9 @@ class BatchLoop(threading.Thread):
                 time.sleep(0.3)
                 continue
             self._seq_folosit.update(seq_noi)
+            acum = time.monotonic()
             for (c, frame), res in zip(valid, results):
+                _rezultate[c] = (acum, frame, res, _model_gen)
                 ct = self.cams[c]
                 ct._wh = (frame.shape[1], frame.shape[0])
                 bt = _cam_trackers.setdefault(c, _fresh_tracker())
@@ -664,6 +672,16 @@ BatchLoop._scena_clasifica = _scena_clasifica
 BatchLoop._scena_valabil = _scena_valabil
 
 _loop = None
+
+
+def rezultat_proaspat(cam_id, varsta_max):
+    """(cadru, rezultat YOLO) din ultima tura de urmarire a camerei, daca e mai nou de
+    `varsta_max` secunde si vine de la modelul incarcat acum; altfel None. Cadrul e o copie
+    (consumatorul poate desena pe el); rezultatul e doar citit."""
+    v = _rezultate.get(int(cam_id))
+    if v is None or _model is None or v[3] != _model_gen or time.monotonic() - v[0] > varsta_max:
+        return None
+    return v[1].copy(), v[2]
 
 
 def cadru_curent(cam_id):

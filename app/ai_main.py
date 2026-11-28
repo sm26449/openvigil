@@ -842,6 +842,8 @@ def metrici_snapshot():
     import semantic
     out = metrici.snapshot()
     out["semantic_coada"] = semantic._queue.qsize()
+    import detect
+    out["detect_cadre"] = dict(detect._detect_stats)   # refolosite din urmarire vs inferate separat
     return jsonify(out)
 
 
