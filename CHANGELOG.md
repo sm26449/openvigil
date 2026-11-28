@@ -5,7 +5,7 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
-## [2.2.0] — în pregătire (după 2.2.0-rc7)
+## [2.2.0] — 2026-11-28
 
 **Highlights (English)** — Faster triage, a calmer and more accessible interface, a persistent
 semantic search index, system alerts that are not forgotten, and a property map that shows
