@@ -65,6 +65,8 @@ where things happen. **Where to find each feature and how to use it, with screen
 - **Dublurile de parcare** (aceeași mașină văzută de mai multe camere) se comasează acum doar între
   camerele cu aceeași *Zonă deservită* (panoul camerei → Detecție AI). Fără ea, fiecare cameră își
   păstrează incidentele: completează câmpul la camerele care văd aceleași locuri de parcare.
+- Setări noi, opționale, în `.env` (secțiunea „Resurse” din `.env.example`): `OPENVIGIL_AI_FIRE`,
+  `OPENVIGIL_AI_ARENE`, `GO2RTC_PROCS`. Valorile implicite se potrivesc și unui PC cu 4–6 nuclee.
 - Dacă discul înregistrărilor și cel al datelor sunt diferite, fiecare primește acum alerta lui de
   spațiu: la prima pornire pot sosi două alerte în loc de una.
 
@@ -220,6 +222,13 @@ Din auditul de cod și securitate al candidatului 2.2.0, pentru expunerea public
   incidentele nu s-au putut încărca, cu *Reîncearcă*; la reîmprospătarea automată păstrează lista
   văzută, cu ora ei. Insigna nu mai dispare la eroare, iar la revenire același incident critic nu
   mai sună a doua oară. La fel harta: o eroare nu mai apare ca „niciun plan”.
+- **Serviciul AI folosește mult mai puține resurse.** Fiecare flux de cameră deschis pentru
+  urmărire pornea ~71 de fire de decodare, fiecare sesiune ONNX (Face ID, numere) câte un fond cât
+  numărul de nuclee, iar bibliotecile de calcul la fel: pe o stație cu 56 de nuclee, ~1900 de fire.
+  Acum decodoarele au 2 fire, iar restul fondurilor 4 (`OPENVIGIL_AI_FIRE`). Cadrele se convertesc
+  în imagine doar cât e nevoie (cel mult 10/s, în loc de toate cele 25/s ale camerei). Memoria nu
+  mai crește în timp din cauza fragmentării alocatorului (`OPENVIGIL_AI_ARENE`). `go2rtc` rulează
+  pe 4 nuclee (`GO2RTC_PROCS`).
 - **Căutarea semantică nu mai încetinește urmărirea la fiecare 5 minute.** Reconcilierea indexului
   persistent recitea tot indexul (~900 000 de rânduri), făcea `stat` pe fiecare poză și parcurgea
   toate evenimentele scenei la fiecare 5 minute: ~2 minute de lucru în care tura de urmărire se

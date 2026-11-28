@@ -39,7 +39,21 @@ for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXP
 # pornire, 17 GB dupa 9 ore). Limita se pune inainte sa existe fire; OPENVIGIL_AI_ARENE suprascrie.
 try:
     import ctypes
-    ctypes.CDLL("libc.so.6").mallopt(-8, int(os.environ.get("OPENVIGIL_AI_ARENE") or 4))   # M_ARENA_MAX
+    _libc = ctypes.CDLL("libc.so.6")
+    _libc.mallopt(-8, int(os.environ.get("OPENVIGIL_AI_ARENE") or 4))   # M_ARENA_MAX
+
+    # Numele firului Python (ai-batch, ai-read-cam3, semantic-index...) devine si numele firului in
+    # sistem (top -H, /proc/<pid>/task/*/comm): fara el toate apar „python”, iar un fir care tine un
+    # nucleu ocupat nu se poate lega de cod fara un profiler atasat la proces.
+    _bootstrap = threading.Thread._bootstrap_inner
+
+    def _bootstrap_inner(self):
+        try:
+            _libc.prctl(15, self.name.encode()[:15], 0, 0, 0)   # PR_SET_NAME
+        except Exception:
+            pass
+        _bootstrap(self)
+    threading.Thread._bootstrap_inner = _bootstrap_inner
 except (OSError, AttributeError, ValueError):
     pass   # alt libc (ex. musl): nu se aplica
 

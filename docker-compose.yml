@@ -51,6 +51,12 @@ services:
         PGID: ${PGID:-1000}
         OPENVIGIL_VERSION: ${OPENVIGIL_BUILD_VERSION:-dev}
     command: go2rtc
+    environment:
+      TZ: ${TZ:-UTC}
+      # runtime-ul Go foloseste implicit toate nucleele (56 pe o statie): planificatorul si
+      # colectorul de memorie platesc pentru fiecare. Retransmisia fluxurilor (copiere, fara
+      # transcodare) nu are nevoie de mai mult de cateva fire.
+      GOMAXPROCS: ${GO2RTC_PROCS:-4}
     healthcheck:
       test: ["CMD-SHELL", "curl -sf ${GO2RTC_API:-http://127.0.0.1:1984}/api"]
       interval: 15s
