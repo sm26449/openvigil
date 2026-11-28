@@ -66,6 +66,11 @@ def _unload():
     logare.info("[describe] qwen descarcat din VRAM (inactiv)")
 
 
+def descarca():
+    """Scoate VLM-ul din VRAM la cerere (ex. inaintea unei antrenari)."""
+    _unload()
+
+
 def _idle_unloader():
     while True:
         time.sleep(60)
@@ -87,6 +92,10 @@ def _get_model():
             threading.Thread(target=_idle_unloader, daemon=True,
                              name="qwen-unloader").start()
         if _model is None:
+            import antrenare
+            if antrenare.antrenare_activa():
+                # antrenarea isi ia placa (vezi antrenare._loc_pe_placa); descrierea asteapta
+                raise RuntimeError("antrenare in curs: VLM-ul nu se incarca")
             import torch
             from transformers import AutoModelForImageTextToText, AutoProcessor
             # Plasa anti-OOM: nu incercam sa incarcam Qwen (~7GB) daca nu incape — un OOM

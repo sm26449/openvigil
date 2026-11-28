@@ -15,6 +15,14 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _lucratori():
+    """Incarcatoarele de date: plafonul lucrarilor grele (app/prioritate.py), nu 8 fixe — pe 6
+    nuclee, 8 lucratori lasau fluxurile urmaririi fara procesor."""
+    sys.path.insert(0, os.path.join(ROOT, "app"))
+    import prioritate
+    return prioritate.fire()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--nume", required=True)
@@ -45,7 +53,7 @@ def main():
 
     model.add_callback("on_fit_epoch_end", pe_epoca)
     model.train(data=data, epochs=a.epoci, imgsz=640, batch=batch, patience=a.patience, device=0,
-                workers=8, project=os.path.join(ROOT, "data", "finetune", "runs"), name=a.nume,
+                workers=_lucratori(), project=os.path.join(ROOT, "data", "finetune", "runs"), name=a.nume,
                 exist_ok=False, verbose=False, plots=True)
     best = os.path.join(ROOT, "data", "finetune", "runs", a.nume, "weights", "best.pt")
     try:

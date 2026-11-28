@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Lucrul greu la cerere (export, clipuri, time-lapse, antrenare) cu prioritate scazuta si plafon
+de fire, ca sa nu fure procesorul de la urmarire si inregistrare.
+
+Fara asta un export cu filigran decoda HEVC pe toate nucleele (masurat: 6,4 nuclee), un time-lapse
+pornea 4 ffmpeg in paralel, iar antrenarea 8 lucratori de date: pe o masina cu 6 nuclee, cititoarele
+de flux ale urmaririi ramaneau in urma. `nice` 10 + `ionice` best-effort 7 (nu „idle”: pe un disc
+ocupat continuu de inregistrare, clasa idle ar putea astepta la nesfarsit) si `-threads` la ffmpeg.
+Plafonul: OPENVIGIL_JOB_FIRE (implicit jumatate din nuclee, cel putin 2, cel mult 4).
+"""
+import os
+import shutil
+
+NICE = 10
+
+
+def fire():
+    """Firele unei lucrari grele (ffmpeg sau incarcatoare de date)."""
+    try:
+        n = int(os.environ.get("OPENVIGIL_JOB_FIRE") or 0)
+    except ValueError:
+        n = 0
+    return n if n > 0 else max(2, min(4, (os.cpu_count() or 4) // 2))
+
+
+def prefix():
+    """Prefixul de comanda pentru un proces in fundal: nice + ionice, cand exista."""
+    out = []
+    if shutil.which("nice"):
+        out += ["nice", "-n", str(NICE)]
+    if shutil.which("ionice"):
+        out += ["ionice", "-c", "2", "-n", "7"]
+    return out
+
+
+def ffmpeg(cmd):
+    """Comanda ffmpeg data, cu plafon de fire (decodare, filtre, codare) si prioritate scazuta.
+    `cmd` incepe cu "ffmpeg" si se termina cu fisierul de iesire; nu se modifica pe loc."""
+    cmd = list(cmd)
+    if not cmd or os.path.basename(cmd[0]) != "ffmpeg":
+        return cmd
+    n = str(fire())
+    out = [cmd[0], "-filter_threads", n]
+    for a in cmd[1:-1]:
+        if a == "-i":
+            out += ["-threads", n]      # optiune de intrare: decodarea sursei urmatoare
+        out.append(a)
+    out += ["-threads", n, cmd[-1]]     # optiune de iesire: codarea
+    return prefix() + out
+
+
+def proces_in_fundal():
+    """Pentru un proces Python pornit ca lucrare (ex. antrenarea): se coboara singur."""
+    try:
+        os.nice(NICE)
+    except OSError:
+        pass

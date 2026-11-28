@@ -24,6 +24,14 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   înregistrarea (`record`, `go2rtc`) ultima. Plafoane opționale pe serviciu în `.env`
   (`WEB_MEM`, `AI_MEM`, `DB_MEM`, `RECORD_MEM`, `GO2RTC_MEM`; implicit fără plafon), cu valorile
   pentru o mașină de 32 GB în `.env.example`.
+- **Lucrările grele cedează procesorul.** Exportul, clipurile, time-lapse-ul și antrenarea rulează
+  acum cu prioritate scăzută (`nice`/`ionice`) și cu plafon de fire (`OPENVIGIL_JOB_FIRE`,
+  implicit jumătate din nuclee, cel mult 4); înainte un export cu filigran lua toate nucleele și
+  urmărirea rămânea în urmă. Exportul cu filigran sau mască decodează pe placă (măsurat: de ~7 ori
+  mai puțin procesor și de 2 ori mai repede); filtrele rămân pe procesor, ca înainte.
+- **Antrenarea își face loc pe placă.** Înainte de pornire descarcă modelul de descriere (VLM, ~7 GB),
+  care nu se mai încarcă până se termină antrenarea, și refuză clar dacă tot nu sunt ~6 GB liberi
+  (înainte pornea și putea pica la mijloc cu „CUDA out of memory”).
 
 ## [2.2.0] — 2026-11-28
 

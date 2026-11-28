@@ -619,7 +619,8 @@ def _build_clip(ch, t):
         cmd = (["ffmpeg", "-y", "-nostdin", "-loglevel", "error"] + hw_dec + src
                + codec + ["-c:a", "aac", "-movflags", "+faststart", tmp])
         try:
-            r = subprocess.run(cmd, capture_output=True, timeout=180)
+            import prioritate
+            r = subprocess.run(prioritate.ffmpeg(cmd), capture_output=True, timeout=180)
             if r.returncode != 0 or not os.path.exists(tmp) or os.path.getsize(tmp) < 1000:
                 if os.path.exists(tmp):
                     os.remove(tmp)
@@ -818,15 +819,16 @@ def _run_ffmpeg(cmd, durata=None, timeout=600, job=None):
     """Ruleaza ffmpeg. Cu `job` (coada de joburi): progresul din `-progress pipe:1`
     (out_time raportat la `durata`) ajunge in job.progres, iar anularea jobului omoara
     procesul. Intoarce (returncode, stderr_text, expirat)."""
+    import prioritate
     if job is None:
         try:
-            r = subprocess.run(cmd, capture_output=True, timeout=timeout)
+            r = subprocess.run(prioritate.ffmpeg(cmd), capture_output=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             return -9, "", True
         return r.returncode, _fara_parole(r.stderr), False
     cmd = list(cmd)
     cmd[1:1] = ["-nostats", "-progress", "pipe:1"]
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    p = subprocess.Popen(prioritate.ffmpeg(cmd), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     job.proc = p
     err = []
     t = threading.Thread(target=lambda: err.append(p.stderr.read()), daemon=True)
@@ -875,25 +877,30 @@ def render_clip(ch, start, end, out_path, wm=False, job=None):
             lt = lambda x: time.strftime("%H:%M:%S", time.localtime(x))
             return False, ("intervalul contine goluri de inregistrare (" + ", ".join(f"{lt(a)}–{lt(b)}" for a, b in g[:3])
                            + "); filigranul ar arata o ora gresita — exporta fara filigran sau pe bucati fara gol")
+    hw_dec = []
     if wm or mvf:
         enc = (["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23"] if HW
                else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"])
         vfilt = ["-vf", ",".join(x for x in (mvf, _watermark_vf(ch, t0) if wm else "") if x)] + enc
         wm = True
+        # decodarea pe GPU (NVDEC), cadrele coboara in memoria gazdei pentru filtre (drawtext si
+        # masca ruleaza pe CPU) — fara -hwaccel_output_format cuda, altfel filtrele nu le primesc.
+        # Pe CPU, decodarea HEVC 4 MP costa cat restul exportului la un loc (audit P-07).
+        hw_dec = ["-hwaccel", "cuda"] if HW else []
     if lst:
         if wm:
             vcodec = vfilt + ["-c:a", "aac"]
         else:  # HEVC copiat are nevoie de tag hvc1 ca sa mearga in playere/QuickTime
             vcodec = ["-c", "copy"] + (["-tag:v", "hvc1"]
                                        if record.video_codec(ch) == "hevc" else [])
-        cmd = (["ffmpeg", "-y", "-nostdin", "-loglevel", "error",
-                "-f", "concat", "-safe", "0", "-i", lst] + vcodec + [out_path])
+        cmd = (["ffmpeg", "-y", "-nostdin", "-loglevel", "error"] + hw_dec +
+               ["-f", "concat", "-safe", "0", "-i", lst] + vcodec + [out_path])
     elif not hist:
         return False, "nu exista inregistrari in interval"
     else:
         vcodec = vfilt if wm else ["-map", "0:v", "-c", "copy", "-tag:v", "hvc1"]
-        cmd = (["ffmpeg", "-y", "-nostdin", "-loglevel", "error",
-                "-rtsp_transport", "tcp", "-i", hik_rtsp(hist, start, end)]
+        cmd = (["ffmpeg", "-y", "-nostdin", "-loglevel", "error"] + hw_dec +
+               ["-rtsp_transport", "tcp", "-i", hik_rtsp(hist, start, end)]
                + vcodec + ["-t", str(int(t1 - t0)), out_path])
     rc, err, expirat = _run_ffmpeg(cmd, durata=t1 - t0, timeout=(t1 - t0) * 2 + 120, job=job)
     if expirat:

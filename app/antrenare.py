@@ -86,6 +86,36 @@ def _comanda(tip, epoci=None, maxim=None, baza=None):
     raise ValueError(t("tip de job necunoscut: {tip}", tip=tip))
 
 
+VRAM_ANTRENARE = 6 * 2**30      # yolo11m, imgsz 640, batch 10: ~5-6 GB in procesul de antrenare
+
+
+def _loc_pe_placa():
+    """Antrenarea ruleaza intr-un proces separat, pe aceeasi placa cu urmarirea. Cu VLM-ul
+    incarcat (~7 GB) nu incape, iar un OOM la mijloc poate lasa CUDA intr-o stare proasta:
+    descarcam VLM-ul (se reincarca singur dupa antrenare) si refuzam clar daca tot nu e loc."""
+    try:
+        import torch
+    except ImportError:
+        return
+    if not torch.cuda.is_available():
+        return
+    try:
+        import describe
+        describe.descarca()
+    except Exception as e:
+        logare.info(f"[antrenare] descarcarea VLM: {str(e)[:80]}")
+    torch.cuda.empty_cache()
+    liber, _ = torch.cuda.mem_get_info()
+    if liber < VRAM_ANTRENARE:
+        raise RuntimeError(t("Pe placa video sunt liberi doar {mb} MB; antrenarea are nevoie de ~6 GB. Încearcă mai târziu.",
+                             mb=liber // 2**20))
+
+
+def antrenare_activa():
+    """O antrenare (nu un dataset) ruleaza acum: VLM-ul nu se incarca pana se termina."""
+    return bool(stare.get("activ") and stare.get("tip") == "antrenare")
+
+
 def porneste(tip, epoci=None, maxim=None, baza=None):
     """Porneste jobul daca nu ruleaza altul. Intoarce starea (sau ridica RuntimeError)."""
     global _proc
@@ -93,12 +123,15 @@ def porneste(tip, epoci=None, maxim=None, baza=None):
         if stare["activ"]:
             raise RuntimeError(t("rulează deja un job ({tip})", tip=stare['tip']))
         cmd, nume = _comanda(tip, epoci, maxim, baza)
+        if tip == "antrenare":
+            _loc_pe_placa()
         _log.clear()
         stare.update(activ=True, tip=tip, nume=nume, inceput=time.time(), sfarsit=None,
                      progres=0, total=0, mesaj=t("pornit"), log=[], rc=None, rezultat=None, oprit=False)
         env = dict(os.environ, PYTHONUNBUFFERED="1")
         try:
-            _proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            import prioritate             # sub urmarire: aceeasi placa si aceleasi nuclee
+            _proc = subprocess.Popen(prioritate.prefix() + cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, env=env, start_new_session=True)
         except OSError as e:
             stare.update(activ=False, rc=127, sfarsit=time.time(), mesaj=t("nu pot porni: {e}", e=str(e)[:120]))
