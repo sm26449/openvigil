@@ -551,6 +551,7 @@ def _worker():
     from PIL import Image
     lot, incercari = [], 0
     reconcile_at = time.monotonic() + 300
+    complet_at = 0.0               # reconcilierea completa: la pornire, apoi la RECONCILIERE_COMPLETA_S
     persistent_seen = False
     while True:
         if persistent():
@@ -559,7 +560,9 @@ def _worker():
                     time.sleep(1)
                     continue
                 if not persistent_seen or time.monotonic()>=reconcile_at:
-                    start_backfill()
+                    complet = time.monotonic() >= complet_at
+                    if start_backfill(recent=not complet) and complet:
+                        complet_at = time.monotonic() + RECONCILIERE_COMPLETA_S
                     reconcile_at=time.monotonic()+300
                     persistent_seen=True
                 # Livreaza si elementele primite in RAM inainte de activarea persistentei.
@@ -647,12 +650,28 @@ def enqueue(day, fn, jpeg_bytes):
 
 
 # ---- backfill (istoricul existent) ----
-def start_backfill():
+# Reconcilierea completa (toate cele `retention_snapshots_days` zile) citea la fiecare 5 minute tot
+# indexul din PostgreSQL (~900 000 de randuri, ~24 s), facea stat pe fiecare poza si parcurgea toate
+# evenimentele scenei (~250 000): ~1,5-2 min de Python care tinea GIL-ul si incetinea bucla de
+# urmarire, ca sa gaseasca de obicei 0 imagini. Acum la 5 minute se verifica doar zilele recente
+# (azi si ieri: aici apar capturile ratate de coada), iar reconcilierea completa ruleaza la pornire
+# si o data la RECONCILIERE_COMPLETA_S (stergeri / verdicte pierdute: rare, nu urgente).
+RECONCILIERE_COMPLETA_S = 6 * 3600
+ZILE_RECENTE = 2
+
+
+def _zile_recente():
+    return {time.strftime('%Y-%m-%d', time.localtime(time.time() - i * 86400)) for i in range(ZILE_RECENTE)}
+
+
+def start_backfill(recent=False):
+    """recent=True: doar zilele din _zile_recente() (reconcilierea periodica); altfel tot."""
     with _backfill_lock:
         if backfill_state["running"]:
             return False
         backfill_state.update(running=True, done=0, total=0, failed=0, error=None)
-    threading.Thread(target=_backfill, daemon=True, name="semantic-backfill").start()
+    threading.Thread(target=_backfill, args=(_zile_recente() if recent else None,),
+                     daemon=True, name="semantic-backfill").start()
     return True
 
 
@@ -777,8 +796,9 @@ def _process_persistent():
     return True
 
 
-def _reconcile_persistent():
-    """Fisierul e dovada recuperabila si cand PG/serviciul era indisponibil la captura."""
+def _reconcile_persistent(zile=None):
+    """Fisierul e dovada recuperabila si cand PG/serviciul era indisponibil la captura.
+    zile = doar aceste zile (reconcilierea periodica), None = toate cele pastrate."""
     import semantic_store
     cfg=semantic_store.control()
     keep=int(settings.get('retention_snapshots_days') or 90)
@@ -792,8 +812,19 @@ def _reconcile_persistent():
             by_day[day]={asset_key(m):m for m in metas}
             records[day]={asset_key(m):(finger,state,m) for m,finger,state in semantic_store.task_records(day)}
 
+    pas = 0
+
+    def respira():
+        # reconcilierea completa e Python pur: la fiecare 2000 de elemente lasa GIL-ul liber
+        # cateva milisecunde, ca bucla de urmarire sa nu astepte dupa ea
+        nonlocal pas
+        pas += 1
+        if pas % 2000 == 0:
+            time.sleep(0.02)
+
     def consider(day,m):
         nonlocal queued
+        respira()
         load(day)
         k=asset_key(m)
         old=by_day[day].get(k)
@@ -811,14 +842,15 @@ def _reconcile_persistent():
 
     for day in sorted(os.listdir(SNAP_DIR)) if os.path.isdir(SNAP_DIR) else []:
         dd=os.path.join(SNAP_DIR,day)
-        if day<first or not os.path.isdir(dd):
+        if day<first or (zile is not None and day not in zile) or not os.path.isdir(dd):
             continue
         for fn in os.listdir(dd):
             m=_parse_fn(fn)
             if m:
                 consider(day,m)
-    for day,m,_ in _scene_assets():
-        if day>=first:
+    since_ts = None if zile is None else int(time.mktime(time.strptime(min(zile), '%Y-%m-%d')))
+    for day,m,_ in (_scene_assets() if since_ts is None else _scene_assets(since_ts)):
+        if day>=first and (zile is None or day in zile):
             consider(day,m)
     feedback=_feedback()
     # Tombstone-uri pentru stergeri / verdicte pierdute la o intrerupere de transport.
@@ -826,10 +858,11 @@ def _reconcile_persistent():
     for day in days:
         # Retentia sterge zilele expirate in bloc prin prune(); nu rescriem un NPZ
         # istoric pentru fiecare fotografie care a disparut deja de pe disc.
-        if day<first:
+        if day<first or (zile is not None and day not in zile):
             continue
         load(day)
         for m in by_day[day].values():
+            respira()
             current=_current_meta(m,feedback)
             if current is None or not os.path.isfile(source_path(day,m)):
                 remove_asset(day,m)
@@ -839,8 +872,9 @@ def _reconcile_persistent():
     return queued
 
 
-def _scene_assets():
-    """Recuperare din jurnal si verdictul curent; nu indexam orb pozele de ploaie/fundal."""
+def _scene_assets(since_ts=None):
+    """Recuperare din jurnal si verdictul curent; nu indexam orb pozele de ploaie/fundal.
+    since_ts (epoch) = doar evenimentele de atunci incoace (reconcilierea zilelor recente)."""
     import db
     import scena_web
     import scena_clasa
@@ -848,7 +882,11 @@ def _scene_assets():
     with db.conn() as c:
         # Cursor server-side: jurnalul nu se incarca integral in RAM.
         with c.transaction(), c.cursor(name='semantic_scene_reconcile') as cursor:
-            cursor.execute("SELECT t, cam, date FROM events WHERE tip = 'scena_candidat' ORDER BY ts")
+            if since_ts is None:
+                cursor.execute("SELECT t, cam, date FROM events WHERE tip = 'scena_candidat' ORDER BY ts")
+            else:
+                cursor.execute("SELECT t, cam, date FROM events WHERE tip = 'scena_candidat' AND ts >= %s ORDER BY ts",
+                               (since_ts,))
             for stamp, cam, raw in cursor:
                 e = json.loads(raw)
                 fn = e.get('poza')
@@ -869,12 +907,13 @@ def _scene_assets():
                             'url': f'/api/cam/{cam}/scena/fisier/{fn}'}, path
 
 
-def _backfill():
-    """Indexeaza snapshot-urile care nu sunt inca in index, zi cu zi, in ritm lent."""
+def _backfill(zile=None):
+    """Indexeaza snapshot-urile care nu sunt inca in index, zi cu zi, in ritm lent.
+    zile = multimea zilelor de verificat (indexul persistent), None = toate."""
     from PIL import Image
     try:
         if persistent():
-            _reconcile_persistent()
+            _reconcile_persistent(zile)
             return
         # Retentia e apelata zilnic de snaps.prune(); reconcilierea la 5 minute
         # nu reciteste toate matricile si nu face stat pe intreaga arhiva.

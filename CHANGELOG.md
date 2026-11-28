@@ -220,6 +220,11 @@ Din auditul de cod și securitate al candidatului 2.2.0, pentru expunerea public
   incidentele nu s-au putut încărca, cu *Reîncearcă*; la reîmprospătarea automată păstrează lista
   văzută, cu ora ei. Insigna nu mai dispare la eroare, iar la revenire același incident critic nu
   mai sună a doua oară. La fel harta: o eroare nu mai apare ca „niciun plan”.
+- **Căutarea semantică nu mai încetinește urmărirea la fiecare 5 minute.** Reconcilierea indexului
+  persistent recitea tot indexul (~900 000 de rânduri), făcea `stat` pe fiecare poză și parcurgea
+  toate evenimentele scenei la fiecare 5 minute: ~2 minute de lucru în care tura de urmărire se
+  dubla (până la 2,6 s). Acum la 5 minute se verifică doar azi și ieri, iar reconcilierea completă
+  rulează la pornire și o dată la 6 ore, cu pauze care lasă urmărirea să meargă.
 - **Lista de incidente e de câteva ori mai rapidă.** Indexul pozelor pe zi se golea complet când
   incidentele netratate acopereau peste 8 zile, deci se refăcea la fiecare cerere, iar setările se
   reciteau de pe disc de trei ori pe eveniment. Interfața face o singură cerere odată (lista „de

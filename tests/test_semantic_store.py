@@ -259,3 +259,14 @@ def test_bad_image_does_not_block_other_tasks(persistent_index,monkeypatch):
     monkeypatch.setattr(Image,'open',open_image)
     semantic._process_persistent()
     assert store.stats()['tasks']=={'done':1,'failed':1}
+
+
+def test_reconcilierea_periodica_verifica_doar_zilele_cerute(persistent_index, monkeypatch):
+    """La 5 minute se verifica doar zilele recente; reconcilierea completa (toate zilele) citea tot
+    indexul si facea stat pe fiecare poza, tinand GIL-ul ~2 min si incetinind urmarirea."""
+    tmp, q = persistent_index
+    monkeypatch.setattr(semantic, '_scene_assets', lambda since_ts=None: iter(()))
+    photo(tmp)                                   # o poza neindexata in DAY
+    monkeypatch.setattr(semantic.settings, 'get', lambda _: 100000)   # DAY ramane in retentie
+    assert semantic._reconcile_persistent(zile={'1999-01-01'}) == 0   # DAY nu e cerut: neatins
+    assert semantic._reconcile_persistent(zile={DAY}) == 1            # DAY cerut: recuperata
