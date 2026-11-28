@@ -10,7 +10,7 @@ import analiza
 import jobs
 import masca
 from i18n import t
-from server import HW, _cam_entry, _run_ffmpeg, _visible_ids, current_user
+from server import hw, _cam_entry, _run_ffmpeg, _visible_ids, current_user
 
 bp = Blueprint("analiza", __name__)
 DAY = r"^\d{4}-\d{2}-\d{2}$"
@@ -93,7 +93,7 @@ def api_timelapse():
 def _job_timelapse(job):
     cam = _cam_entry(int(job.parametri["channel"]))
     try:
-        return analiza.job_timelapse(job, _run_ffmpeg, HW, masca.vf_cam(cam))
+        return analiza.job_timelapse(job, _run_ffmpeg, hw(), masca.vf_cam(cam))
     except RuntimeError as e:
         raise jobs.JobError(str(e))
 

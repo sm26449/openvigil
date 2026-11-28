@@ -137,3 +137,78 @@ def test_rotatie_lista_si_trimitere(mediu, tmp_path):
     cfg["backup_remote"] = str(tmp_path / "extern2")
     m = bn.ruleaza(cine="test")
     assert m["extern"]["ok"] and bn.stare()["ok"] and bn.stare()["ultima"]["fisier"] == m["fisier"]
+
+
+def _copie_mica(mediu, monkeypatch):
+    """O copie v2 cu bucati mici (mai multe jetoane), fara PostgreSQL."""
+    data, out, cfg = mediu
+    (data / "changes.jsonl").write_bytes(os.urandom(5000))      # necompresibil: >1 bucata
+    monkeypatch.setattr(bn, "BUCATA", 1024)
+    monkeypatch.setattr(bn, "_dump_pg_in_tar", lambda tar, tmp_dir=None: {})
+    m = bn.creeaza(data_dir=str(data), fete=False)
+    f = out / m["fisier"]
+    return data, f, m, json.load(open(str(f)[:-len(".tar.gz.enc")] + ".json"))
+
+
+def _jetoane(f):
+    import struct
+    b = f.read_bytes()
+    assert b.startswith(bn.MAGIC_V2)
+    i, out = len(bn.MAGIC_V2), []
+    while i < len(b):
+        (n,) = struct.unpack(">I", b[i:i + 4])
+        out.append(b[i:i + 4 + n])
+        i += 4 + n
+    return out
+
+
+def test_v2_in_flux_pe_bucati(mediu, monkeypatch, tmp_path):
+    data, f, m, manifest = _copie_mica(mediu, monkeypatch)
+    assert manifest["versiune"] == 2 and len(_jetoane(f)) > 3
+    assert oct(os.stat(f).st_mode)[-3:] == "600" and not list(f.parent.glob("*.part"))
+    fis = bn.restaureaza(str(f), bn.cheie(), str(tmp_path / "r"), manifest)
+    assert "changes.jsonl" in fis
+    assert (tmp_path / "r" / "changes.jsonl").read_bytes() == (data / "changes.jsonl").read_bytes()
+
+
+@pytest.mark.parametrize("strica", ["taiata", "mutata", "lipsa", "coada"])
+def test_v2_copie_stricata_nu_se_reface(mediu, monkeypatch, tmp_path, strica):
+    data, f, m, manifest = _copie_mica(mediu, monkeypatch)
+    j = _jetoane(f)
+    if strica == "taiata":
+        j = j[:-1]                      # fara bucata finala
+    elif strica == "mutata":
+        j[1], j[2] = j[2], j[1]
+    elif strica == "lipsa":
+        del j[1]
+    else:
+        j.append(b"\x00")               # date dupa final
+    f.write_bytes(bn.MAGIC_V2 + b"".join(j))
+    dest = tmp_path / "r"
+    with pytest.raises(ValueError):
+        bn.restaureaza(str(f), bn.cheie(), str(dest))
+    assert not dest.exists()            # verificarea integrala inainte de orice scriere
+
+
+def test_v2_cheie_gresita(mediu, monkeypatch, tmp_path):
+    data, f, m, manifest = _copie_mica(mediu, monkeypatch)
+    with pytest.raises(ValueError):
+        bn.restaureaza(str(f), "A" * 43 + "=", str(tmp_path / "x"))
+    with pytest.raises(ValueError):
+        bn.restaureaza(str(f), bn.cheie(), str(tmp_path / "y"), {"sha256_clar": "0" * 64})
+
+
+def test_v1_se_reface_in_continuare(mediu, tmp_path):
+    """Copiile scrise de versiunile dinainte (un singur jeton Fernet) raman restaurabile."""
+    import io
+    import tarfile
+    from cryptography.fernet import Fernet
+    data, out, cfg = mediu
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        tar.add(str(data / "cameras.json"), arcname="cameras.json")
+    out.mkdir(parents=True, exist_ok=True)
+    f = out / "nvr-backup-20260101-000000.tar.gz.enc"
+    f.write_bytes(Fernet(bn.cheie().encode()).encrypt(buf.getvalue()))
+    fis = bn.restaureaza(str(f), bn.cheie(), str(tmp_path / "r"))
+    assert fis == ["cameras.json"] and (tmp_path / "r" / "cameras.json").read_text() == (data / "cameras.json").read_text()

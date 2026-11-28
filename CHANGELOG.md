@@ -5,6 +5,26 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+### Schimbat
+- **Copia de noapte se construiește în flux, nu în memorie.** Arhiva întreagă stătea în RAM de
+  trei ori (construită, copiată, criptată): pentru o copie de ~2,6 GB, ~20 GB în `web` la ora
+  copiei — pe o mașină de 32 GB, destul ca sistemul să oprească un serviciu. Acum tar-ul trece
+  direct prin criptare pe bucăți de 8 MB în fișier (zeci de MB de memorie oricât de mare e
+  copia), iar tabelele bazei trec prin fișiere temporare din `DATA_DIR` (criptat), nu din `/tmp`.
+  Formatul copiei e nou (versiunea 2: fiecare bucată poartă indexul și marcajul de final, deci
+  o bucată lipsă, mutată sau o copie tăiată e refuzată înainte să se scrie ceva); copiile vechi
+  se refac în continuare cu `scripts/restaureaza-backup.py`.
+- **Codarea video pe placă (NVENC) se reverifică.** Proba se făcea o singură dată, la pornirea
+  `web`: dacă driverul nu era gata (pornirea mașinii) sau cădea după un update, HD-ul, redarea și
+  exporturile rămâneau pe procesor până la următoarea repornire. Acum se reia la 2 minute cât
+  lipsește și la 30 de minute cât merge; cu o placă NVIDIA prezentă, 3 probe picate la rând
+  trimit alerta nouă `nvr_video_gpu` (închisă la revenire), iar `/healthz` arată `video_gpu`.
+- **Ordinea la lipsă de memorie.** Când se termină memoria, kernelul oprea procesul cel mai mare.
+  Acum Compose fixează ordinea (`oom_score_adj`): întâi `web`, apoi `ai` și baza, iar
+  înregistrarea (`record`, `go2rtc`) ultima. Plafoane opționale pe serviciu în `.env`
+  (`WEB_MEM`, `AI_MEM`, `DB_MEM`, `RECORD_MEM`, `GO2RTC_MEM`; implicit fără plafon), cu valorile
+  pentru o mașină de 32 GB în `.env.example`.
+
 ## [2.2.0] — 2026-11-28
 
 **Highlights (English)** — Faster triage, a calmer and more accessible interface, a persistent

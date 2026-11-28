@@ -11,6 +11,14 @@ serviciului) sau un director montat; copia pleaca imediat dupa ce e scrisa local
 Ruleaza zilnic la `backup_ora` dintr-un fir al nvr-web, sau la cerere (job „backup").
 Refacerea: `restaureaza(fisier, cheie, destinatie)` — testata in tests/test_backup_nocturn.py
 (creare -> refacere -> comparare), adica „testul de restaurare in CI".
+
+Formatul (versiunea 2, din 2.2.1): arhiva se construieste IN FLUX — tar.gz -> bucati de 8 MB
+criptate fiecare cu Fernet -> fisier. Memoria ramane cateva zeci de MB oricat de mare e copia
+(versiunea 1 tinea toata arhiva in RAM de trei ori: ~20 GB pentru o copie de 2,6 GB), iar pe
+discul copiilor nu ajunge nimic in clar. Fisierul: MAGIC_V2, apoi [lungime 4 octeti][jeton
+Fernet] pe bucata; in clarul fiecarui jeton stau indexul bucatii si marcajul de final, deci o
+bucata lipsa, mutata sau o copie taiata nu trece la refacere. Copiile vechi (un singur jeton
+Fernet) se refac in continuare.
 """
 import hashlib
 import io
@@ -23,6 +31,7 @@ import threading
 import time
 import csv
 import re
+import struct
 import tempfile
 import logare
 from i18n import t
@@ -44,6 +53,110 @@ FETE = ["faces/persons", "faces/embeddings.json", "faces/log.jsonl", "faces/unkn
 # _dump_pg_in_tar); refacerea cu incarca_pg().
 _lock = threading.Lock()
 _BINARY_TABLES = {'semantic_vectors'}
+MAGIC_V2 = b"OVBK2\n"          # un jeton Fernet incepe cu „gAAAA”: nu se confunda cu v1
+BUCATA = 8 * 1024 * 1024        # clarul unei bucati criptate
+_ANTET = struct.Struct(">QB")    # indexul bucatii + 1 = ultima
+
+
+class _ScriereCriptata:
+    """Fisier doar-scriere pentru tarfile ("w|gz"): ce primeste se cripteaza pe bucati de BUCATA
+    si se scrie imediat. `inchide()` scrie ultima bucata (marcata), chiar goala."""
+
+    def __init__(self, f, fernet):
+        self.f, self.fernet = f, fernet
+        self.buf = bytearray()
+        self.n = 0
+        self.sha = hashlib.sha256()
+        self.clar = 0
+        f.write(MAGIC_V2)
+
+    def write(self, b):
+        self.sha.update(b)
+        self.clar += len(b)
+        self.buf += b
+        while len(self.buf) >= BUCATA:
+            self._bucata(bytes(self.buf[:BUCATA]), False)
+            del self.buf[:BUCATA]
+        return len(b)
+
+    def _bucata(self, date, ultima):
+        jeton = self.fernet.encrypt(_ANTET.pack(self.n, ultima) + date)
+        self.f.write(struct.pack(">I", len(jeton)))
+        self.f.write(jeton)
+        self.n += 1
+
+    def inchide(self):
+        self._bucata(bytes(self.buf), True)
+        self.buf.clear()
+
+
+def _bucati(f, fernet):
+    """Bucatile in clar ale unei copii v2 (dupa MAGIC_V2), in ordine; ridica ValueError la cheie
+    gresita, bucata corupta, lipsa, mutata, copie taiata sau date dupa final."""
+    from cryptography.fernet import InvalidToken
+    n = 0
+    while True:
+        h = f.read(4)
+        if len(h) < 4:
+            raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
+        (lung,) = struct.unpack(">I", h)
+        jeton = f.read(lung)
+        if lung > 2 * BUCATA or len(jeton) < lung:
+            raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
+        try:
+            clar = fernet.decrypt(jeton)
+        except InvalidToken:
+            raise ValueError(t("cheie greșită sau fișier corupt"))
+        idx, ultima = _ANTET.unpack_from(clar)
+        if idx != n:
+            raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
+        yield memoryview(clar)[_ANTET.size:]
+        n += 1
+        if ultima:
+            if f.read(1):
+                raise ValueError(t("copia e incompletă sau are bucăți lipsă"))
+            return
+
+
+class _CitireCriptata:
+    """Fisier doar-citire pentru tarfile ("r|gz") peste _bucati; tine SHA-256 al clarului."""
+
+    def __init__(self, f, fernet):
+        self.it = _bucati(f, fernet)
+        self.cur = memoryview(b"")
+        self.sha = hashlib.sha256()
+
+    def read(self, size=-1):
+        parti = []
+        while size != 0:
+            if not self.cur:
+                try:
+                    self.cur = next(self.it)
+                except StopIteration:
+                    break
+                self.sha.update(self.cur)
+                continue
+            n = len(self.cur) if size < 0 else min(size, len(self.cur))
+            parti.append(self.cur[:n])
+            self.cur = self.cur[n:]
+            if size > 0:
+                size -= n
+        return b"".join(parti)
+
+
+def _copy_in_tar(tar, c, query, arcname, tmp_dir):
+    """Rezultatul unui COPY ... TO STDOUT ca membru al arhivei. tarfile cere marimea inainte de
+    continut, deci trece printr-un fisier temporar (in RAM pana la 8 MB) in `tmp_dir` — sub
+    DATA, care e criptat pe disc, nu in /tmp."""
+    with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, dir=tmp_dir) as date:
+        with c.cursor() as cur, cur.copy(query) as cp:
+            for chunk in cp:
+                date.write(chunk)
+        info = tarfile.TarInfo(name=arcname)
+        info.size = date.tell()
+        info.mtime = int(time.time())
+        date.seek(0)
+        tar.addfile(info, date)
 
 
 def _pg_arcname(table):
@@ -98,7 +211,7 @@ def _coloane_ne_identity(c, tabel):
     return _coloane(c, tabel)[0]
 
 
-def _dump_pg_in_tar(tar):
+def _dump_pg_in_tar(tar, tmp_dir=None):
     """Dump logic al bazei PostgreSQL in arhiva: pg/<tabel>.csv (COPY ... CSV HEADER, fara
     coloanele IDENTITY, fara binare externe gen pg_dump). Toate tabelele se citesc din ACELASI
     snapshot (o singura tranzactie REPEATABLE READ READ ONLY), ordonate dupa identity ca
@@ -129,30 +242,16 @@ def _dump_pg_in_tar(tar):
             ordine = (" ORDER BY " + ", ".join(f'"{x}"' for x in ident)) if ident else ""
             if tabel in _BINARY_TABLES:
                 # COPY binar pastreaza float32; nu dilatam vectorii in miliarde de cifre CSV.
-                with tempfile.SpooledTemporaryFile(max_size=8*1024*1024) as data:
-                    with c.cursor() as cur,cur.copy(
-                            f'COPY (SELECT {lista} FROM "{tabel}"{ordine}) TO STDOUT (FORMAT BINARY)') as cp:
-                        for chunk in cp:
-                            data.write(chunk)
-                    info=tarfile.TarInfo(name=_pg_arcname(tabel));info.size=data.tell();info.mtime=int(time.time())
-                    data.seek(0);tar.addfile(info,data)
+                _copy_in_tar(tar, c, f'COPY (SELECT {lista} FROM "{tabel}"{ordine}) TO STDOUT (FORMAT BINARY)',
+                             _pg_arcname(tabel), tmp_dir)
                 header=json.dumps(cols).encode()
                 info=tarfile.TarInfo(name=f'pg/{tabel}.columns.json');info.size=len(header)
                 tar.addfile(info,io.BytesIO(header))
                 randuri[tabel]=c.execute(f'SELECT count(*) FROM "{tabel}"').fetchone()[0]
                 continue
-            date = bytearray()
-            with c.cursor() as cur, cur.copy(
-                    f'COPY (SELECT {lista} FROM "{tabel}"{ordine}) TO STDOUT (FORMAT csv, HEADER)') as cp:
-                for chunk in cp:
-                    date += chunk
-            n = c.execute(f'SELECT count(*) FROM "{tabel}"').fetchone()[0]
-            arc = f"pg/{tabel}.csv"
-            info = tarfile.TarInfo(name=arc)
-            info.size = len(date)
-            info.mtime = int(time.time())
-            tar.addfile(info, io.BytesIO(bytes(date)))
-            randuri[tabel] = n
+            _copy_in_tar(tar, c, f'COPY (SELECT {lista} FROM "{tabel}"{ordine}) TO STDOUT (FORMAT csv, HEADER)',
+                         f"pg/{tabel}.csv", tmp_dir)
+            randuri[tabel] = c.execute(f'SELECT count(*) FROM "{tabel}"').fetchone()[0]
     return randuri
 
 
@@ -250,9 +349,39 @@ def creeaza(dest_dir=None, fete=None, data_dir=None, progres=None):
     os.makedirs(dest_dir, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     nume = f"{PREFIX}{stamp}.tar.gz.enc"
-    buf = io.BytesIO()
+    cale = os.path.join(dest_dir, nume)
+    tmp = cale + ".part"
     continut = []
-    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            w = _ScriereCriptata(f, Fernet(cheie().encode()))
+            pg_randuri = _arhiveaza(w, data_dir, fete, continut)
+            w.inchide()
+            f.flush()
+            os.fsync(f.fileno())
+        if progres:
+            progres(40, t("arhiva construita"))
+        os.replace(tmp, cale)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    manifest = {"fisier": nume, "creat": stamp, "octeti": os.path.getsize(cale), "octeti_clar": w.clar,
+                "sha256_clar": w.sha.hexdigest(), "cheie": amprenta_cheie(), "continut": continut,
+                "pg_randuri": pg_randuri, "complet": True, "versiune": 2}
+    with open(cale[:-len(".tar.gz.enc")] + ".json", "w") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    if progres:
+        progres(70, t("criptată și scrisa local"))
+    return manifest
+
+
+def _arhiveaza(w, data_dir, fete, continut):
+    """Scrie tar.gz-ul in flux in `w`; completeaza `continut`, intoarce randurile din PG."""
+    with tarfile.open(fileobj=w, mode="w|gz") as tar:
         for rel in FISIERE + DIRECTOARE + (FETE if fete else []):
             if rel=='semantic-feedback':
                 continue  # copiat cu snapshotul PostgreSQL, nu separat de verdicte
@@ -263,29 +392,11 @@ def creeaza(dest_dir=None, fete=None, data_dir=None, progres=None):
         # dump-ul PostgreSQL: orice eroare OPRESTE copia (creeaza arunca -> ruleaza nu mai
         # roteste peste copiile bune si marcheaza ok:False) — o arhiva fara baza relationala
         # nu trebuie sa para reusita
-        pg_randuri = _dump_pg_in_tar(tar)
+        pg_randuri = _dump_pg_in_tar(tar, tmp_dir=data_dir)
         if pg_randuri.get('semantic_feedback'):
             continut.append('semantic-feedback')
         continut += [_pg_arcname(tb) for tb in pg_randuri]
-        if progres:
-            progres(40, t("arhiva construita"))
-    clar = buf.getvalue()
-    sha = hashlib.sha256(clar).hexdigest()
-    cript = Fernet(cheie().encode()).encrypt(clar)
-    cale = os.path.join(dest_dir, nume)
-    tmp = cale + ".part"
-    with open(tmp, "wb") as f:
-        f.write(cript)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, cale)
-    manifest = {"fisier": nume, "creat": stamp, "octeti": len(cript), "octeti_clar": len(clar),
-                "sha256_clar": sha, "cheie": amprenta_cheie(), "continut": continut,
-                "pg_randuri": pg_randuri, "complet": True, "versiune": 1}
-    with open(cale[:-len(".tar.gz.enc")] + ".json", "w") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
-    if progres:
-        progres(70, t("criptată și scrisa local"))
-    return manifest
+    return pg_randuri
 
 
 def lista(dest_dir=None):
@@ -353,10 +464,18 @@ def restaureaza(cale, k, dest_dir, manifest=None):
     """Decripteaza si despacheteaza o copie in dest_dir (un director GOL sau data/ cu
     serviciile oprite). Verifica SHA-256 fata de manifest daca e dat. Intoarce lista."""
     from cryptography.fernet import Fernet, InvalidToken
+    try:
+        fernet = Fernet((k or "").strip().encode())
+    except ValueError:
+        raise ValueError(t("cheie greșită sau fișier corupt"))
+    with open(cale, "rb") as f:
+        if f.read(len(MAGIC_V2)) == MAGIC_V2:
+            return _restaureaza_v2(cale, fernet, dest_dir, manifest)
+    # versiunea 1: un singur jeton Fernet, refacut integral in memorie
     with open(cale, "rb") as f:
         cript = f.read()
     try:
-        clar = Fernet((k or "").strip().encode()).decrypt(cript)
+        clar = fernet.decrypt(cript)
     except (InvalidToken, ValueError):
         raise ValueError(t("cheie greșită sau fișier corupt"))
     if manifest and manifest.get("sha256_clar") and hashlib.sha256(clar).hexdigest() != manifest["sha256_clar"]:
@@ -365,10 +484,38 @@ def restaureaza(cale, k, dest_dir, manifest=None):
     out = []
     with tarfile.open(fileobj=io.BytesIO(clar), mode="r:gz") as tar:
         for m in tar.getmembers():
-            if m.name.startswith("/") or ".." in m.name.split("/"):
-                raise ValueError(t("cale periculoasă în arhiva: {cale}", cale=m.name))
+            _sigur(m)
         tar.extractall(dest_dir, filter="data")
         out = [m.name for m in tar.getmembers() if m.isfile()]
+    return out
+
+
+def _sigur(m):
+    if m.name.startswith("/") or ".." in m.name.split("/"):
+        raise ValueError(t("cale periculoasă în arhiva: {cale}", cale=m.name))
+
+
+def _restaureaza_v2(cale, fernet, dest_dir, manifest):
+    """Doua treceri in flux: intai verifica TOATA copia (bucatile, finalul, SHA-256 fata de
+    manifest) fara sa scrie nimic — o copie corupta nu lasa jumatate de data/ suprascris —,
+    apoi despacheteaza membru cu membru."""
+    with open(cale, "rb") as f:
+        f.seek(len(MAGIC_V2))
+        r = _CitireCriptata(f, fernet)
+        while r.read(BUCATA):
+            pass
+    if manifest and manifest.get("sha256_clar") and r.sha.hexdigest() != manifest["sha256_clar"]:
+        raise ValueError(t("conținutul nu corespunde manifestului (sha256)"))
+    os.makedirs(dest_dir, exist_ok=True)
+    out = []
+    with open(cale, "rb") as f:
+        f.seek(len(MAGIC_V2))
+        with tarfile.open(fileobj=_CitireCriptata(f, fernet), mode="r|gz") as tar:
+            for m in tar:
+                _sigur(m)
+                tar.extract(m, dest_dir, filter="data")
+                if m.isfile():
+                    out.append(m.name)
     return out
 
 

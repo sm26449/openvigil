@@ -808,7 +808,7 @@ All from the Recordings tab (`app/analiza.py`, `app/routes_analiza.py`), on the 
   other data — to be used, it must be remounted rw (or another disk), a decision to make
   separately; Settings shows whether the directory exists and is writable.
 - **Encrypted nightly copy** (Settings → Tools; `app/backup_nocturn.py`): daily at
-  `backup_ora`, an encrypted tar.gz (Fernet, key from `data/backup_key`, 0600) with everything that
+  `backup_ora`, a tar.gz encrypted in 8 MB chunks (Fernet, key from `data/backup_key`, 0600; built as a stream, without holding the backup in memory) with everything that
   cannot be rebuilt: the configuration, accounts, rules, incidents, case files, the mode, the map,
   the event log and the segment fingerprints (one consistent PostgreSQL snapshot), the face
   library (people + embeddings, without the downloadable models), the audit, the session key

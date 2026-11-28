@@ -545,6 +545,7 @@
   "channel lipsa": "channel missing",
   "Chat ID": "Chat ID",
   "cheie greșită sau fișier corupt": "wrong key or corrupted file",
+  "copia e incompletă sau are bucăți lipsă": "the backup is incomplete or has missing chunks",
   "chenar invalid": "invalid box",
   "chenar în afara cadrului sau clasă necunoscută": "box outside the frame or unknown class",
   "Chenare": "Boxes",
@@ -2862,5 +2863,7 @@
   "Închizi calibrarea fără să salvezi punctele puse?": "Close the calibration without saving the points you placed?",
   "De la tastatură: săgețile mută ținta (Shift = pas mare), Enter pe „+ Colț la țintă” pune colțul.": "With the keyboard: the arrow keys move the target (Shift = big step), Enter on “+ Corner at target” places the corner.",
   "⚠ INCIDENT CRITIC nou în triaj": "⚠ New CRITICAL INCIDENT in triage",
-  "Deschide triajul": "Open triage"
+  "Deschide triajul": "Open triage",
+  "✅ Codarea video pe placa (NVENC) merge din nou.": "✅ Video encoding on the GPU (NVENC) works again.",
+  "⚠️ Codarea video pe placa (NVENC) nu merge: HD-ul, redarea și exporturile trec pe procesor (mult mai lent), iar masca de confidențialitate nu se aplică în HD și la redare. Verifică driverul NVIDIA.": "⚠️ Video encoding on the GPU (NVENC) is not working: HD, playback and exports fall back to the CPU (much slower), and the privacy mask is not applied in HD and playback. Check the NVIDIA driver."
 }

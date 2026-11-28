@@ -803,7 +803,7 @@ Toate din tabul Inregistrari (`app/analiza.py`, `app/routes_analiza.py`), pe cam
   alte date — ca sa fie folosit, trebuie remontat rw (sau alt disc), decizie de luat
   separat; Setarile arata daca directorul exista si se poate scrie.
 - **Copia nocturna criptata** (Setari → Unelte; `app/backup_nocturn.py`): zilnic la
-  `backup_ora`, un tar.gz criptat (Fernet, cheia din `data/backup_key`, 0600) cu tot ce nu
+  `backup_ora`, un tar.gz criptat pe bucăți de 8 MB (Fernet, cheia din `data/backup_key`, 0600; construit în flux, fără să țină copia în memorie) cu tot ce nu
   se poate reface: configuratia, conturile, regulile, incidentele, dosarele, modul, harta,
   jurnalul de evenimente si amprentele segmentelor (un snapshot PostgreSQL consistent), biblioteca
   de fete (persoane + embeddings, fara modelele descarcabile), audit, cheia de sesiune si

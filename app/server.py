@@ -343,6 +343,39 @@ def detect_hwaccel():
 
 HW = detect_hwaccel()
 logare.info(f"[server] hwaccel GPU (h264_nvenc): {'DA' if HW else 'NU (CPU/libx264)'}")
+# o placa NVIDIA e vizibila in container: fara NVENC aici e o defectiune, nu o instalare fara GPU
+GPU_PREZENT = os.path.exists("/dev/nvidiactl")
+
+
+def hw():
+    """NVENC merge acum? Rutele o citesc la fiecare cerere: `from server import HW` ar ingheta
+    valoarea de la import, iar _veghe_hw o schimba cand driverul apare sau cade."""
+    return HW
+
+
+def _veghe_hw():
+    """Proba NVENC se repeta: la pornirea masinii driverul poate fi inca nepregatit, iar un
+    update de driver il poate rupe cu web-ul pornit. Fara ea, HD-ul, redarea si exporturile ar
+    ramane pe libx264 (~2 nuclee pe flux nativ) pana la urmatoarea repornire. La 2 min cat lipseste,
+    la 30 min cat merge; cu placa prezenta, alerta dupa 3 probe picate la rand, inchisa la revenire."""
+    global HW
+    picate, alertat = 0, False
+    while True:
+        time.sleep(1800 if HW else 120)
+        nou = detect_hwaccel()
+        if nou != HW:
+            HW = nou
+            logare.info(f"[server] hwaccel GPU (h264_nvenc): {'DA' if HW else 'NU (CPU/libx264)'}")
+        if not GPU_PREZENT:
+            continue
+        picate = 0 if nou else picate + 1
+        if (picate == 3 and not alertat) or (nou and alertat):
+            alertat = not nou
+            import escaladare
+            text = (t("✅ Codarea video pe placa (NVENC) merge din nou.") if nou else
+                    t("⚠️ Codarea video pe placa (NVENC) nu merge: HD-ul, redarea și exporturile trec pe procesor (mult mai lent), iar masca de confidențialitate nu se aplică în HD și la redare. Verifică driverul NVIDIA."))
+            escaladare.alerta("nvr_video_gpu", text, episod="video-gpu", rezolvat=nou,
+                              revenire="nvr_video_gpu_revenit", key="video-gpu")
 
 
 def isapi(path, method="GET", data=None, cam=None):
@@ -881,6 +914,8 @@ def sanatate():
     si de bataia de inima catre systemd."""
     out = {"go2rtc": False, "jurnal": False, "inregistrare": None,
            "blocat": record.blocat(),    # directorul de inregistrari nu se poate scrie
+           # NVENC (None = fara placa NVIDIA); nu intra in „ok”: fara el merge totul, mai incet
+           "video_gpu": HW if GPU_PREZENT else None,
            "versiune": C.VERSIUNE}
     try:
         out["go2rtc"] = requests.get(f"{C.GO2RTC_API}/api/streams", timeout=4).ok
@@ -1273,6 +1308,7 @@ def main():
     # verdictele date pe Telegram ajung si in triaj (idempotent; cele noi trec direct, din
     # detectie_feedback.verdict — asta recupereaza ce s-a apasat cand webul era oprit)
     __import__("threading").Thread(target=_reaplica_verdicte, daemon=True, name="verdicte-triaj").start()
+    __import__("threading").Thread(target=_veghe_hw, daemon=True, name="veghe-nvenc").start()
     backup_nocturn.start()    # copia criptata zilnica la backup_ora (+ trimitere externa)
     import digest
     digest.start()            # rezumatul zilei pe Telegram, la digest_ora (daca e pornit)

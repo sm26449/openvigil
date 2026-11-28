@@ -23,7 +23,7 @@ import logare
 import masca
 import record
 from i18n import t
-from server import (HW, ROOT, _build_clip, _cam_entry, _ts, _visible_ids,
+from server import (hw, ROOT, _build_clip, _cam_entry, _ts, _visible_ids,
                     ai_token, current_user, get_cameras, go2rtc_src, hik_rtsp,
                     isapi, nvr_history_cam, register_stream, render_clip,
                     resolve_camera, strip_ns)
@@ -335,7 +335,7 @@ def api_play():
     # decodare+reincodare merge la ~2.5x fata de timpul real, deci fara GPU limitam la 2x;
     # cu NVDEC merg fluid si 4x si 8x (vezi gen_go2rtc.py). `speed` = sufixul template-ului.
     speed = {"0.5": "05", "2": "2", "4": "4", "8": "8"}.get(request.args.get("speed", "1"), "")
-    if speed in ("4", "8") and not HW:
+    if speed in ("4", "8") and not hw():
         speed = "2"
     # Nu putem fi inregistrat viitorul. Fara verificarea asta, un clic pe banda dupa ora
     # curenta cadea pe ramura NVR si intorcea un flux gol, adica un player care se invarte
@@ -349,11 +349,11 @@ def api_play():
             name = f"pb{ch}_{start}_{speed or 1}{hsuf}"
             # masca de confidentialitate: template-ul propriu al camerei (m<id>[s<viteza>]),
             # la rezolutie nativa (vezi masca.py)
-            mascata = HW and masca.rects(ext)
+            mascata = hw() and masca.rects(ext)
             parts = [f"ffmpeg:{lst}",
-                     f"input=vodcat{'n' if HW else ''}{speed}",
+                     f"input=vodcat{'n' if hw() else ''}{speed}",
                      (f"video=m{ch}{'s' + speed if speed else ''}" if mascata
-                      else f"video={'h264n' if HW else 'h264'}{speed}")]
+                      else f"video={'h264n' if hw() else 'h264'}{speed}")]
             if has_mic and not speed:       # la alta viteza sunetul nu ajuta cu nimic
                 parts.append("audio=aac")
             h = C.PLAYBACK_HEIGHT if height is None else height
