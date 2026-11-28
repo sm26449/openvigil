@@ -84,6 +84,20 @@ class _ScriereCriptata:
         self.f.write(struct.pack(">I", len(jeton)))
         self.f.write(jeton)
         self.n += 1
+        if self.n % 8 == 0:
+            self._elibereaza_cache()
+
+    def _elibereaza_cache(self):
+        """Copia (~3,5 GB) nu se mai citeste dupa scriere: o scoatem din cache-ul de fisiere pe masura
+        ce o scriem, altfel ar alunga din memorie ce chiar se foloseste (vectorii bazei, pozele
+        recente) — pe o masina de 32 GB, cautarea semantica ar ramane rece dupa fiecare copie."""
+        try:
+            self.f.flush()
+            fd = self.f.fileno()
+            os.fdatasync(fd)
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        except (AttributeError, OSError, ValueError):
+            pass                         # fisier fara descriptor (teste) sau sistem fara fadvise
 
     def inchide(self):
         self._bucata(bytes(self.buf), True)

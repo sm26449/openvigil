@@ -13,7 +13,10 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   copia), iar tabelele bazei trec prin fișiere temporare din `DATA_DIR` (criptat), nu din `/tmp`.
   Formatul copiei e nou (versiunea 2: fiecare bucată poartă indexul și marcajul de final, deci
   o bucată lipsă, mutată sau o copie tăiată e refuzată înainte să se scrie ceva); copiile vechi
-  se refac în continuare cu `scripts/restaureaza-backup.py`.
+  se refac în continuare cu `scripts/restaureaza-backup.py`. Măsurat pe o copie reală de 2,66 GB
+  (cu toți vectorii): 153 MB de memorie la creare, 379 MB la refacere, toate tabelele identice.
+  Copia scrisă iese din cache-ul de fișiere pe măsură ce se scrie, ca să nu alunge din memorie
+  vectorii bazei.
 - **Codarea video pe placă (NVENC) se reverifică.** Proba se făcea o singură dată, la pornirea
   `web`: dacă driverul nu era gata (pornirea mașinii) sau cădea după un update, HD-ul, redarea și
   exporturile rămâneau pe procesor până la următoarea repornire. Acum se reia la 2 minute cât
