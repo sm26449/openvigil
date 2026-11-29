@@ -50,11 +50,17 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   (`WEB_MEM`, `AI_MEM`, `DB_MEM`, `RECORD_MEM`, `GO2RTC_MEM`; implicit fără plafon), cu valorile
   pentru o mașină de 32 GB în `.env.example` (plafon doar pe `web` și `ai`: pe bază și pe
   înregistrare plafonul ar strânge cache-ul de fișiere de care depind).
-- **Lucrările grele cedează procesorul.** Exportul, clipurile, time-lapse-ul și antrenarea rulează
-  acum cu prioritate scăzută (`nice`/`ionice`) și cu plafon de fire (`OPENVIGIL_JOB_FIRE`,
-  implicit jumătate din nuclee, cel mult 4); înainte un export cu filigran lua toate nucleele și
-  urmărirea rămânea în urmă. Exportul cu filigran sau mască decodează pe placă (măsurat: de ~7 ori
-  mai puțin procesor și de 2 ori mai repede); filtrele rămân pe procesor, ca înainte.
+- **Lucrările grele cedează procesorul.** Între servicii decid ponderile din Compose
+  (`cpu_shares`: urmărirea, înregistrarea și go2rtc de 3 ori înaintea lui `web`, unde rulează
+  exporturile; reglabile din `.env`); în interiorul unui serviciu, exportul, clipurile,
+  time-lapse-ul și antrenarea rulează cu `nice` și cu plafon de fire (`OPENVIGIL_JOB_FIRE`, implicit
+  jumătate din nuclee, cel mult 4), iar extragerile de cadre ale time-lapse-urilor au un buget
+  comun, cu un fir fiecare. (`ionice` se aplică doar pe planificatoarele de disc care îl respectă,
+  ex. bfq.) Înainte un export cu filigran lua toate nucleele și urmărirea rămânea în urmă.
+  Exportul cu filigran sau mască decodează pe placă (măsurat: de ~7 ori mai puțin procesor și de
+  2 ori mai repede); filtrele rămân pe procesor, ca înainte. La lipsă de memorie, aceste lucrări
+  mor primele (`choom` +500), nu serviciul care le-a pornit. Ordinea pe servicii
+  (`oom_score_adj`) se poate pune pe 0 din `.env` pe Docker fără privilegii.
 - **Antrenarea își face loc pe placă.** Înainte de pornire descarcă modelul de descriere (VLM, ~7 GB),
   care nu se mai încarcă până se termină antrenarea, și refuză clar dacă tot nu sunt ~6 GB liberi
   (înainte pornea și putea pica la mijloc cu „CUDA out of memory”).

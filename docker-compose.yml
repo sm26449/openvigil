@@ -52,9 +52,15 @@ services:
         OPENVIGIL_VERSION: ${OPENVIGIL_BUILD_VERSION:-dev}
     command: go2rtc
     # memoria: plafon optional din .env (0 = fara); ordinea la epuizare (oom_score_adj): web
-    # primul, ai, db, iar record si go2rtc ultimele — inregistrarea trebuie sa supravietuiasca
+    # primul, ai, db, iar record si go2rtc ultimele — inregistrarea trebuie sa supravietuiasca.
+    # Docker fara privilegii (rootless, LXC) poate refuza valorile negative: OOM_ADJ_INREGISTRARE=0
+    # si OOM_ADJ_DB=0 in .env.
+    # cpu_shares: ponderea la procesor cand nucleele nu ajung (1024 = ponderea implicita a oricarui
+    # container): urmarirea, inregistrarea si go2rtc inaintea lui web, unde ruleaza exporturile —
+    # `nice` din interiorul unui container nu ajunge la celelalte (revizia R-04)
     mem_limit: ${GO2RTC_MEM:-0}
-    oom_score_adj: -500
+    oom_score_adj: ${OOM_ADJ_INREGISTRARE:--500}
+    cpu_shares: ${GO2RTC_CPU:-3072}
     environment:
       TZ: ${TZ:-UTC}
       # runtime-ul Go foloseste implicit toate nucleele (56 pe o statie): planificatorul si
@@ -73,6 +79,7 @@ services:
     command: web
     mem_limit: ${WEB_MEM:-0}
     oom_score_adj: 300
+    cpu_shares: ${WEB_CPU:-512}
     depends_on:
       go2rtc:
         condition: service_healthy
@@ -89,7 +96,8 @@ services:
     <<: *openvigil
     command: record
     mem_limit: ${RECORD_MEM:-0}
-    oom_score_adj: -500
+    oom_score_adj: ${OOM_ADJ_INREGISTRARE:--500}
+    cpu_shares: ${RECORD_CPU:-3072}
     environment:
       TZ: ${TZ:-UTC}
       OPENVIGIL_HEARTBEAT: /opt/openvigil/data/.heartbeat-record
@@ -111,6 +119,7 @@ services:
     command: ai
     mem_limit: ${AI_MEM:-0}
     oom_score_adj: 0
+    cpu_shares: ${AI_CPU:-3072}
     # dataloader-ele PyTorch (antrenament, evaluare) trec loturile prin /dev/shm; cei 64 MB
     # impliciti ai Docker dau „unable to allocate shared memory” la primul lot
     shm_size: "2gb"
@@ -148,7 +157,8 @@ services:
     # dau „could not resize shared memory segment” pe scanarile mari
     shm_size: "512mb"
     mem_limit: ${DB_MEM:-0}
-    oom_score_adj: -300
+    oom_score_adj: ${OOM_ADJ_DB:--300}
+    cpu_shares: ${DB_CPU:-1024}
     environment:
       POSTGRES_DB: ${PG_DB:-openvigil}
       POSTGRES_USER: ${PG_USER:-openvigil}

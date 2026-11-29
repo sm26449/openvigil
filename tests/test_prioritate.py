@@ -29,3 +29,24 @@ def test_ffmpeg_fire_pe_intrari_si_iesire(monkeypatch):
             assert out[i - 2:i] == ["-threads", "3"]
     assert cmd[0] == "ffmpeg" and len(cmd) == 13          # nu modifica pe loc
     assert prioritate.ffmpeg(["rsync", "a", "b"]) == ["rsync", "a", "b"]
+
+
+def test_ffmpeg_plafon_pe_comanda(monkeypatch):
+    monkeypatch.setattr(prioritate, "prefix", lambda: [])
+    out = prioritate.ffmpeg(["ffmpeg", "-i", "a.mp4", "o.jpg"], fire_cmd=1)
+    assert out == ["ffmpeg", "-filter_threads", "1", "-threads", "1", "-i", "a.mp4", "-threads", "1", "o.jpg"]
+
+
+def test_prefix_coboara_scorul_oom_al_lucrarii(monkeypatch):
+    monkeypatch.setattr(prioritate.shutil, "which", lambda b: "/usr/bin/" + b)
+    p = prioritate.prefix()
+    assert p[:4] == ["choom", "-n", "500", "--"] and "nice" in p
+
+
+def test_bugetul_comun_de_extrageri(monkeypatch):
+    monkeypatch.setenv("OPENVIGIL_JOB_FIRE", "2")
+    monkeypatch.setattr(prioritate, "_locuri", None)
+    s = prioritate.loc()
+    assert prioritate.loc() is s and s.acquire(blocking=False) and s.acquire(blocking=False)
+    assert not s.acquire(blocking=False)
+    s.release(); s.release()

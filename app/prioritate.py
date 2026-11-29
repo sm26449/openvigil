@@ -12,8 +12,10 @@ singura formula pentru OpenMP/MKL, sesiunile ONNX si torch cand un model cade pe
 """
 import os
 import shutil
+import threading
 
 NICE = 10
+OOM_ADJ = 500     # copiii grei mor primii la lipsa de memorie, nu serviciul care i-a pornit
 
 
 def _plafon(var):
@@ -35,8 +37,16 @@ def fire_ai():
 
 
 def prefix():
-    """Prefixul de comanda pentru un proces in fundal: nice + ionice, cand exista."""
+    """Prefixul de comanda pentru un proces in fundal, cu ce exista in imagine:
+    - `choom` +500: la lipsa de memorie (in plafonul serviciului sau global) moare intai lucrarea,
+      nu `web` / `ai` care au pornit-o (revizia R-05; cresterea scorului nu cere privilegii);
+    - `nice` 10: cedeaza procesorul celorlalte procese din ACELASI container (intre containere
+      decid ponderile `cpu_shares` din Compose);
+    - `ionice` best-effort 7: are efect doar pe planificatoarele care il respecta (bfq), nu pe
+      mq-deadline / none."""
     out = []
+    if shutil.which("choom"):
+        out += ["choom", "-n", str(OOM_ADJ), "--"]
     if shutil.which("nice"):
         out += ["nice", "-n", str(NICE)]
     if shutil.which("ionice"):
@@ -44,13 +54,28 @@ def prefix():
     return out
 
 
-def ffmpeg(cmd):
+_locuri = None
+_locuri_lock = threading.Lock()
+
+
+def loc():
+    """Un loc din bugetul comun de procese ffmpeg scurte ale serviciului (ex. extragerile de cadre
+    ale time-lapse-ului): cel mult fire() deodata, oricate joburi ar rula (revizia R-04)."""
+    global _locuri
+    with _locuri_lock:
+        if _locuri is None:
+            _locuri = threading.BoundedSemaphore(fire())
+    return _locuri
+
+
+def ffmpeg(cmd, fire_cmd=None):
     """Comanda ffmpeg data, cu plafon de fire (decodare, filtre, codare) si prioritate scazuta.
-    `cmd` incepe cu "ffmpeg" si se termina cu fisierul de iesire; nu se modifica pe loc."""
+    `cmd` incepe cu "ffmpeg" si se termina cu fisierul de iesire; nu se modifica pe loc.
+    `fire_cmd`: alt plafon pentru comanda asta (ex. 1 la extragerea unui singur cadru)."""
     cmd = list(cmd)
     if not cmd or os.path.basename(cmd[0]) != "ffmpeg":
         return cmd
-    n = str(fire())
+    n = str(fire_cmd or fire())
     out = [cmd[0], "-filter_threads", n]
     for a in cmd[1:-1]:
         if a == "-i":
