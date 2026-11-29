@@ -87,3 +87,20 @@ def test_web_cazut_ocolit_spre_spool(monkeypatch):
         time.sleep(0.05)
     assert spool == ["e0", "e1", "e2", "e3"] and incercari == ["e0"]   # o singura asteptare
     monkeypatch.setattr(ai_main, "_web_jos_pana", 0.0)
+
+
+def test_cat_exista_spool_evenimentele_noi_merg_tot_acolo(monkeypatch, tmp_path):
+    """Ordinea: dupa revenirea web, un eveniment nou nu trece inaintea celor din spool (T-10)."""
+    spool, trimise = [], []
+    f = tmp_path / "spool.jsonl"
+    f.write_text("{}\n")
+    monkeypatch.setattr(ai_main, "SPOOL_FILE", str(f))
+    monkeypatch.setattr(ai_main, "_spool_add", lambda p: spool.append(p["tip"]))
+    monkeypatch.setattr(ai_main, "_trimite", lambda p, timeout=5: (trimise.append(p["tip"]), True)[1])
+    monkeypatch.setattr(ai_main, "_web_jos_pana", 0.0)
+    ai_main.emit("nou", 1, {})
+    for _ in range(50):
+        if spool:
+            break
+        time.sleep(0.05)
+    assert spool == ["nou"] and trimise == []

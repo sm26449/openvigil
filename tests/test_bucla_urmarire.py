@@ -359,7 +359,9 @@ def test_cititoare_lente_si_fara_cadre(monkeypatch, tmp_path):
     a.ritm, a._t, a._creat = 0.7, 1000.0, 0.0
     b.ritm, b._t, b._creat = 1.0, 1000.0 - ai_track.FARA_CADRE_S - 1, 0.0
     loop.readers = {1: a, 2: b}
-    assert loop.cititoare(now=1000.0) == {"cititoare_lente": {1: 0.7}, "fara_cadre": [2]}
+    assert loop.cititoare(now=1000.0) == {"cititoare_lente": {1: 0.7}, "fara_cadre": [2], "ritm_necunoscut": []}
+    a.ritm = None                                            # da cadre, dar fara marcaje de timp
+    assert loop.cititoare(now=1000.0)["ritm_necunoscut"] == [1]
 
 
 def test_cititoarele_lente_alerteaza_o_data_si_revin(monkeypatch):

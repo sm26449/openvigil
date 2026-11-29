@@ -349,7 +349,11 @@ def _veghe_hw():
     ocupata nu muta tot pe CPU); revenirea, una reusita. Cu placa prezenta (reevaluat la fiecare
     proba), alerta dupa 3 probe picate la rand, inchisa la revenire. Bucla nu moare la o eroare."""
     global HW, GPU_PREZENT
-    picate, alertat = 0, False
+    import store
+    stare_f = os.path.join(ROOT, "data", "video_gpu.json")
+    # episodul alertei supravietuieste repornirii web: altfel o revenire dupa repornire nu-l inchidea (R-08)
+    alertat = bool((store.load_json(stare_f, {}) or {}).get("alertat"))
+    picate = 0
     while True:
         try:
             time.sleep(1800 if HW else 120)
@@ -360,10 +364,17 @@ def _veghe_hw():
             if nou != HW:
                 HW = nou
                 logare.info(f"[server] hwaccel GPU (h264_nvenc): {'DA' if HW else 'NU (CPU/libx264)'}")
+                # camerele mascate au fluxul Live/urmarire ales la generare (m<id> pe placa, mc<id> pe
+                # procesor): fara regenerare ar ramane fara imagine pana la o repornire (T-07).
+                # reload_streams reporneste go2rtc doar daca configuratia chiar s-a schimbat.
+                if any(masca.rects(c) for c in load_ext()):
+                    logare.info("[server] NVENC s-a schimbat si exista camere mascate: regenerez go2rtc")
+                    reload_streams()
             if not GPU_PREZENT:
                 continue
             if (picate == 3 and not alertat) or (merge and alertat):
                 alertat = not merge
+                store.atomic_write_json(stare_f, {"alertat": alertat, "la": time.time()})
                 import escaladare
                 text = (t("✅ Codarea video pe placa (NVENC) merge din nou.") if merge else
                         t("⚠️ Codarea video pe placa (NVENC) nu merge: HD-ul, redarea și exporturile trec pe procesor (mult mai lent, redarea cel mult 2×). Verifică driverul NVIDIA."))
@@ -902,11 +913,16 @@ def render_clip(ch, start, end, out_path, wm=False, job=None):
                ["-rtsp_transport", "tcp", "-i", hik_rtsp(hist, start, end)]
                + vcodec + ["-t", str(int(t1 - t0)), out_path])
     rc, err, expirat = _run_ffmpeg(cmd, durata=t1 - t0, timeout=(t1 - t0) * 2 + 120, job=job)
-    if rc != 0 and not expirat and hw_dec and not (job is not None and job.anulat):
-        # decodorul de pe placa n-a pornit (driver, sesiuni NVDEC epuizate): aceeasi comanda,
-        # decodata pe procesor, o singura data — nu un export ratat (revizia R-08)
-        logare.info(f"[export] decodarea pe placa a esuat, reiau pe procesor: {err[-120:]}")
+    if (rc != 0 and not expirat and hw_dec and not (job is not None and job.anulat)
+            and re.search(r"cuda|nvdec|cuvid|nvenc|hwaccel|hw_device|No device", err, re.I)):
+        # placa n-a pornit (driver, sesiuni NVDEC/NVENC epuizate): aceeasi comanda, decodata SI
+        # codata pe procesor, o singura data — nu un export ratat. Doar la o eroare a placii: un
+        # interval fara inregistrare sau un disc plin nu se mai ruleaza de doua ori (R-08, T-08)
+        logare.info(f"[export] placa a esuat, reiau pe procesor: {err[-120:]}")
         cmd = [x for i, x in enumerate(cmd) if not (x == "-hwaccel" or (i and cmd[i - 1] == "-hwaccel"))]
+        if "h264_nvenc" in cmd:
+            i = cmd.index("h264_nvenc")
+            cmd[i - 1:i + 5] = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"]
         rc, err, expirat = _run_ffmpeg(cmd, durata=t1 - t0, timeout=(t1 - t0) * 2 + 120, job=job)
     if expirat:
         return False, "export esuat: timeout"

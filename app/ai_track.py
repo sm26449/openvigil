@@ -366,17 +366,21 @@ class BatchLoop(threading.Thread):
         self.pornita = False               # modelul incarcat, bucla in lucru (nu „blocata” la pornire)
 
     def cititoare(self, now=None):
-        """{cititoare_lente: {cam: ritm}, fara_cadre: [cam]} pentru /health: cititoarele care
-        decodeaza mai incet decat curge fluxul si camerele urmarite fara niciun cadru de
-        FARA_CADRE_S (cititor blocat sau flux oprit)."""
+        """{cititoare_lente: {cam: ritm}, fara_cadre: [cam], ritm_necunoscut: [cam]} pentru /health:
+        cititoarele care decodeaza mai incet decat curge fluxul, camerele urmarite fara niciun cadru
+        de FARA_CADRE_S (cititor blocat sau flux oprit) si cele care dau cadre, dar al caror ritm nu
+        se poate masura (flux fara marcaje de timp): pentru ele alerta de ritm nu stie nimic — nu
+        inseamna „bine” (revizia R-11)."""
         now = time.monotonic() if now is None else now
-        lente, fara = {}, []
+        lente, fara, necunoscut = {}, [], []
         for c, r in list(self.readers.items()):
             if r.ritm is not None and r.ritm < RITM_MIN:
                 lente[c] = r.ritm
             if now - max(r._t, r._creat) > FARA_CADRE_S:
                 fara.append(c)
-        return {"cititoare_lente": lente, "fara_cadre": sorted(fara)}
+            elif r.ritm is None and now - r._creat > 3 * RITM_FEREASTRA_S:
+                necunoscut.append(c)
+        return {"cititoare_lente": lente, "fara_cadre": sorted(fara), "ritm_necunoscut": sorted(necunoscut)}
 
     def progres(self, now=None):
         """{tura_varsta_s, scena_blocata_s, scena_erori, pornire}: de cand n-a mai terminat bucla

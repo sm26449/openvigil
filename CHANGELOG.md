@@ -33,17 +33,21 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   evenimentul aflat chiar în trimitere trec în spool (un eventual duplicat îl elimină `_eid`).
   Spool-ul rămas dintr-o viață anterioară se livrează de la pornire, nu abia la următorul eșec.
   Cât timp `web` nu răspunde, evenimentele noi merg direct în spool în loc să aștepte câte 5 s
-  fiecare.
+  fiecare. Cât timp există spool, și evenimentele noi merg acolo, ca ordinea să se păstreze după
+  revenirea `web`; la oprire nu se mai pierde nici evenimentul scos din coadă chiar atunci.
 - **Camera cu mască merge și fără NVENC în grila Live și în urmărire** (înainte doar HD-ul și
   redarea aveau varianta pe procesor): sursa fluxului se alege la generarea configurației go2rtc,
-  după o probă NVENC.
+  după o probă NVENC; când NVENC cade sau revine cu `web` pornit și există camere mascate,
+  configurația se regenerează (go2rtc repornește doar dacă s-a schimbat).
 - **Proba NVENC mai robustă:** trecerea pe procesor cere 2 probe picate la rând, prezența plăcii se
-  reevaluează, iar veghea nu mai moare la o eroare. Un export a cărui decodare pe placă nu pornește
-  se reia o dată pe procesor, în loc să eșueze.
+  reevaluează, iar veghea nu mai moare la o eroare; episodul alertei se păstrează peste repornirea
+  `web`. Un export la care placa nu pornește (eroare CUDA/NVDEC/NVENC) se reia o dată, decodat și
+  codat pe procesor; celelalte erori (interval gol, disc plin) nu mai rulează exportul de două ori.
 - **Exportul cu filigran sau mască iese mereu `yuv420p` cu interval limitat**, ca înainte de
   decodarea pe placă (din surse full-range ieșea `yuvj420p`, spălăcit în unele playere).
 - **Alertă pentru o cameră din care urmărirea nu mai primește imagine**, deși camera răspunde
-  (episodul `fara-cadre` al alertei de urmărire; camerele căzute au alerta lor).
+  (episodul `fara-cadre` al alertei de urmărire; camerele căzute au alerta lor). `/health` din `ai`
+  arată și camerele al căror ritm nu se poate măsura (`ritm_necunoscut`: flux fără marcaje de timp).
 - Descrierea cu VLM ia modelul sub același lacăt sub care îl descarcă antrenarea; `/health` din `ai`
   arată ora ultimei reconcilieri semantice (completă / recentă); o cameră mascată are un singur nume
   de flux pentru orice treaptă cerută; mărimea înregistrărilor din Setări nu mai arată un total

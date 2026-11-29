@@ -289,8 +289,11 @@ def _la_oprire(sig, _frame):
     web-ul il deduplica dupa `_eid`."""
     _oprire.set()
     try:
-        zbor = _in_zbor
+        # intai coada, abia apoi evenimentul in zbor: unul scos din coada chiar acum de ai-emit e
+        # fie deja in _in_zbor (il luam aici), fie ai-emit vede _oprire si il pune singur in spool
+        # (revizia 3, T-03); un duplicat il elimina `_eid`
         n = _goleste_coada()
+        zbor = _in_zbor
         if zbor is not None:
             _spool_add(zbor)
             n += 1
@@ -306,9 +309,14 @@ def _emitator():
         payload = _emit_coada.get()
         _in_zbor = payload
         try:
+            if _oprire.is_set():
+                _spool_add(payload)        # oprire in curs: nu mai incepem un POST
+                continue
             # web-ul tocmai n-a raspuns: nu mai asteptam cate 5 s pe fiecare eveniment (5000 in
-            # coada = ore), le trecem direct pe disc; spool-ul reincearca la 15 s, in ordine
-            if time.monotonic() < _web_jos_pana or not _trimite(payload):
+            # coada = ore), le trecem direct pe disc; spool-ul reincearca la 15 s, in ordine.
+            # Cat exista spool, si cele noi merg tot acolo: altfel, dupa revenirea web, un eveniment
+            # nou ajungea inaintea celor vechi din spool (regulile cu secventa le vedeau inversate, T-10)
+            if time.monotonic() < _web_jos_pana or os.path.exists(SPOOL_FILE) or not _trimite(payload):
                 if time.monotonic() >= _web_jos_pana:
                     _web_jos_pana = time.monotonic() + WEB_JOS_S
                 _spool_add(payload)
