@@ -5,6 +5,21 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+### Reparat
+- **Refacerea dintr-o copie reface și baza de date.** `scripts/restaureaza-backup.py` doar despacheta
+  arhiva (tabelele ar fi ajuns în `data/pg/`, peste directorul bazei) și pica oricum la pornire
+  (nu găsea `config.py`). Acum verifică toată copia, o despachetează separat, creează schema,
+  încarcă tabelele într-o singură tranzacție verificată față de manifest și abia apoi pune
+  fișierele la loc; o eroare înainte de asta lasă instalarea neatinsă. Probat cap-coadă pe o
+  instalare goală cu o copie reală: toate cele 15 tabele, valori identice. Pașii: `docs/operare.md`.
+- **Copia conține și detectorul antrenat local** (`data/yolo11n.pt`, etichetele din
+  `data/finetune`) și exemplele învățate ale „Învață scena”; pozele setului de antrenare, la cerere
+  (Setări → Sistem). Înainte, o instalare refăcută își pierdea detectorul propriu.
+- **O eroare de scriere nu mai lasă o copie „reușită”.** Un disc plin raportat în timpul scrierii
+  era înghițit; acum copia eșuează, iar cea bună de dinainte rămâne. O copie întreruptă de o oprire
+  a serviciului se anunță și se reia la pornire; fișierele parțiale se curăță, manifestul se scrie
+  atomic. O copie cu antet necunoscut e refuzată fără să fie citită în memorie.
+
 ### Schimbat
 - **Copia de noapte se construiește în flux, nu în memorie.** Arhiva întreagă stătea în RAM de
   trei ori (construită, copiată, criptată): pentru o copie de ~2,6 GB, ~20 GB în `web` la ora

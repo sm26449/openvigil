@@ -48,6 +48,14 @@ FISIERE = ["cameras.json", "settings.json", "detect.json", "users.json", "rules.
            "secret_key", "push_vapid.json", "vmd_backup.json", "stream_backup.json"]
 DIRECTOARE = ["plates", "harta", "cases", "semantic-feedback"]  # exemplele umane se pastreaza cu baza
 FETE = ["faces/persons", "faces/embeddings.json", "faces/log.jsonl", "faces/unknown"]
+# Detectorul propriu: modelul activ (antrenat local, ~40 MB) si etichetele puse de om (nu se pot
+# reface). Fara ele, o instalare refacuta isi recapata conturile, dar nu comportamentul detectorului.
+# Pozele setului (sute de MB) doar cu `backup_dataset`; rularile vechi (runs/) nu intra.
+MODEL = ["yolo11n.pt", "finetune/clase.json", "finetune/dataset.yaml", "finetune/nesigure.json",
+         "finetune/labels"]
+DATASET = ["finetune/images"]
+# exemplele invatate din verdicte pentru „Invata scena”, pe camera (cativa MB in total)
+SCENA_INVATATA = ("fundal_invatat.npy", "fundal_invatat.json")
 # Baza de date (events, segmente, jobs, push, marcaje, vectori) e in PostgreSQL din 2.0.0:
 # intra in arhiva ca pg/<tabel>.csv — dump logic prin COPY, fara binare externe (vezi
 # _dump_pg_in_tar); refacerea cu incarca_pg().
@@ -96,12 +104,17 @@ class _ScriereCriptata:
         ce o scriem, altfel ar alunga din memorie ce chiar se foloseste (vectorii bazei, pozele
         recente) — pe o masina de 32 GB, cautarea semantica ar ramane rece dupa fiecare copie."""
         try:
-            self.f.flush()
             fd = self.f.fileno()
-            os.fdatasync(fd)
-            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
         except (AttributeError, OSError, ValueError):
-            pass                         # fisier fara descriptor (teste) sau sistem fara fadvise
+            return                       # fisier fara descriptor (teste)
+        # flush si fdatasync PROPAGA erorile: un disc plin sau o eroare de I/O raportata aici (pe
+        # unele sisteme o singura data) altfel s-ar pierde, iar copia ar iesi „reusita” (revizia R-02)
+        self.f.flush()
+        os.fdatasync(fd)
+        try:
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        except (AttributeError, OSError):
+            pass                         # doar un sfat: lipsa lui nu strica nimic
 
     def inchide(self):
         self._bucata(bytes(self.buf), True)
@@ -280,7 +293,7 @@ def _dump_pg_in_tar(tar, tmp_dir=None):
     return randuri
 
 
-def incarca_pg(dir_sursa):
+def incarca_pg(dir_sursa, asteptat=None):
     """Incarca inapoi in PostgreSQL CSV-urile pg/<tabel>.csv dintr-un director extras de
     restaureaza() (refacere / cutover). ATOMIC: validam toate fisierele INAINTE de orice
     mutatie, apoi TRUNCATE + COPY FROM pentru toate tabelele INTR-O SINGURA TRANZACTIE — un CSV
@@ -350,7 +363,60 @@ def incarca_pg(dir_sursa):
                       "available_at=clock_timestamp() WHERE state='running'")
         for tabel,_,_,_ in incarcari:
             rez[tabel] = c.execute(sql.SQL('SELECT count(*) FROM {}').format(sql.Identifier(tabel))).fetchone()[0]
+        # `asteptat` = pg_randuri din manifest: o diferenta ridica INAINTE de commit (rollback, baza
+        # ramane cum era), nu dupa ce a fost deja inlocuita
+        dif = {tb: (n, rez.get(tb)) for tb, n in (asteptat or {}).items() if rez.get(tb) != n}
+        if dif:
+            raise ValueError(t("rândurile încărcate nu corespund manifestului: {d}", d=dif))
     return rez
+
+
+# modulele care isi creeaza schema in PostgreSQL (fiecare cu MIGRARI proprii): o baza goala le
+# primeste pe toate inainte de import, ca la prima pornire a serviciilor
+_SCHEME = (("jurnal", "_init"), ("marcaje", "_init"), ("cases", "_init"), ("jobs", "_init"),
+           ("probe", "_init"), ("lant", "_init"), ("push", "_init"), ("scorer_fp", "_init"),
+           ("semantic_store", "init"), ("semantic_feedback", "init"))
+
+
+def schema_completa():
+    import importlib
+    for mod, fn in _SCHEME:
+        getattr(importlib.import_module(mod), fn)()
+
+
+def refa(cale, k, data_dir, manifest=None, baza=True, spune=None):
+    """Refacerea COMPLETA a unei instalari dintr-o copie, cu serviciile scriitoare oprite (web, ai,
+    record; baza pornita):
+
+    1. verifica si despacheteaza copia intr-un director nou `<data>/.refacere-<ora>` (nu peste data/;
+       acolo `pg/` s-ar suprapune cu directorul bazei, iar o eroare la mijloc ar lasa jumatate scris);
+    2. creeaza schema in PostgreSQL (o baza goala o primeste ca la prima pornire);
+    3. incarca tabelele intr-o singura tranzactie si compara randurile cu manifestul inainte de commit;
+    4. abia apoi muta fisierele la locul lor (fiecare atomic) si sterge directorul temporar.
+
+    La o eroare inainte de pasul 4, data/ si baza raman cum erau (directorul temporar ramane pentru
+    diagnostic). Intoarce {fisiere, randuri}."""
+    spune = spune or (lambda m: None)
+    staging = os.path.join(data_dir, ".refacere-" + time.strftime("%Y%m%d-%H%M%S"))
+    os.makedirs(staging)
+    spune(t("verific și despachetez copia în {d}", d=staging))
+    fisiere = restaureaza(cale, k, staging, manifest)
+    randuri = {}
+    if baza and os.path.isdir(os.path.join(staging, "pg")):
+        spune(t("creez schema bazei și încarc tabelele"))
+        schema_completa()
+        randuri = incarca_pg(staging, asteptat=(manifest or {}).get("pg_randuri"))
+    mutate = 0
+    for rel in fisiere:
+        if rel.split("/", 1)[0] == "pg":
+            continue
+        src, dst = os.path.join(staging, rel), os.path.join(data_dir, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        os.replace(src, dst)
+        mutate += 1
+    shutil.rmtree(staging)
+    spune(t("{n} fișiere puse la loc, {t} tabele încărcate", n=mutate, t=len(randuri)))
+    return {"fisiere": mutate, "randuri": randuri}
 
 
 def _adauga(tar, cale_abs, nume_arh):
@@ -371,6 +437,7 @@ def creeaza(dest_dir=None, fete=None, data_dir=None, progres=None):
     dest_dir = dest_dir or backup_dir()
     if fete is None:
         fete = bool(settings.get("backup_fete"))
+    dataset = bool(settings.get("backup_dataset"))
     os.makedirs(dest_dir, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     nume = f"{PREFIX}{stamp}.tar.gz.enc"
@@ -381,7 +448,7 @@ def creeaza(dest_dir=None, fete=None, data_dir=None, progres=None):
     try:
         with os.fdopen(fd, "wb") as f:
             w = _ScriereCriptata(f, Fernet(cheie().encode()))
-            pg_randuri = _arhiveaza(w, data_dir, fete, continut)
+            pg_randuri = _arhiveaza(w, data_dir, fete, continut, dataset=dataset)
             w.inchide()
             f.flush()
             os.fsync(f.fileno())
@@ -397,17 +464,59 @@ def creeaza(dest_dir=None, fete=None, data_dir=None, progres=None):
     manifest = {"fisier": nume, "creat": stamp, "octeti": os.path.getsize(cale), "octeti_clar": w.clar,
                 "sha256_clar": w.sha.hexdigest(), "cheie": amprenta_cheie(), "continut": continut,
                 "pg_randuri": pg_randuri, "complet": True, "versiune": 2}
-    with open(cale[:-len(".tar.gz.enc")] + ".json", "w") as f:
-        json.dump(manifest, f, indent=2, ensure_ascii=False)
+    _scrie_manifest(cale[:-len(".tar.gz.enc")] + ".json", manifest)
     if progres:
         progres(70, t("criptată și scrisa local"))
     return manifest
 
 
-def _arhiveaza(w, data_dir, fete, continut):
+def _scrie_manifest(cale, manifest):
+    """Atomic si sincronizat: o oprire intre arhiva si manifest nu lasa un JSON gol/taiat langa o
+    copie buna (refacerea il citeste inaintea arhivei)."""
+    tmp = cale + ".part"
+    with open(tmp, "w") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, cale)
+    try:
+        fd = os.open(os.path.dirname(cale) or ".", os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        pass
+
+
+def curata_partiale(dest_dir=None):
+    """Sterge fisierele .part ramase de la o copie oprita la mijloc (pana la o arhiva intreaga,
+    invizibile rotatiei). Chemata sub _lock, inaintea unei copii noi. Intoarce cate a sters."""
+    dest_dir = dest_dir or backup_dir()
+    n = 0
+    try:
+        for fn in os.listdir(dest_dir):
+            if fn.startswith(PREFIX) and fn.endswith(".part"):
+                try:
+                    os.remove(os.path.join(dest_dir, fn))
+                    n += 1
+                except OSError:
+                    pass
+    except FileNotFoundError:
+        pass
+    return n
+
+
+def _arhiveaza(w, data_dir, fete, continut, dataset=False):
     """Scrie tar.gz-ul in flux in `w`; completeaza `continut`, intoarce randurile din PG."""
     with tarfile.open(fileobj=w, mode="w|gz") as tar:
-        for rel in FISIERE + DIRECTOARE + (FETE if fete else []):
+        scena = []
+        try:
+            for cam in sorted(os.listdir(os.path.join(data_dir, "scena"))):
+                scena += [f"scena/{cam}/{fn}" for fn in SCENA_INVATATA]
+        except OSError:
+            pass
+        for rel in FISIERE + DIRECTOARE + MODEL + scena + (FETE if fete else []) + (DATASET if dataset else []):
             if rel=='semantic-feedback':
                 continue  # copiat cu snapshotul PostgreSQL, nu separat de verdicte
             p = os.path.join(data_dir, rel)
@@ -494,9 +603,19 @@ def restaureaza(cale, k, dest_dir, manifest=None):
     except ValueError:
         raise ValueError(t("cheie greșită sau fișier corupt"))
     with open(cale, "rb") as f:
-        if f.read(len(MAGIC_V2)) == MAGIC_V2:
-            return _restaureaza_v2(cale, fernet, dest_dir, manifest)
-    # versiunea 1: un singur jeton Fernet, refacut integral in memorie
+        cap = f.read(len(MAGIC_V2))
+    if cap == MAGIC_V2:
+        return _restaureaza_v2(cale, fernet, dest_dir, manifest)
+    if not cap.startswith(b"gAAAA"):
+        # nici v2, nici jeton Fernet: nu-l citim integral in memorie (un octet stricat in magie
+        # ar trimite o copie de GB pe calea v1)
+        raise ValueError(t("cheie greșită sau fișier corupt"))
+    # versiunea 1: un singur jeton Fernet, refacut integral in memorie (~2,5 x marimea fisierului)
+    nevoie = int(os.path.getsize(cale) * 2.5)
+    liber = memorie_disponibila()
+    if liber is not None and nevoie > liber:
+        raise ValueError(t("Copia e în formatul vechi (dinainte de 2.2.1) și cere ~{n} GB de memorie la refacere; aici sunt liberi ~{l} GB. Refă-o fără plafon: WEB_MEM=0 docker compose run --rm web …",
+                           n=round(nevoie / 1e9, 1), l=round(liber / 1e9, 1)))
     with open(cale, "rb") as f:
         cript = f.read()
     try:
@@ -513,6 +632,27 @@ def restaureaza(cale, k, dest_dir, manifest=None):
         tar.extractall(dest_dir, filter="data")
         out = [m.name for m in tar.getmembers() if m.isfile()]
     return out
+
+
+def memorie_disponibila():
+    """Octetii pe care ii mai poate aloca procesul: plafonul cgroup-ului (containerului) minus ce
+    foloseste, sau MemAvailable fara plafon. None daca nu se poate afla."""
+    try:
+        with open("/sys/fs/cgroup/memory.max") as f:
+            maxim = f.read().strip()
+        if maxim != "max":
+            with open("/sys/fs/cgroup/memory.current") as f:
+                return max(0, int(maxim) - int(f.read()))
+    except (OSError, ValueError):
+        pass
+    try:
+        with open("/proc/meminfo") as f:
+            for ln in f:
+                if ln.startswith("MemAvailable:"):
+                    return int(ln.split()[1]) * 1024
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 def _sigur(m):
@@ -566,6 +706,8 @@ def ruleaza(progres=None, cine="program"):
     import settings
     with _lock:
         t0 = time.time()
+        curata_partiale()
+        _stare({**stare(), "in_curs": t0})
         try:
             m = creeaza(progres=progres)
             roteste(pastreaza=int(settings.get("backup_pastreaza") or 14))
@@ -601,8 +743,15 @@ def ruleaza(progres=None, cine="program"):
             raise
 
 
+def intrerupta(st=None):
+    """Ultima copie a pornit si n-a terminat (web oprit la mijloc): momentul pornirii, sau None."""
+    st = stare() if st is None else st
+    return st.get("in_curs")
+
+
 def start():
-    """Firul zilnic: la `backup_ora` (HH:MM), o data pe zi."""
+    """Firul zilnic: la `backup_ora` (HH:MM), o data pe zi. O copie intrerupta de o oprire a
+    serviciului se anunta si se reia la pornire (dupa 5 minute), nu se trece drept facuta."""
     def bucla():
         import settings
         ultima_zi = stare().get("ultima", {}).get("creat", "")[:8]
@@ -610,6 +759,19 @@ def start():
         # daca ora de azi a trecut deja, prima copie e maine la ora ei
         if time.strftime("%H:%M") >= (settings.get("backup_ora") or "03:30").strip():
             ultima_zi = time.strftime("%Y%m%d")
+        if intrerupta():
+            try:
+                import escaladare
+                escaladare.alerta("nvr_backup_esuat",
+                                  t("⚠️ Copia de siguranță a fost întreruptă de o oprire a serviciului; o reiau acum."),
+                                  key="backup-intrerupt")
+            except Exception:
+                pass
+            time.sleep(300)
+            try:
+                ruleaza(cine="reluare")
+            except Exception as e:
+                logare.info(f"[backup] reluarea copiei intrerupte: {str(e)[:80]}")
         while True:
             try:
                 import settings

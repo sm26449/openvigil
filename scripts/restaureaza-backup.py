@@ -1,25 +1,37 @@
 #!/usr/bin/env python3
-"""Reface starea NVR-ului dintr-o copie criptata (backup_nocturn.py).
+"""Reface o instalare dintr-o copie criptata (backup_nocturn.py): fisierele SI baza PostgreSQL.
 
-  venv/bin/python scripts/restaureaza-backup.py <fisier.tar.gz.enc> <destinatie> [--cheie CHEIE]
+  docker compose stop web ai record                  # baza ramane pornita
+  docker compose run --rm --no-deps web venv/bin/python scripts/restaureaza-backup.py \\
+      data/backup/<fisier.tar.gz.enc> data [--cheie CHEIE]
+  docker compose up -d
 
-Cheia: din data/backup_key daca exista, altfel --cheie (cea notata din Setari -> Sistem).
-Destinatia e un director: pentru refacere reala, opreste serviciile (systemctl stop nvr-web
-nvr-ai nvr-record), da `data/` ca destinatie (fisierele existente se suprascriu) si
-reporneste-le. Pentru o proba, orice director gol.
+Pasii (backup_nocturn.refa): copia se verifica integral si se despacheteaza intr-un director nou
+`data/.refacere-<ora>`; schema bazei se creeaza (o baza goala o primeste ca la prima pornire);
+tabelele se incarca intr-o singura tranzactie, iar randurile se compara cu manifestul inainte de
+commit; abia apoi fisierele se muta la locul lor. La o eroare inainte de mutare, data/ si baza raman
+cum erau. Cu --fara-baza se pun la loc doar fisierele (ex. o proba intr-un director gol).
+
+Cheia: din data/backup_key daca exista, altfel --cheie (cea notata din Setari -> Sistem). Copiile in
+formatul vechi (dinainte de 2.2.1) cer ~2,5 x marimea lor in memorie: daca nu incap sub plafonul lui
+web, scriptul spune si se ruleaza cu `WEB_MEM=0 docker compose run ...`.
 """
 import argparse
 import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "app"))
+# radacina (config.py) si app/: rulat ca script, Python pune in cale doar scripts/ — fara radacina,
+# importul pica pe `config` (comanda din manual nu mergea deloc; gasit la proba cap-coada, 29 nov)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [ROOT, os.path.join(ROOT, "app")]
 import backup_nocturn as bn  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("fisier")
-ap.add_argument("destinatie")
+ap.add_argument("destinatie", help="directorul de date al instalarii (data/)")
 ap.add_argument("--cheie", default=None)
+ap.add_argument("--fara-baza", action="store_true", help="doar fisierele, fara PostgreSQL")
 a = ap.parse_args()
 k = a.cheie or bn.cheie(genereaza=False)
 if not k:
@@ -27,10 +39,16 @@ if not k:
 manifest = None
 mp = a.fisier[:-len(".tar.gz.enc")] + ".json"
 if os.path.exists(mp):
-    manifest = json.load(open(mp))
-fis = bn.restaureaza(a.fisier, k, a.destinatie, manifest)
-print(f"refacute {len(fis)} fisiere in {a.destinatie}")
-for f in fis[:20]:
-    print("  ", f)
-if len(fis) > 20:
-    print(f"   ... si inca {len(fis) - 20}")
+    try:
+        with open(mp) as f:
+            manifest = json.load(f)
+    except ValueError:
+        # un manifest taiat nu blocheaza refacerea: copia v2 se autentifica singura, bucata cu bucata
+        print(f"manifest ilizibil ({mp}): continui fara el, copia se verifica singura")
+try:
+    rez = bn.refa(a.fisier, k, a.destinatie, manifest, baza=not a.fara_baza, spune=print)
+except ValueError as e:
+    sys.exit(f"refacerea a esuat: {e}")
+print(f"gata: {rez['fisiere']} fisiere, {len(rez['randuri'])} tabele")
+for tb, n in sorted(rez["randuri"].items()):
+    print(f"   {tb}: {n}")

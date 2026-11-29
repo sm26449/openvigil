@@ -235,3 +235,91 @@ def test_v2_lungime_corupta_nu_se_citeste(mediu, monkeypatch, tmp_path):
     f.write_bytes(cap + struct.pack(">I", 2**32 - 1) + b"x" * 100)
     with pytest.raises(ValueError):
         bn.restaureaza(str(f), bn.cheie(), str(tmp_path / "r"))
+
+
+def test_refacerea_completa_incarca_baza_si_muta_fisierele(mediu, tmp_path):
+    """Comanda de refacere (bn.refa): staging separat, schema, import atomic verificat, apoi fisierele
+    la loc; directorul temporar dispare (revizia R-01)."""
+    data, out, cfg = mediu
+    if not _pg_ok():
+        pytest.skip("PostgreSQL indisponibil")
+    (data / "yolo11n.pt").write_bytes(b"model-propriu")
+    (data / "finetune" / "labels").mkdir(parents=True)
+    (data / "finetune" / "labels" / "a.txt").write_text("0 0.5 0.5 0.1 0.1")
+    (data / "scena" / "7").mkdir(parents=True)
+    (data / "scena" / "7" / "fundal_invatat.json").write_text("[]")
+    jurnal.insert({"id": "ref1", "t": "2026-10-20 10:00:00", "tip": "detectie", "cam": 5})
+    m = bn.creeaza(data_dir=str(data))
+    assert {"yolo11n.pt", "finetune/labels", "scena/7/fundal_invatat.json"} <= set(m["continut"])
+    manifest = json.load(open(str(out / m["fisier"])[:-len(".tar.gz.enc")] + ".json"))
+    with db.conn() as c:
+        c.execute("TRUNCATE events")
+    nou = tmp_path / "instalare-noua"
+    nou.mkdir()
+    rez = bn.refa(str(out / m["fisier"]), bn.cheie(), str(nou), manifest)
+    assert rez["randuri"]["events"] == manifest["pg_randuri"]["events"] and jurnal.query()[0]["id"] == "ref1"
+    assert (nou / "yolo11n.pt").read_bytes() == b"model-propriu"
+    assert (nou / "finetune" / "labels" / "a.txt").exists() and (nou / "cameras.json").exists()
+    assert not (nou / "pg").exists() and not list(nou.glob(".refacere-*"))
+
+
+def test_refacerea_cu_randuri_diferite_lasa_baza_neatinsa(mediu, tmp_path):
+    data, out, cfg = mediu
+    if not _pg_ok():
+        pytest.skip("PostgreSQL indisponibil")
+    jurnal.insert({"id": "atins", "t": "2026-10-20 10:00:00", "tip": "detectie", "cam": 5})
+    m = bn.creeaza(data_dir=str(data))
+    manifest = json.load(open(str(out / m["fisier"])[:-len(".tar.gz.enc")] + ".json"))
+    manifest["pg_randuri"]["events"] += 1                      # manifestul nu se potriveste
+    jurnal.insert({"id": "dupa", "t": "2026-10-20 11:00:00", "tip": "detectie", "cam": 5})
+    nou = tmp_path / "n"
+    nou.mkdir()
+    with pytest.raises(ValueError):
+        bn.refa(str(out / m["fisier"]), bn.cheie(), str(nou), manifest)
+    assert {e["id"] for e in jurnal.query()} == {"atins", "dupa"}  # rollback: baza cum era
+    assert not (nou / "cameras.json").exists()                   # fisierele nu s-au mutat
+
+
+def test_eroarea_de_scriere_la_sincronizare_nu_publica_copia(mediu, monkeypatch, tmp_path):
+    """ENOSPC raportat la fdatasync: copia NU iese „reusita”, temporarul dispare (revizia R-02)."""
+    import errno
+    data, f, m, manifest = _copie_mica(mediu, monkeypatch)
+    inainte = sorted(p.name for p in f.parent.iterdir())
+
+    def plin(fd):
+        raise OSError(errno.ENOSPC, "disc plin")
+    monkeypatch.setattr(os, "fdatasync", plin)
+    (data / "changes.jsonl").write_bytes(os.urandom(30000))   # > 8 bucati: trece prin sincronizare
+    with pytest.raises(OSError):
+        bn.creeaza(data_dir=str(data), fete=False)
+    assert sorted(p.name for p in f.parent.iterdir()) == inainte  # nicio copie noua, niciun .part
+
+
+def test_prefix_necunoscut_respins_fara_citire_integrala(mediu, tmp_path):
+    data, out, cfg = mediu
+    out.mkdir(parents=True, exist_ok=True)
+    f = out / "nvr-backup-20260101-000000.tar.gz.enc"
+    f.write_bytes(b"OVBK3\n" + b"x" * 1000)                     # magie stricata
+    with pytest.raises(ValueError):
+        bn.restaureaza(str(f), bn.cheie(), str(tmp_path / "r"))
+
+
+def test_v1_prea_mare_pentru_memoria_disponibila(mediu, monkeypatch, tmp_path):
+    from cryptography.fernet import Fernet
+    data, out, cfg = mediu
+    out.mkdir(parents=True, exist_ok=True)
+    f = out / "nvr-backup-20260101-000000.tar.gz.enc"
+    f.write_bytes(Fernet(bn.cheie().encode()).encrypt(b"x" * 1000))
+    monkeypatch.setattr(bn, "memorie_disponibila", lambda: 100)
+    with pytest.raises(ValueError, match="WEB_MEM=0"):
+        bn.restaureaza(str(f), bn.cheie(), str(tmp_path / "r"))
+
+
+def test_copia_intrerupta_lasa_marcaj_si_partialele_se_curata(mediu, monkeypatch):
+    data, out, cfg = mediu
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "nvr-backup-20260101-000000.tar.gz.enc.part").write_bytes(b"jumatate")
+    monkeypatch.setattr(bn, "creeaza", lambda **k: (_ for _ in ()).throw(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):                     # oprire la mijloc (nu Exception)
+        bn.ruleaza(cine="test")
+    assert bn.intrerupta() and not list(out.glob("*.part"))

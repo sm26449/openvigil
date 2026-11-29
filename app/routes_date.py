@@ -66,7 +66,7 @@ def api_backup_stare():
                     "director": backup_nocturn.backup_dir(),
                     "cheie_amprenta": backup_nocturn.amprenta_cheie(),
                     "setari": {k: s.get(k) for k in ("backup_ora", "backup_dir", "backup_remote",
-                                                     "backup_pastreaza", "backup_fete")}})
+                                                     "backup_pastreaza", "backup_fete", "backup_dataset")}})
 
 
 @bp.route("/api/backup/acum", methods=["POST"])

@@ -65,9 +65,27 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
   și suficient pentru a reface instalarea.
 - Copia nocturnă (Setări → Sistem) scrie în `data/backup/` o arhivă criptată cu cheia din
   `data/backup_key`. Fără cheie copia e inutilă: noteaz-o într-un manager de parole.
-- Restaurare pe o mașină nouă: instalează, oprește stack-ul, apoi
-  `docker compose run --rm web venv/bin/python scripts/restaureaza-backup.py <arhiva> data --cheie <cheie>`
-  și pornește din nou.
+- **Refacerea dintr-o copie** („Restoring from a backup”), pe o mașină nouă sau după o pană:
+
+  ```bash
+  ./install.sh                                   # instalare goală, aceeași versiune sau mai nouă
+  docker compose stop web ai record              # baza (db) rămâne pornită
+  docker compose run --rm --no-deps web venv/bin/python scripts/restaureaza-backup.py \
+      data/backup/nvr-backup-<data>.tar.gz.enc data --cheie '<cheia>'
+  docker compose up -d
+  ```
+
+  Scriptul verifică toată copia (fiecare bucată, ordinea, finalul, SHA-256 din manifest), o
+  despachetează în `data/.refacere-<ora>`, creează schema bazei, încarcă tabelele într-o singură
+  tranzacție și compară rândurile cu manifestul **înainte** de commit, apoi mută fișierele la loc.
+  O eroare înainte de mutare lasă `data/` și baza neatinse. La sfârșit listează rândurile pe tabel.
+  Copiile în formatul vechi (dinainte de 2.2.1) cer ~2,5 × mărimea lor în memorie; dacă nu încap sub
+  plafonul lui `web`, scriptul spune, iar comanda se rulează cu `WEB_MEM=0 docker compose run …`.
+  Formatul copiei (pentru o refacere fără aplicație): `OVBK2\n`, 16 octeți id, apoi pe fiecare
+  bucată lungimea (uint32 big-endian) și un jeton Fernet; în clarul jetonului `>16sQB` = id, indexul
+  de la 0, 1 pe ultima bucată, apoi datele; concatenate, datele sunt un tar.gz, iar SHA-256 din
+  manifest e al lui. Tabelele: `pg/<tabel>.csv` (COPY CSV cu antet) și `pg/semantic_vectors.bin`
+  (COPY binar) + `pg/semantic_vectors.columns.json`.
 - Spațiul pe disc: `RECORD_MIN_FREE_GB` din `.env` e garda sub care se șterg cele mai vechi
   segmente; `RECORD_KEEP_DAYS` e retenția dorită. Setări → Înregistrări arată cât încape de fapt.
 

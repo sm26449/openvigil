@@ -812,15 +812,18 @@ All from the Recordings tab (`app/analiza.py`, `app/routes_analiza.py`), on the 
   cannot be rebuilt: the configuration, accounts, rules, incidents, case files, the mode, the map,
   the event log and the segment fingerprints (one consistent PostgreSQL snapshot), the face
   library (people + embeddings, without the downloadable models), the audit, the session key
-  and the push keys. NOT included: the recordings, photos, the dataset, the semantic index (rebuildable).
-  ~35 MB, ~6 s. Local in `backup_dir` (default `data/backup`, the last `backup_pastreaza`),
+  and the push keys, the visual search index (the vectors in PostgreSQL), the locally trained
+  detection model (`data/yolo11n.pt`) with its labels, and the learned "Learn the scene" examples.
+  NOT included: the recordings, alarm photos, old training runs; the training set pictures only
+  with "Include the training set pictures". On an 18-camera install: ~3.5 GB, ~4 min, under
+  250 MB of memory. Local in `backup_dir` (default `data/backup`, the last `backup_pastreaza`),
   then off-site through `backup_remote` (rsync to `user@host:/path` with openvigil's SSH key,
   or a mounted directory); if sending fails, Telegram announces it. "Make a copy
   now" runs as a job. The **key** is shown in Settings → Tools and must be written down elsewhere —
-  without it the copy is useless. Restore: `python scripts/restaureaza-backup.py
-  <file.tar.gz.enc> <destination> [--cheie ...]` (with the services stopped, destination `data/`).
-  The restore test runs in pytest (`tests/test_backup_nocturn.py`: create → restore
-  → compare, wrong key refused).
+  without it the copy is useless. **Restoring** (files and database) is described step by step in
+  `docs/operare.md` ("Restoring from a backup"): the copy is verified in full, unpacked separately,
+  the database is loaded in one transaction checked against the manifest, and only then are the
+  files put back. The restore test runs in pytest (`tests/test_backup_nocturn.py`).
 - **Chain of custody** (`app/lant.py`, the `segmente` table in PostgreSQL): nvr-record computes SHA-256
   for each segment one minute after it closes (newest first, 30 per minute,
   only the last 6 hours as backlog) and keeps the fingerprint with the time it was computed. The evidence

@@ -598,6 +598,7 @@ function settingsBody() {
     backup_remote: $('#bn-remote').value.trim(),
     backup_pastreaza: +$('#bn-keep').value || 14,
     backup_fete: $('#bn-fete').checked,
+    backup_dataset: $('#bn-dataset').checked,
     incident_gap_sec: +$('#inc-gap').value || 300,
     webhook_urls: $('#wh-urls').value.split('\n').map((s) => s.trim()).filter(Boolean),
     webhook_secret: $('#wh-secret').value.trim(),
@@ -1145,6 +1146,7 @@ async function loadBackupNocturn() {
     $('#bn-remote').value = st.backup_remote || '';
     $('#bn-keep').value = st.backup_pastreaza || 14;
     $('#bn-fete').checked = !!st.backup_fete;
+    $('#bn-dataset').checked = !!st.backup_dataset;
     const u = (d.stare || {}).ultima;
     const cand = (ts) => (ts ? new Date(ts * 1000).toLocaleString(LIMBA, { dateStyle: 'short', timeStyle: 'short' }) : '-');
     $('#bn-stare').innerHTML = !d.stare || !d.stare.la ? esc(t('Nicio copie încă.'))
