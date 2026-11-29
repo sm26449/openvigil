@@ -63,7 +63,7 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
 - `data/` (sau `DATA_DIR` din `.env`) conține tot: înregistrări, datadir-ul PostgreSQL (`data/pg/`), setări,
   camere cu parole, conturi, modele AI locale. Backup-ul lui `data/` fără `recordings/` e mic
   și suficient pentru a reface instalarea.
-- Copia nocturnă (Setări → Sistem) scrie în `data/backup/` o arhivă criptată cu cheia din
+- Copia nocturnă (Setări → Unelte) scrie în `data/backup/` o arhivă criptată cu cheia din
   `data/backup_key`. Fără cheie copia e inutilă: noteaz-o într-un manager de parole.
 - **Refacerea dintr-o copie** („Restoring from a backup”), pe o mașină nouă sau după o pană:
 
@@ -82,11 +82,15 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
   instalare goală: peste una existentă, ce nu e în copie rămâne. Cheia dată cu `--cheie` devine cheia
   instalării (`data/backup_key`) dacă instalarea nu are deja una, ca toate copiile de după refacere să
   se poată deschide cu aceeași cheie; dacă instalarea goală și-a generat deja una (s-a deschis
-  Setări → Sistem), adaugă `--inlocuieste-cheia` (cea veche rămâne alături, cu data în nume).
+  Setări → Unelte), adaugă `--inlocuieste-cheia` (cea veche rămâne alături, cu data în nume).
   **Înainte de `up -d`, pune la loc pozele** (`SNAPSHOTS_DIR`, `SCENA_DIR`), dacă le ai: copia
   conține vectorii căutării vizuale, nu și pozele, iar reconcilierea de la pornirea lui `ai` scoate
-  din index vectorii ale căror poze lipsesc (o zi sau o cameră lipsă cu totul e lăsată în pace, dar o
-  copiere parțială nu). Fără baza pornită, comanda se oprește înainte să despacheteze ceva.
+  din index vectorii ale căror poze lipsesc. O zi sau o cameră din care lipsesc aproape toate pozele
+  (mai multe decât sunt, de la 200 în sus) e lăsată în pace și apare în `semantic_reconciliere.amanate`
+  din `/health` al lui `ai`; după ce copiezi pozele, se reconciliază singură. Dacă lipsa e voită (ai
+  șters pozele), `docker compose exec ai venv/bin/python scripts/semantic_migrate.py reconcile
+  --forteaza` scoate și vectorii aceia. O copiere parțială, cu mai multe poze prezente decât lipsă,
+  se curăță normal. Fără baza pornită, comanda se oprește înainte să despacheteze ceva.
 
   Scriptul verifică toată copia (fiecare bucată, ordinea, finalul, SHA-256 din manifest), o
   despachetează în `data/.refacere-<ora>`, creează schema bazei, încarcă tabelele într-o singură

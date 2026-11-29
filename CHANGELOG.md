@@ -5,6 +5,20 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+### Notă de actualizare (instalări existente)
+- **Compose nou:** serviciile primesc `cpu_shares` și `oom_score_adj` (ordinea la lipsă de memorie,
+  cu valori negative pentru înregistrare și bază). Docker fără privilegii (rootless, LXC
+  neprivilegiat) poate refuza valorile negative și nu pornește serviciile: pune
+  `OOM_ADJ_INREGISTRARE=0` și `OOM_ADJ_DB=0` în `.env`. Plafoanele de memorie (`*_MEM`) sunt
+  opționale, implicit fără plafon. La actualizare, toate serviciile se recreează (înregistrarea se
+  oprește câteva secunde).
+- **Formatul copiei de noapte e nou (v2).** Copiile vechi se refac în continuare cu versiunea nouă;
+  o copie nouă **nu** se poate reface cu 2.2.0 sau mai vechi. Păstrează copiile vechi până ai o copie
+  nouă refăcută cu succes.
+- Copia de noapte folosește temporar spațiu în `DATA_DIR` (cât cel mai mare tabel al bazei).
+- `web`, `ai` și `record` se opresc acum în câteva secunde la `docker compose stop` (înainte, ca
+  procese PID 1, ignorau semnalul și erau omorâte după 25 s).
+
 ### Reparat
 - **Refacerea dintr-o copie reface și baza de date.** `scripts/restaureaza-backup.py` doar despacheta
   arhiva (tabelele ar fi ajuns în `data/pg/`, peste directorul bazei) și pica oricum la pornire
@@ -22,19 +36,28 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   refăcute.
 - **Copia conține și detectorul antrenat local** (`data/yolo11n.pt`, etichetele din
   `data/finetune`) și exemplele învățate ale „Învață scena”; pozele setului de antrenare, la cerere
-  (Setări → Sistem). Înainte, o instalare refăcută își pierdea detectorul propriu.
-- **Vectorii căutării vizuale nu se mai pierd la o mutare.** Reconcilierea de la pornirea lui `ai`
-  ștergea din index orice vector a cărui poză lipsea; pe o mașină refăcută sau mutată, pornită
-  înainte de copierea pozelor, asta însemna ~900 000 de vectori pierduți. Acum o zi (sau o cameră)
-  al cărei director de poze lipsește cu totul e lăsată în pace; ordinea corectă (pozele înainte de
-  pornire) e scrisă în `docs/operare.md`.
+  (Setări → Unelte). Înainte, o instalare refăcută își pierdea detectorul propriu.
+- **Vectorii căutării vizuale nu se mai șterg în masă cât pozele lipsesc.** Reconcilierea de la
+  pornirea lui `ai` ștergea din index orice vector a cărui poză lipsea; pe o mașină refăcută sau
+  mutată, pornită înainte de copierea pozelor, asta însemna ~900 000 de vectori pierduți (zile de
+  placă video să-i refaci). Acum, dintr-o zi sau o cameră din care lipsesc aproape toate pozele
+  (mai multe decât sunt, de la 200 în sus) nu se șterge nimic: vectorii rămân, `/health` din `ai` le
+  arată (`semantic_reconciliere.amanate`), iar după copierea pozelor se reconciliază singuri. O
+  ștergere voită: `scripts/semantic_migrate.py reconcile --forteaza`. Ordinea corectă (pozele
+  înainte de pornire) e în `docs/operare.md`.
 - **O eroare de scriere nu mai lasă o copie „reușită”.** Un disc plin raportat în timpul scrierii
   era înghițit; acum copia eșuează, iar cea bună de dinainte rămâne. O copie întreruptă de o oprire
   a serviciului se anunță și se reia la pornire, o singură dată (întreruptă și la reluare, se anunță
-  și așteaptă o copie pornită din Setări); fișierele parțiale vechi se curăță, manifestul se scrie
+  și nu se mai reia; următoarea rulează la ora obișnuită); fișierele parțiale vechi se curăță, manifestul se scrie
   atomic, iar două copii din procese diferite nu mai pot rula deodată (lacăt pe fișier în directorul
   copiilor; un director de copii nescriibil dă copie eșuată și alertă, nu „rulează deja”). Episodul
   alertei de întrerupere se închide la orice copie reușită. O copie cu antet necunoscut e refuzată fără să fie citită în memorie.
+- **`web` și `record` se opresc și ele imediat.** Aceeași problemă ca la `ai` (PID 1 ignora
+  SIGTERM): acum `record` oprește întâi toate ffmpeg-urile, ca segmentele în curs să se închidă
+  curat, apoi iese; `web` iese direct.
+- „Fă o copie acum” apăsat cât rulează copia de noapte răspunde imediat „rulează deja”, în loc să
+  aștepte și să mai facă o copie întreagă; o legătură simbolică ruptă în directoarele copiate se
+  sare (cu un rând în jurnal) în loc să oprească toată copia.
 - **`ai` se oprește imediat și nu pierde evenimente la oprire.** Handlerul de SIGTERM retrimitea
   semnalul pe acțiunea implicită, pe care nucleul o ignoră pentru PID 1 (procesul din container):
   `ai` rămânea viu până la SIGKILL, după 25 s. Acum iese explicit (măsurat: 0,09 s), iar coada și
@@ -66,7 +89,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   trei ori (construită, copiată, criptată): pentru o copie de ~2,6 GB, ~20 GB în `web` la ora
   copiei — pe o mașină de 32 GB, destul ca sistemul să oprească un serviciu. Acum tar-ul trece
   direct prin criptare pe bucăți de 8 MB în fișier (zeci de MB de memorie oricât de mare e
-  copia), iar tabelele bazei trec prin fișiere temporare din `DATA_DIR` (criptat), nu din `/tmp`.
+  copia), iar tabelele bazei trec prin fișiere temporare din `DATA_DIR` (criptat dacă gazda îl
+  criptează), nu din `/tmp` — `DATA_DIR` are nevoie de spațiu liber cât cel mai mare tabel (pe o
+  instalare cu 18 camere, ~3 GB, vectorii căutării vizuale).
   Formatul copiei e nou (versiunea 2: fiecare bucată poartă id-ul copiei, indexul și marcajul de final, deci
   o bucată lipsă, mutată, luată din altă copie sau o copie tăiată e refuzată înainte să se scrie ceva); copiile vechi
   se refac în continuare cu `scripts/restaureaza-backup.py`. Măsurat pe o copie reală de 2,66 GB

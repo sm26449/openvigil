@@ -502,13 +502,20 @@ def refa(cale, k, data_dir, manifest=None, baza=True, spune=None, inlocuieste_ch
 
 
 def _adauga(tar, cale_abs, nume_arh):
+    """Fisierele unui director (sau un fisier) in arhiva. O legatura simbolica rupta se sare, cu un
+    rand in jurnal: cu dereference, tar.add ar fi oprit toata copia de noapte (revizia 5, V-02)."""
+    def unul(p, arc):
+        if os.path.islink(p) and not os.path.exists(p):
+            logare.info(f"[backup] sar legatura rupta {arc}")
+            return
+        tar.add(p, arcname=arc)
     if os.path.isdir(cale_abs):
         for rad, _, fis in os.walk(cale_abs):
             for f in fis:
                 p = os.path.join(rad, f)
-                tar.add(p, arcname=os.path.join(nume_arh, os.path.relpath(p, cale_abs)))
+                unul(p, os.path.join(nume_arh, os.path.relpath(p, cale_abs)))
     elif os.path.isfile(cale_abs):
-        tar.add(cale_abs, arcname=nume_arh)
+        unul(cale_abs, nume_arh)
 
 
 def creeaza(dest_dir=None, fete=None, data_dir=None, progres=None):
@@ -791,63 +798,73 @@ def ruleaza(progres=None, cine="program"):
     """O copie completa: creare, rotatie, trimitere externa, stare + audit. Intoarce manifestul
     (+ `extern`)."""
     import settings
-    with _lock:
-        t0 = time.time()
-        anterior = stare()
-        lacat = None
-        try:
-            # lacatul si curatarea IN try: un director de copii nescriibil sau doar-citire trebuie sa
-            # dea stare esuata + alerta, nu o copie care tace (revizia 4, Q-02)
-            lacat = _lacat_copie().__enter__()
-            curata_partiale()
-            _stare({**anterior, "in_curs": t0, "in_curs_de": cine})
-            m = creeaza(progres=progres)
-            roteste(pastreaza=int(settings.get("backup_pastreaza") or 14))
-            ok_ext, msg_ext = trimite(os.path.join(backup_dir(), m["fisier"]), settings.get("backup_remote"))
-            m["extern"] = {"ok": ok_ext, "mesaj": msg_ext}
-            m["durata_s"] = round(time.time() - t0, 1)
-            m["de"] = cine
-            _stare({"ultima": m, "ok": True, "la": time.time()})
-            # episodul „copie intrerupta” se inchide la ORICE copie reusita (reluarea automata, cea din
-            # Setari, cea de noapte), nu doar la reluare — altfel ramanea deschis luni (revizia 4, Q-03)
-            if anterior.get("episod_intrerupt") or cine == "reluare":
-                try:
-                    import escaladare
-                    escaladare.alerta("nvr_backup_esuat", t("✅ Copia de siguranță reluată după întrerupere a reușit."),
-                                      episod="backup-intrerupt", rezolvat=True)
-                except Exception:
-                    pass
-            try:
-                import audit
-                audit.log("copie de siguranță", m["fisier"], {"octeti": m["octeti"], "extern": msg_ext}, who=cine)
-            except Exception:
-                pass
-            if ok_ext is False:
-                try:
-                    import escaladare
-                    escaladare.alerta("nvr_backup_esuat",
-                                      t("⚠️ Copia de siguranță s-a scris local, dar NU a plecat în afara: {motiv}", motiv=msg_ext),
-                                      key="backup-extern")
-                except Exception:
-                    pass
-            if progres:
-                progres(100, t("gata"))
-            return m
-        except CopieInCurs:
-            raise                          # alt proces face copia: nu e un esec al ei
-        except Exception as e:
-            _stare({"ok": False, "eroare": str(e)[:200], "la": time.time(),
-                    **({"episod_intrerupt": True} if anterior.get("episod_intrerupt") else {})})
+    # „Fa o copie acum” cat ruleaza cea de noapte (acelasi proces): raspuns imediat, nu inca o copie
+    # intreaga dupa ce se termina prima (revizia 5, V-04)
+    if not _lock.acquire(blocking=False):
+        raise CopieInCurs(t("rulează deja o copie de siguranță"))
+    try:
+        return _ruleaza(progres, cine, settings)
+    finally:
+        _lock.release()
+
+
+def _ruleaza(progres, cine, settings):
+    t0 = time.time()
+    anterior = stare()
+    lacat = None
+    try:
+        # lacatul si curatarea IN try: un director de copii nescriibil sau doar-citire trebuie sa
+        # dea stare esuata + alerta, nu o copie care tace (revizia 4, Q-02)
+        lacat = _lacat_copie().__enter__()
+        curata_partiale()
+        _stare({**anterior, "in_curs": t0, "in_curs_de": cine})
+        m = creeaza(progres=progres)
+        roteste(pastreaza=int(settings.get("backup_pastreaza") or 14))
+        ok_ext, msg_ext = trimite(os.path.join(backup_dir(), m["fisier"]), settings.get("backup_remote"))
+        m["extern"] = {"ok": ok_ext, "mesaj": msg_ext}
+        m["durata_s"] = round(time.time() - t0, 1)
+        m["de"] = cine
+        _stare({"ultima": m, "ok": True, "la": time.time()})
+        # episodul „copie intrerupta” se inchide la ORICE copie reusita (reluarea automata, cea din
+        # Setari, cea de noapte), nu doar la reluare — altfel ramanea deschis luni (revizia 4, Q-03)
+        if anterior.get("episod_intrerupt") or cine == "reluare":
             try:
                 import escaladare
-                escaladare.alerta("nvr_backup_esuat", t("⚠️ Copia de siguranță a EȘUAT: {e}", e=str(e)[:120]),
-                                  key="backup-esuat")
+                escaladare.alerta("nvr_backup_esuat", t("✅ Copia de siguranță reluată după întrerupere a reușit."),
+                                  episod="backup-intrerupt", rezolvat=True)
             except Exception:
                 pass
-            raise
-        finally:
-            if lacat is not None:
-                lacat.__exit__(None, None, None)
+        try:
+            import audit
+            audit.log("copie de siguranță", m["fisier"], {"octeti": m["octeti"], "extern": msg_ext}, who=cine)
+        except Exception:
+            pass
+        if ok_ext is False:
+            try:
+                import escaladare
+                escaladare.alerta("nvr_backup_esuat",
+                                  t("⚠️ Copia de siguranță s-a scris local, dar NU a plecat în afara: {motiv}", motiv=msg_ext),
+                                  key="backup-extern")
+            except Exception:
+                pass
+        if progres:
+            progres(100, t("gata"))
+        return m
+    except CopieInCurs:
+        raise                          # alt proces face copia: nu e un esec al ei
+    except Exception as e:
+        _stare({"ok": False, "eroare": str(e)[:200], "la": time.time(),
+                **({"episod_intrerupt": True} if anterior.get("episod_intrerupt") else {})})
+        try:
+            import escaladare
+            escaladare.alerta("nvr_backup_esuat", t("⚠️ Copia de siguranță a EȘUAT: {e}", e=str(e)[:120]),
+                              key="backup-esuat")
+        except Exception:
+            pass
+        raise
+    finally:
+        if lacat is not None:
+            lacat.__exit__(None, None, None)
 
 
 class CopieInCurs(RuntimeError):
@@ -906,7 +923,7 @@ def start():
                     # alerta proprie, nu pe episodul deja deschis: acolo serviciul ar raspunde „repeat”
                     # si n-ar livra tocmai mesajul care cere omul (revizia 4, Q-03)
                     escaladare.alerta("nvr_backup_esuat",
-                                      t("⚠️ Copia de siguranță a fost întreruptă din nou, la reluare; nu o mai reiau automat. Fă una din Setări → Sistem și urmărește memoria lui web."),
+                                      t("⚠️ Copia de siguranță a fost întreruptă din nou, la reluare; nu o mai reiau automat (următoarea rulează la ora obișnuită). Poți face una din Setări → Unelte; urmărește memoria lui web."),
                                       key="backup-intrerupt-2")
                 else:
                     escaladare.alerta("nvr_backup_esuat",

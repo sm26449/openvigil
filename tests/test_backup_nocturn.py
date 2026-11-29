@@ -488,3 +488,24 @@ def test_reluarea_se_face_o_singura_data_si_episodul_se_inchide_la_orice_reusita
     assert reluari == [] and alerte == [(None, None)]          # a doua: fara reluare, fara episod
     assert bn.stare()["episod_intrerupt"] and not bn.intrerupta()
     monkeypatch.undo()
+
+
+def test_legatura_rupta_se_sare_si_copia_merge(mediu, monkeypatch, tmp_path):
+    """V-02: cu dereference, o legatura rupta oprea toata copia de noapte."""
+    data, out, cfg = mediu
+    monkeypatch.setattr(bn, "_dump_pg_in_tar", lambda tar, tmp_dir=None: {})
+    os.symlink(str(tmp_path / "nu-exista"), str(data / "plates" / "rupta.jpg"))
+    m = bn.creeaza(data_dir=str(data), fete=False)
+    fis = bn.restaureaza(str(out / m["fisier"]), bn.cheie(), str(tmp_path / "r"))
+    assert "plates/known.json" in fis and "plates/rupta.jpg" not in fis
+
+
+def test_copie_acum_cat_ruleaza_alta_raspunde_imediat(mediu, monkeypatch):
+    """V-04: acelasi proces, copia de noapte in curs -> CopieInCurs pe loc, fara a doua copie."""
+    data, out, cfg = mediu
+    assert bn._lock.acquire(blocking=False)
+    try:
+        with pytest.raises(bn.CopieInCurs):
+            bn.ruleaza(cine="admin")
+    finally:
+        bn._lock.release()

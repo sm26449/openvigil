@@ -283,6 +283,35 @@ def semnatura(cam):
             cam.get("vendor") or "hik", o.get("main"))
 
 
+def opreste_tot(timeout=12):
+    """Oprirea serviciului (SIGTERM): toate ffmpeg-urile primesc SIGTERM deodata, ca segmentul in
+    curs sa se inchida curat, apoi asteptam cel mult `timeout` secunde (Compose da 25) si omoram ce
+    a ramas. Intoarce cate procese au trebuit omorate."""
+    vii = []
+    for r in list(recorders.values()):
+        r.stop_flag = True
+        p = getattr(r, "proc", None)
+        if p is not None and p.poll() is None:
+            try:
+                p.terminate()
+                vii.append(p)
+            except OSError:
+                pass
+    limita = time.time() + timeout
+    omorate = 0
+    for p in vii:
+        try:
+            p.wait(timeout=max(0.1, limita - time.time()))
+        except subprocess.TimeoutExpired:
+            p.kill()
+            omorate += 1
+            try:
+                p.wait(timeout=2)         # culegem procesul omorat (fara zombi)
+            except subprocess.TimeoutExpired:
+                pass
+    return omorate
+
+
 def sync(cams):
     """Porneste/opreste recorderele pentru lista curenta de camere standalone; o camera a
     carei conexiune s-a schimbat isi reporneste recorderul cu datele noi."""

@@ -154,7 +154,7 @@ PC cu 6 nuclee și 32 GB. Pe mașina mare nu se vedeau: le ascundeau nucleele ș
 **Copia de noapte cerea de ~8 ori mărimea ei în memorie.** Arhiva se construia, se copia și se
 cripta întreagă în RAM: pentru 2,6 GB de date, ~20 GB în `web` la ora copiei. *Reparat în 2.2.1:*
 copia se scrie în flux, pe bucăți criptate (sub 200 MB de memorie). Semn, la o versiune veche:
-`web` dispare din `docker ps` la `backup_ora`, iar Setări → Sistem arată copia eșuată.
+`web` dispare din `docker ps` la `backup_ora`, iar Setări → Unelte arată copia eșuată.
 
 **Fără NVENC, totul trece pe procesor fără să anunțe.** Proba codării pe placă se făcea o dată, la
 pornirea `web`; dacă driverul nu era încă gata, HD-ul și redarea rămâneau pe libx264 (~2 nuclee pe

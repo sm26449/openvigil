@@ -801,10 +801,15 @@ def _process_persistent():
     return True
 
 
-def _reconcile_persistent(zile=None):
+PRAG_STERGERE_MASA = 200   # surse lipsa intr-un director peste care stergerea se amana (V-01)
+
+
+def _reconcile_persistent(zile=None, forteaza=False):
     """Fisierul e dovada recuperabila si cand PG/serviciul era indisponibil la captura.
-    zile = doar aceste zile (reconcilierea periodica), None = toate cele pastrate."""
+    zile = doar aceste zile (reconcilierea periodica), None = toate cele pastrate.
+    forteaza = sterge si vectorii amanati de paza la stergerea in masa (comanda explicita a omului)."""
     lipsa_dir=set()
+    lipsa={}; prezente={}
     import semantic_store
     cfg=semantic_store.control()
     keep=int(settings.get('retention_snapshots_days') or 90)
@@ -871,19 +876,34 @@ def _reconcile_persistent(zile=None):
             respira()
             current=_current_meta(m,feedback)
             sursa=source_path(day,m)
-            if current is not None and not os.path.isfile(sursa) and not os.path.isdir(os.path.dirname(sursa)):
-                # lipseste tot directorul (ziua din snapshots/, camera din scena/), nu o poza: tipic o
-                # mutare/refacere cu pozele inca necopiate. Nu stergem vectorii refacuti (zile de GPU sa-i
-                # recalculezi); retentia scoate oricum zilele expirate prin prune() (revizia 4, Q-09)
-                lipsa_dir.add(os.path.dirname(sursa))
-                continue
-            if current is None or not os.path.isfile(sursa):
+            d=os.path.dirname(sursa)
+            if current is None:
                 remove_asset(day,m)
-            elif current!=m:
-                actualizeaza_scena(m['cam'],m['fn'],current['label'])
-    if lipsa_dir:
-        logare.info(f"[semantic] reconciliere: {len(lipsa_dir)} directoare de poze lipsesc cu totul — "
-                    f"vectorii lor raman (pozele inca necopiate?): {sorted(lipsa_dir)[:5]}")
+            elif not os.path.isfile(sursa):
+                lipsa.setdefault(d,[]).append((day,m))
+            else:
+                prezente[d]=prezente.get(d,0)+1
+                if current!=m:
+                    actualizeaza_scena(m['cam'],m['fn'],current['label'])
+    # Paza la stergerea in masa: intr-un director din care lipsesc mai multe surse decat sunt (si cel
+    # putin PRAG_STERGERE_MASA), pozele n-au fost inca copiate (mutare, refacere) — nu s-au sters de
+    # mana. Directorul poate exista deja: decupajele scenei il creeaza la prima detectie noua, deci
+    # verificarea doar pe director lipsa (Q-09) nu ajungea (revizia 5, V-01). Retentia scoate oricum
+    # zilele expirate prin prune(); cateva poze sterse dintr-un director plin se curata normal.
+    amanate={}
+    for d,lista in lipsa.items():
+        if not forteaza and (not os.path.isdir(d) or (len(lista)>=PRAG_STERGERE_MASA and len(lista)>prezente.get(d,0))):
+            amanate[d]=len(lista)
+            continue
+        for day,m in lista:
+            remove_asset(day,m)
+    lipsa_dir.update(amanate)
+    if amanate:
+        logare.info(f"[semantic] reconciliere: in {len(amanate)} directoare lipsesc aproape toate pozele "
+                    f"({sum(amanate.values())} vectori) — raman in index (pozele inca necopiate?); "
+                    f"stergerea lor, la nevoie: scripts/semantic_migrate.py reconcile --forteaza")
+    if zile is None:
+        reconcilieri['amanate']={os.path.relpath(d, ROOT) if d.startswith(ROOT) else d: n for d,n in amanate.items()}
     backfill_state.update(done=queued,total=queued)
     # cand s-a terminat ultima reconciliere completa / recenta (in /health al lui ai): curatarea de la
     # pornirea web nu o mai cere, deci trebuie sa se vada ca lucreaza cine o detine (revizia R-15)
