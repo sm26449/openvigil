@@ -19,6 +19,13 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   era înghițit; acum copia eșuează, iar cea bună de dinainte rămâne. O copie întreruptă de o oprire
   a serviciului se anunță și se reia la pornire; fișierele parțiale se curăță, manifestul se scrie
   atomic. O copie cu antet necunoscut e refuzată fără să fie citită în memorie.
+- **`ai` se oprește imediat și nu pierde evenimente la oprire.** Handlerul de SIGTERM retrimitea
+  semnalul pe acțiunea implicită, pe care nucleul o ignoră pentru PID 1 (procesul din container):
+  `ai` rămânea viu până la SIGKILL, după 25 s. Acum iese explicit (măsurat: 0,09 s), iar coada și
+  evenimentul aflat chiar în trimitere trec în spool (un eventual duplicat îl elimină `_eid`).
+  Spool-ul rămas dintr-o viață anterioară se livrează de la pornire, nu abia la următorul eșec.
+  Cât timp `web` nu răspunde, evenimentele noi merg direct în spool în loc să aștepte câte 5 s
+  fiecare.
 
 ### Schimbat
 - **Copia de noapte se construiește în flux, nu în memorie.** Arhiva întreagă stătea în RAM de

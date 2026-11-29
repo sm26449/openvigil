@@ -54,3 +54,36 @@ def test_la_oprire_coada_trece_in_spool(monkeypatch):
         q.put({"tip": tip})
     monkeypatch.setattr(ai_main, "_emit_coada", q)
     assert ai_main._goleste_coada() == 2 and spool == ["a", "b"] and q.empty()
+
+
+def test_sigterm_trece_coada_si_evenimentul_in_zbor_in_spool_si_iese(monkeypatch):
+    """PID 1 nu moare din actiunea implicita a lui SIGTERM: handlerul iese explicit (revizia R-09)."""
+    import queue
+    spool, iesiri = [], []
+    monkeypatch.setattr(ai_main, "_spool_add", lambda p: spool.append(p["tip"]))
+    q = queue.Queue()
+    q.put({"tip": "in_coada"})
+    monkeypatch.setattr(ai_main, "_emit_coada", q)
+    monkeypatch.setattr(ai_main, "_in_zbor", {"tip": "in_zbor"})
+    monkeypatch.setattr(ai_main.os, "_exit", lambda c: iesiri.append(c))
+    oprire = threading.Event()
+    monkeypatch.setattr(ai_main, "_oprire", oprire)
+    ai_main._la_oprire(15, None)
+    assert iesiri == [0] and spool == ["in_coada", "in_zbor"] and oprire.is_set()
+    ai_main.emit("dupa_semnal", 1, {})                       # dupa semnal: direct pe disc
+    assert spool[-1] == "dupa_semnal"
+
+
+def test_web_cazut_ocolit_spre_spool(monkeypatch):
+    spool, incercari = [], []
+    monkeypatch.setattr(ai_main, "_spool_add", lambda p: spool.append(p["tip"]))
+    monkeypatch.setattr(ai_main, "_trimite", lambda p, timeout=5: (incercari.append(p["tip"]), False)[1])
+    monkeypatch.setattr(ai_main, "_web_jos_pana", 0.0)
+    for i in range(4):
+        ai_main.emit(f"e{i}", 1, {})
+    for _ in range(50):
+        if len(spool) == 4:
+            break
+        time.sleep(0.05)
+    assert spool == ["e0", "e1", "e2", "e3"] and incercari == ["e0"]   # o singura asteptare
+    monkeypatch.setattr(ai_main, "_web_jos_pana", 0.0)
