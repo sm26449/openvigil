@@ -253,6 +253,7 @@ class FrameReader(threading.Thread):
         # Pe ferestre, nu de la conectare: derivele de ceas ale camerei nu se aduna.
         self.ritm = None
         self._fereastra = None         # (pts_s, monotonic) la inceputul ferestrei
+        self._creat = time.monotonic()  # „fara cadre” se masoara de aici pana la primul cadru
 
     def latest(self, now=None):
         """Ultimul cadru, sau None daca e mai vechi de CADRU_VECHI_S: cand cap.read() se blocheaza,
@@ -373,7 +374,7 @@ class BatchLoop(threading.Thread):
         for c, r in list(self.readers.items()):
             if r.ritm is not None and r.ritm < RITM_MIN:
                 lente[c] = r.ritm
-            if now - r._t > FARA_CADRE_S:
+            if now - max(r._t, r._creat) > FARA_CADRE_S:
                 fara.append(c)
         return {"cititoare_lente": lente, "fara_cadre": sorted(fara)}
 

@@ -679,6 +679,20 @@ def prune():
         timer.start()
 
 
+def _fara_cache(cale):
+    """Copia din arhiva nu se mai citeste curand: o scoatem din cache-ul de fisiere. Arhivarea scrie
+    zeci de GB pe zi; tinuti in cache, ar alunga din memorie ce chiar se foloseste (vectorii bazei,
+    modelele) pe o masina de 32 GB. Doar un sfat catre nucleu: o eroare nu conteaza."""
+    try:
+        fd = os.open(cale, os.O_RDONLY)
+        try:
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        finally:
+            os.close(fd)
+    except (AttributeError, OSError):
+        pass
+
+
 def _arhiveaza(cid, t, p, fn):
     """Muta un segment cu evenimente pe nivelul de arhiva (copie + verificare hash +
     stergere). Intoarce True daca a ajuns acolo; la orice problema fisierul ramane unde e."""
@@ -698,6 +712,7 @@ def _arhiveaza(cid, t, p, fn):
             logare.info(f"[record] arhiva cam{cid} {fn}: copia nu are acelasi hash — ramane pe primar")
             return False
         os.replace(tmp, dest)
+        _fara_cache(dest)
         # registrul INAINTE de stergerea sursei: daca PG pica intre mutare si stergere,
         # fisierul e in arhiva (dest), registrul il indica acolo, iar sursa ramane — tura
         # urmatoare reconciliaza idempotent. Invers (sterge apoi muta) pierdea referinta la

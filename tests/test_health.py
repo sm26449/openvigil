@@ -21,3 +21,20 @@ def test_marimea_inregistrarilor_refolosita(tmp_path, monkeypatch):
     t[0] += 31
     assert health._rec_size(str(tmp_path)) == 15              # expirat: recalculat
     assert health._rec_size(str(tmp_path / "lipsa")) == 0     # alt director, inexistent
+
+
+def test_eroarea_la_mijloc_pastreaza_ultimul_total_bun(tmp_path, monkeypatch):
+    (tmp_path / "cam1").mkdir()
+    (tmp_path / "cam1" / "a.mp4").write_bytes(b"x" * 10)
+    monkeypatch.setattr(health, "_rec_memo", {"t": 0.0, "dir": None, "v": 0})
+    t = [1000.0]
+    monkeypatch.setattr(health.time, "time", lambda: t[0])
+    assert health._rec_size(str(tmp_path)) == 10
+    t[0] += 61
+    real = health.os.scandir
+
+    def stricat(p):
+        raise PermissionError("acces")
+    monkeypatch.setattr(health.os, "scandir", stricat)
+    assert health._rec_size(str(tmp_path)) == 10              # nu un total partial (0)
+    monkeypatch.setattr(health.os, "scandir", real)

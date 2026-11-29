@@ -356,8 +356,8 @@ def test_ritmul_cititorului_pe_ferestre():
 def test_cititoare_lente_si_fara_cadre(monkeypatch, tmp_path):
     loop = ai_track.BatchLoop(lambda *a: None)
     a, b = ai_track.FrameReader(1), ai_track.FrameReader(2)
-    a.ritm, a._t = 0.7, 1000.0
-    b.ritm, b._t = 1.0, 1000.0 - ai_track.FARA_CADRE_S - 1
+    a.ritm, a._t, a._creat = 0.7, 1000.0, 0.0
+    b.ritm, b._t, b._creat = 1.0, 1000.0 - ai_track.FARA_CADRE_S - 1, 0.0
     loop.readers = {1: a, 2: b}
     assert loop.cititoare(now=1000.0) == {"cititoare_lente": {1: 0.7}, "fara_cadre": [2]}
 
@@ -373,3 +373,29 @@ def test_cititoarele_lente_alerteaza_o_data_si_revin(monkeypatch):
     for _ in range(notify.URMARIRE_LENTA_DUPA):
         notify._check_cititoare({"cititoare_lente": {}})
     assert trimise == [("nvr_urmarire_lenta", "cititoare", False), ("nvr_urmarire_lenta", "cititoare", True)]
+
+
+def test_fara_cadre_alerteaza_doar_camerele_necazute(monkeypatch):
+    import escaladare
+    import notify
+    trimise = []
+    monkeypatch.setattr(escaladare, "alerta", lambda tip, text, **kw: trimise.append((kw.get("episod"), kw.get("rezolvat"), text)))
+    monkeypatch.setattr(notify, "_fara_cadre", {"lenta": False, "peste": 0, "sub": 0})
+    monkeypatch.setattr(notify, "_cazute", lambda: {"4": {"de_la": 0}})
+    for _ in range(notify.URMARIRE_LENTA_DUPA + 1):
+        notify._check_fara_cadre({"fara_cadre": [4]})          # cazuta: are alerta ei
+    assert trimise == []
+    for _ in range(notify.URMARIRE_LENTA_DUPA):
+        notify._check_fara_cadre({"fara_cadre": [4, 9]})
+    for _ in range(notify.URMARIRE_LENTA_DUPA):
+        notify._check_fara_cadre({"fara_cadre": []})
+    assert [(e, r) for e, r, _ in trimise] == [("fara-cadre", False), ("fara-cadre", True)]
+    assert "cam9" in trimise[0][2] and "cam4" not in trimise[0][2]
+
+
+def test_cititor_nou_nu_e_fara_cadre_de_la_inceput():
+    loop = ai_track.BatchLoop(lambda *a: None)
+    r = ai_track.FrameReader(1)
+    loop.readers = {1: r}
+    assert loop.cititoare(now=r._creat + 5)["fara_cadre"] == []
+    assert loop.cititoare(now=r._creat + ai_track.FARA_CADRE_S + 1)["fara_cadre"] == [1]

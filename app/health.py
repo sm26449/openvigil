@@ -14,6 +14,25 @@ import urllib.parse
 import logare
 
 
+def nvenc_disponibil():
+    """True daca NVENC (codarea video pe placa NVIDIA) chiar merge acum: o codare de proba de 5 cadre.
+    Folosita de web (HD, redare, exporturi) si de gen_go2rtc (sursa fluxurilor mascate)."""
+    try:
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-f", "lavfi",
+             "-i", "testsrc=size=320x240:rate=10", "-frames:v", "5",
+             "-c:v", "h264_nvenc", "-f", "null", "-"],
+            capture_output=True, timeout=25, check=True)
+        return True
+    except Exception:
+        return False
+
+
+def placa_nvidia():
+    """O placa NVIDIA e vizibila in container (fara NVENC aici e o defectiune, nu o instalare fara GPU)."""
+    return os.path.exists("/dev/nvidiactl")
+
+
 
 _rec_memo = {"t": 0.0, "dir": None, "v": 0}
 
@@ -29,11 +48,22 @@ def _rec_size(rec_dir, ttl=60):
     try:
         for d in os.listdir(rec_dir):
             p = os.path.join(rec_dir, d)
-            if os.path.isdir(p):
-                with os.scandir(p) as it:
-                    total += sum(e.stat().st_size for e in it if e.name.endswith(".mp4"))
+            if not os.path.isdir(p):
+                continue
+            with os.scandir(p) as it:
+                for e in it:
+                    if not e.name.endswith(".mp4"):
+                        continue
+                    try:
+                        total += e.stat().st_size
+                    except FileNotFoundError:
+                        pass             # retentia l-a sters intre listare si stat: nu mai ocupa
+    except FileNotFoundError:
+        total = 0                        # nu exista inca directorul: 0 e chiar raspunsul
     except OSError:
-        pass
+        # citire esuata la mijloc: un total partial ar fi aratat 60 s; ramane ultimul total bun
+        # (revizia R-17), recalculat la cererea urmatoare
+        return _rec_memo["v"] if _rec_memo["dir"] == rec_dir else 0
     _rec_memo.update(t=now, dir=rec_dir, v=total)
     return total
 

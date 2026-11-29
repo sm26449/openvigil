@@ -328,23 +328,11 @@ def _audit_modificari(resp):
     return resp
 
 
-def detect_hwaccel():
-    """Returneaza True daca NVENC (GPU NVIDIA) functioneaza la runtime."""
-    try:
-        subprocess.run(
-            ["ffmpeg", "-hide_banner", "-f", "lavfi",
-             "-i", "testsrc=size=320x240:rate=10", "-frames:v", "5",
-             "-c:v", "h264_nvenc", "-f", "null", "-"],
-            capture_output=True, timeout=25, check=True)
-        return True
-    except Exception:
-        return False
-
-
+import health  # noqa: E402  (proba NVENC, comuna cu gen_go2rtc)
+detect_hwaccel = health.nvenc_disponibil
 HW = detect_hwaccel()
 logare.info(f"[server] hwaccel GPU (h264_nvenc): {'DA' if HW else 'NU (CPU/libx264)'}")
-# o placa NVIDIA e vizibila in container: fara NVENC aici e o defectiune, nu o instalare fara GPU
-GPU_PREZENT = os.path.exists("/dev/nvidiactl")
+GPU_PREZENT = health.placa_nvidia()
 
 
 def hw():
@@ -357,25 +345,32 @@ def _veghe_hw():
     """Proba NVENC se repeta: la pornirea masinii driverul poate fi inca nepregatit, iar un
     update de driver il poate rupe cu web-ul pornit. Fara ea, HD-ul, redarea si exporturile ar
     ramane pe libx264 (~2 nuclee pe flux nativ) pana la urmatoarea repornire. La 2 min cat lipseste,
-    la 30 min cat merge; cu placa prezenta, alerta dupa 3 probe picate la rand, inchisa la revenire."""
-    global HW
+    la 30 min cat merge. Trecerea pe procesor cere 2 probe picate la rand (o proba ratata de o placa
+    ocupata nu muta tot pe CPU); revenirea, una reusita. Cu placa prezenta (reevaluat la fiecare
+    proba), alerta dupa 3 probe picate la rand, inchisa la revenire. Bucla nu moare la o eroare."""
+    global HW, GPU_PREZENT
     picate, alertat = 0, False
     while True:
-        time.sleep(1800 if HW else 120)
-        nou = detect_hwaccel()
-        if nou != HW:
-            HW = nou
-            logare.info(f"[server] hwaccel GPU (h264_nvenc): {'DA' if HW else 'NU (CPU/libx264)'}")
-        if not GPU_PREZENT:
-            continue
-        picate = 0 if nou else picate + 1
-        if (picate == 3 and not alertat) or (nou and alertat):
-            alertat = not nou
-            import escaladare
-            text = (t("✅ Codarea video pe placa (NVENC) merge din nou.") if nou else
-                    t("⚠️ Codarea video pe placa (NVENC) nu merge: HD-ul, redarea și exporturile trec pe procesor (mult mai lent, redarea cel mult 2×). Verifică driverul NVIDIA."))
-            escaladare.alerta("nvr_video_gpu", text, episod="video-gpu", rezolvat=nou,
-                              revenire="nvr_video_gpu_revenit", key="video-gpu")
+        try:
+            time.sleep(1800 if HW else 120)
+            merge = detect_hwaccel()
+            GPU_PREZENT = health.placa_nvidia()
+            picate = 0 if merge else picate + 1
+            nou = merge or (HW and picate < 2)     # o singura proba picata nu muta totul pe procesor
+            if nou != HW:
+                HW = nou
+                logare.info(f"[server] hwaccel GPU (h264_nvenc): {'DA' if HW else 'NU (CPU/libx264)'}")
+            if not GPU_PREZENT:
+                continue
+            if (picate == 3 and not alertat) or (merge and alertat):
+                alertat = not merge
+                import escaladare
+                text = (t("✅ Codarea video pe placa (NVENC) merge din nou.") if merge else
+                        t("⚠️ Codarea video pe placa (NVENC) nu merge: HD-ul, redarea și exporturile trec pe procesor (mult mai lent, redarea cel mult 2×). Verifică driverul NVIDIA."))
+                escaladare.alerta("nvr_video_gpu", text, episod="video-gpu", rezolvat=merge,
+                                  revenire="nvr_video_gpu_revenit", key="video-gpu")
+        except Exception as e:
+            logare.info(f"[server] veghea NVENC: {str(e)[:80]}")
 
 
 def isapi(path, method="GET", data=None, cam=None):
@@ -882,7 +877,10 @@ def render_clip(ch, start, end, out_path, wm=False, job=None):
     if wm or mvf:
         enc = (["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23"] if HW
                else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"])
-        vfilt = ["-vf", ",".join(x for x in (mvf, _watermark_vf(ch, t0) if wm else "") if x)] + enc
+        # iesirea mereu yuv420p cu interval limitat (TV), ca inainte de decodarea pe placa: din surse
+        # full-range exportul iesea yuvj420p / 0-255, pe care unele playere il arata spalacit (R-12)
+        vf = ",".join(x for x in (mvf, _watermark_vf(ch, t0) if wm else "", "scale=out_range=tv,format=yuv420p") if x)
+        vfilt = ["-vf", vf] + enc + ["-color_range", "tv"]
         wm = True
         # decodarea pe GPU (NVDEC), cadrele coboara in memoria gazdei pentru filtre (drawtext si
         # masca ruleaza pe CPU) — fara -hwaccel_output_format cuda, altfel filtrele nu le primesc.
@@ -904,6 +902,12 @@ def render_clip(ch, start, end, out_path, wm=False, job=None):
                ["-rtsp_transport", "tcp", "-i", hik_rtsp(hist, start, end)]
                + vcodec + ["-t", str(int(t1 - t0)), out_path])
     rc, err, expirat = _run_ffmpeg(cmd, durata=t1 - t0, timeout=(t1 - t0) * 2 + 120, job=job)
+    if rc != 0 and not expirat and hw_dec and not (job is not None and job.anulat):
+        # decodorul de pe placa n-a pornit (driver, sesiuni NVDEC epuizate): aceeasi comanda,
+        # decodata pe procesor, o singura data — nu un export ratat (revizia R-08)
+        logare.info(f"[export] decodarea pe placa a esuat, reiau pe procesor: {err[-120:]}")
+        cmd = [x for i, x in enumerate(cmd) if not (x == "-hwaccel" or (i and cmd[i - 1] == "-hwaccel"))]
+        rc, err, expirat = _run_ffmpeg(cmd, durata=t1 - t0, timeout=(t1 - t0) * 2 + 120, job=job)
     if expirat:
         return False, "export esuat: timeout"
     if job is not None and job.anulat:

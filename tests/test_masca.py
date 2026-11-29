@@ -41,3 +41,18 @@ def test_go2rtc_are_masca_si_pe_procesor(tmp_path, monkeypatch):
         linie = text.split(f"  {nume}: ")[1].splitlines()[0]
         assert "libx264" in linie and "drawbox" in linie
     assert "  mc5s4: " not in text                   # pe procesor redarea merge cel mult 2x
+
+
+def test_camera_mascata_fara_nvenc_merge_pe_procesor_in_grila(tmp_path, monkeypatch):
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    import gen_go2rtc
+    import health
+    cam = {"id": 5, "name": "Poarta", "ip": "192.0.2.5", "user": "u", "pass": "p", "vendor": "hik",
+           "mask": [[0.1, 0.1, 0.3, 0.3]]}
+    monkeypatch.setattr(gen_go2rtc, "load_ext", lambda: [cam])
+    monkeypatch.setattr(gen_go2rtc, "OUT", str(tmp_path / "go2rtc.yaml"))
+    for merge, asteptat in ((True, "#input=rtspn#video=m5"), (False, "#input=rtspc#video=mc5")):
+        monkeypatch.setattr(health, "nvenc_disponibil", lambda m=merge: m)
+        text = open(gen_go2rtc.generate()).read()
+        linie = next(ln for ln in text.splitlines() if ln.startswith("  cam5:"))
+        assert linie.rstrip('"').endswith(asteptat)

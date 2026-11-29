@@ -455,6 +455,7 @@ def health():
                     **(loop.progres() if loop else {}),
                     **(loop.cititoare() if loop else {}),
                     "emit_coada": _emit_coada.qsize(),
+                    "semantic_reconciliere": __import__("semantic").reconcilieri,
                     "reid": reid.snapshot()})
 
 

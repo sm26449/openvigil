@@ -467,6 +467,7 @@ def indexed_days():
 # nvr-ai o seteaza True (#9 pas 3). In web, cat ai_service e pornit, indexarea si
 # curatarea se TRIMIT acolo — fisierele sunt pe FS-ul comun, circula doar (zi, nume).
 IS_HOST = False
+reconcilieri = {"completa": None, "recenta": None}   # epoch-ul ultimei reconcilieri terminate
 
 
 def prune():
@@ -873,6 +874,9 @@ def _reconcile_persistent(zile=None):
             elif current!=m:
                 actualizeaza_scena(m['cam'],m['fn'],current['label'])
     backfill_state.update(done=queued,total=queued)
+    # cand s-a terminat ultima reconciliere completa / recenta (in /health al lui ai): curatarea de la
+    # pornirea web nu o mai cere, deci trebuie sa se vada ca lucreaza cine o detine (revizia R-15)
+    reconcilieri['completa' if zile is None else 'recenta']=time.time()
     return queued
 
 

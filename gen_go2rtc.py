@@ -181,13 +181,26 @@ def generate():
                     sablon.append(f'  {pre}{cid}s{suf}: "-vf {pts},{vf} -an {enc}"')
     i_streams = next(i for i, ln in enumerate(lines) if ln.strip() == "streams:")
     lines[i_streams:i_streams] = sablon
+    # sursa fluxului cam<id> al unei camere mascate (grila Live si urmarirea il citesc): pe placa
+    # cand NVENC merge, altfel pe procesor — fara asta, pe o masina fara NVENC camera mascata nu avea
+    # nici dala, nici urmarire (revizia R-07). Proba ruleaza doar daca exista camere mascate.
+    gpu_masca = True
+    if mascate:
+        try:
+            import health
+            gpu_masca = health.nvenc_disponibil()
+        except Exception as e:
+            print(f"[gen_go2rtc] proba NVENC: {e}", flush=True)
+        if not gpu_masca:
+            print("[gen_go2rtc] NVENC indisponibil: camerele mascate merg pe procesor (mc<id>)", flush=True)
     for cam in cams:
         u = urllib.parse.quote(cam["user"], safe="")
         p = urllib.parse.quote(cam["pass"], safe="")
         talk = (cam.get("features") or {}).get("talk")
         direct = ext_substream_url(cam) + ("#backchannel=0" if talk else "")
         if cam["id"] in mascate:
-            direct = f"ffmpeg:{ext_substream_url(cam)}#input=rtspn#video=m{cam['id']}"
+            direct = (f"ffmpeg:{ext_substream_url(cam)}#input=rtspn#video=m{cam['id']}" if gpu_masca
+                      else f"ffmpeg:{ext_substream_url(cam)}#input=rtspc#video=mc{cam['id']}")
         extra = []
         if talk:
             extra.append(f'isapi://{u}:{p}@{cam["ip"]}:80/')

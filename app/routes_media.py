@@ -320,14 +320,16 @@ def api_play():
     height = request.args.get("height", type=int)
     if height not in (0, 720, 1080):
         height = None                       # orice altceva -> comportamentul global
-    # numele fluxului poarta inaltimea EFECTIVA (lipsa = PLAYBACK_HEIGHT, ca in go2rtc_src): „lipsa” si
-    # treapta pe care o inseamna erau doua nume, deci doua transcodari pentru doi clienti (audit P-20).
-    # Doar treptele fixe intra in nume (releul accepta _h0/_h720/_h1080); alt PLAYBACK_HEIGHT = fara sufix.
-    h_ef = C.PLAYBACK_HEIGHT if height is None else height
-    hsuf = f"_h{h_ef}" if h_ef in (0, 720, 1080) else ""
-    gpu = hw()                              # o singura citire: veghea NVENC o poate schimba intre timp
     cam = resolve_camera(ch)
     ext = _cam_entry(ch)
+    # numele fluxului poarta inaltimea EFECTIVA (lipsa = PLAYBACK_HEIGHT, ca in go2rtc_src): „lipsa” si
+    # treapta pe care o inseamna erau doua nume, deci doua transcodari pentru doi clienti (audit P-20).
+    # O camera mascata se reda mereu nativ (masca e in coordonatele cadrului intreg): orice treapta
+    # ceruta = acelasi flux, deci acelasi nume (revizia R-16).
+    # Doar treptele fixe intra in nume (releul accepta _h0/_h720/_h1080); alt PLAYBACK_HEIGHT = fara sufix.
+    h_ef = 0 if masca.rects(ext) else (C.PLAYBACK_HEIGHT if height is None else height)
+    hsuf = f"_h{h_ef}" if h_ef in (0, 720, 1080) else ""
+    gpu = hw()                              # o singura citire: veghea NVENC o poate schimba intre timp
     # Audio pe fluxul HD DOAR cand camera chiar are o pista audio utila (mic + audio_ok),
     # ca in grila. Camerele cu mic=true dar audio_ok=false (intrare de linie fara microfon)
     # n-au pista audio: cerand 'audio=aac' pe ea, ffmpeg pierde ~1.8s cautand-o inainte de

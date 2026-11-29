@@ -407,6 +407,8 @@ SCENA_ERORI_MAX = 5       # sau atatea clasificari esuate la rand
 _scena_blocata = {"lenta": False, "peste": 0, "sub": 0}
 # cititoarele de flux ale urmaririi care decodeaza mai incet decat curge fluxul (ai_track.RITM_MIN)
 _cititoare = {"lenta": False, "peste": 0, "sub": 0}
+# camerele urmarite, NEcazute, fara niciun cadru nou in urmarire (ai_track.FARA_CADRE_S)
+_fara_cadre = {"lenta": False, "peste": 0, "sub": 0}
 
 
 def _check_urmarire():
@@ -418,6 +420,7 @@ def _check_urmarire():
         _urmarire_pas(_urmarire, None)
         _urmarire_pas(_scena_blocata, None)
         _urmarire_pas(_cititoare, None)
+        _urmarire_pas(_fara_cadre, None)
         return
     tura = tura_efectiva(h)
     ce = _urmarire_pas(_urmarire, tura)
@@ -436,6 +439,27 @@ def _check_urmarire():
                           revenire="nvr_urmarire_revenita", tura_s=tura)
     _check_scena(h)
     _check_cititoare(h)
+    _check_fara_cadre(h)
+
+
+def _check_fara_cadre(h):
+    """O camera care raspunde (nu e in lista celor cazute, care au alerta lor), dar din care
+    urmarirea nu mai primeste cadre: oamenii de acolo nu mai devin episoade, fara niciun semn
+    (ex. fluxul mascat fara NVENC, un cititor blocat; revizia R-11). Episod separat de cititoarele lente."""
+    cazute = set(_cazute().keys())
+    fara = sorted((str(c) for c in (h.get("fara_cadre") or []) if str(c) not in cazute), key=int)
+    ce = _urmarire_pas(_fara_cadre, URMARIRE_LENTA_S + 1 if fara else 0.0)
+    if not ce:
+        return
+    import escaladare
+    if ce == "lenta":
+        text = t("🙈 Urmărirea nu mai primește imagine de la {cams}, deși camerele răspund: acolo oamenii nu mai devin episoade. Vezi Stare → AI.",
+                 cams=", ".join(f"cam{c}" for c in fara))
+    else:
+        text = t("✅ Urmărirea primește din nou imagine de la toate camerele.")
+    logare.info(f"[notify] fara cadre {ce}: {fara}")
+    escaladare.alerta("nvr_urmarire_lenta", text, episod="fara-cadre", rezolvat=(ce == "revenita"),
+                      revenire="nvr_urmarire_revenita")
 
 
 def _check_cititoare(h):
