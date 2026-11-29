@@ -26,7 +26,8 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   Acum Compose fixează ordinea (`oom_score_adj`): întâi `web`, apoi `ai` și baza, iar
   înregistrarea (`record`, `go2rtc`) ultima. Plafoane opționale pe serviciu în `.env`
   (`WEB_MEM`, `AI_MEM`, `DB_MEM`, `RECORD_MEM`, `GO2RTC_MEM`; implicit fără plafon), cu valorile
-  pentru o mașină de 32 GB în `.env.example`.
+  pentru o mașină de 32 GB în `.env.example` (plafon doar pe `web` și `ai`: pe bază și pe
+  înregistrare plafonul ar strânge cache-ul de fișiere de care depind).
 - **Lucrările grele cedează procesorul.** Exportul, clipurile, time-lapse-ul și antrenarea rulează
   acum cu prioritate scăzută (`nice`/`ionice`) și cu plafon de fire (`OPENVIGIL_JOB_FIRE`,
   implicit jumătate din nuclee, cel mult 4); înainte un export cu filigran lua toate nucleele și
