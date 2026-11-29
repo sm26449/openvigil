@@ -397,14 +397,21 @@ def _muta(src, dst):
         if e.errno != errno.EXDEV:
             raise
     tmp = dst + ".refacere-part"
-    shutil.copy2(src, tmp)
-    with open(tmp, "rb") as f:
-        os.fsync(f.fileno())
-    os.replace(tmp, dst)
+    try:
+        shutil.copy2(src, tmp)
+        with open(tmp, "rb") as f:
+            os.fsync(f.fileno())
+        os.replace(tmp, dst)
+    except BaseException:
+        try:
+            os.remove(tmp)               # nu lasam o copie partiala langa destinatie (Q-07)
+        except OSError:
+            pass
+        raise
     os.remove(src)
 
 
-def _pastreaza_cheia(k, data_dir, spune):
+def _pastreaza_cheia(k, data_dir, spune, inlocuieste=False):
     """Cheia data la refacere devine cheia instalarii: fara ea, copiile de dupa refacere s-ar cripta
     cu o cheie noua, generata in tacere, pe care nu o are nimeni notata (revizia 3, T-05)."""
     cale = os.path.join(data_dir, "backup_key")
@@ -419,11 +426,18 @@ def _pastreaza_cheia(k, data_dir, spune):
         with os.fdopen(fd, "w") as f:
             f.write(k + "\n")
         spune(t("cheia copiei a fost salvată ca cheie a instalării (data/backup_key)"))
+    elif exista != k and inlocuieste:
+        vechi = cale + "." + time.strftime("%Y%m%d-%H%M%S")
+        os.replace(cale, vechi)
+        fd = os.open(cale, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(k + "\n")
+        spune(t("cheia copiei a înlocuit cheia instalării; cea veche e în {v}", v=vechi))
     elif exista != k:
-        spune(t("ATENȚIE: data/backup_key există și e alta decât cheia acestei copii; copiile următoare folosesc cheia existentă"))
+        spune(t("ATENȚIE: data/backup_key există și e alta decât cheia acestei copii (probabil generată de instalarea goală); copiile următoare folosesc cheia existentă. Ca să folosească și ele cheia copiei, rulează din nou cu --inlocuieste-cheia."))
 
 
-def refa(cale, k, data_dir, manifest=None, baza=True, spune=None):
+def refa(cale, k, data_dir, manifest=None, baza=True, spune=None, inlocuieste_cheia=False):
     """Refacerea COMPLETA a unei instalari dintr-o copie, cu serviciile oprite (web, ai, record,
     go2rtc; baza pornita), gandita pentru o instalare GOALA (peste una existenta e o contopire:
     ce nu e in copie ramane):
@@ -440,6 +454,17 @@ def refa(cale, k, data_dir, manifest=None, baza=True, spune=None):
     in pasul 4 lasa baza refacuta si fisierele ramase in directorul temporar: comanda se poate relua
     (incarcarea e idempotenta). Erorile ies ca ValueError cu mesaj. Intoarce {fisiere, randuri}."""
     spune = spune or (lambda m: None)
+    if baza:
+        import db
+        try:
+            db.ping()                    # inainte sa despachetam GB in clar: baza chiar raspunde?
+        except Exception as e:
+            raise ValueError(t("baza de date nu răspunde ({e}); pornește-o (docker compose up -d db) și rulează din nou. Nu am schimbat nimic.",
+                               e=str(e)[:120]))
+    for vechi in sorted(os.listdir(data_dir)):
+        if vechi.startswith(".refacere-"):  # o incercare anterioara oprita la mijloc (Q-07)
+            shutil.rmtree(os.path.join(data_dir, vechi), ignore_errors=True)
+            spune(t("am șters directorul unei încercări anterioare: {d}", d=vechi))
     staging = os.path.join(data_dir, ".refacere-" + time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(staging)
     spune(t("verific și despachetez copia în {d}", d=staging))
@@ -450,11 +475,14 @@ def refa(cale, k, data_dir, manifest=None, baza=True, spune=None):
             spune(t("creez schema bazei și încarc tabelele"))
             schema_completa()
             randuri = incarca_pg(staging, asteptat=(manifest or {}).get("pg_randuri"), sari=("schema_versiuni",))
-    except (OSError, ValueError) as e:
-        shutil.rmtree(staging, ignore_errors=True)       # nimic din data/ si din baza nu s-a schimbat
+    except Exception as e:
+        # orice eroare inainte de commit (citire, despachetare, PostgreSQL): nimic din data/ si din baza
+        # nu s-a schimbat, iar copia despachetata in clar nu ramane pe disc (revizia 4, Q-01)
+        shutil.rmtree(staging, ignore_errors=True)
         if isinstance(e, ValueError):
             raise
-        raise ValueError(t("nu pot citi sau despacheta copia ({e}); instalarea a rămas neatinsă", e=str(e)[:160]))
+        raise ValueError(t("refacerea s-a oprit înainte de a schimba ceva ({e}); instalarea a rămas neatinsă",
+                           e=str(e)[:160]))
     mutate = 0
     try:
         for rel in fisiere:
@@ -468,7 +496,7 @@ def refa(cale, k, data_dir, manifest=None, baza=True, spune=None):
         raise ValueError(t("baza e refăcută, dar fișierele nu s-au putut pune toate la loc ({e}); restul sunt în {d} — după ce rezolvi cauza, rulează din nou comanda",
                            e=str(e)[:160], d=staging))
     shutil.rmtree(staging)
-    _pastreaza_cheia(k, data_dir, spune)
+    _pastreaza_cheia(k, data_dir, spune, inlocuieste=inlocuieste_cheia)
     spune(t("{n} fișiere puse la loc, {t} tabele încărcate", n=mutate, t=len(randuri)))
     return {"fisiere": mutate, "randuri": randuri}
 
@@ -566,7 +594,9 @@ def curata_partiale(dest_dir=None, mai_vechi_de=3600):
 
 def _arhiveaza(w, data_dir, fete, continut, dataset=False):
     """Scrie tar.gz-ul in flux in `w`; completeaza `continut`, intoarce randurile din PG."""
-    with tarfile.open(fileobj=w, mode="w|gz") as tar:
+    # dereference: o legatura (tare sau simbolica) intra ca fisier obisnuit — la refacere se pun la loc
+    # doar fisierele, deci legaturile s-ar fi pierdut in tacere (revizia 4, Q-06)
+    with tarfile.open(fileobj=w, mode="w|gz", dereference=True) as tar:
         scena = []
         try:
             for cam in sorted(os.listdir(os.path.join(data_dir, "scena"))):
@@ -761,11 +791,16 @@ def ruleaza(progres=None, cine="program"):
     """O copie completa: creare, rotatie, trimitere externa, stare + audit. Intoarce manifestul
     (+ `extern`)."""
     import settings
-    with _lock, _lacat_copie():
+    with _lock:
         t0 = time.time()
-        curata_partiale()
-        _stare({**stare(), "in_curs": t0, "in_curs_de": cine})
+        anterior = stare()
+        lacat = None
         try:
+            # lacatul si curatarea IN try: un director de copii nescriibil sau doar-citire trebuie sa
+            # dea stare esuata + alerta, nu o copie care tace (revizia 4, Q-02)
+            lacat = _lacat_copie().__enter__()
+            curata_partiale()
+            _stare({**anterior, "in_curs": t0, "in_curs_de": cine})
             m = creeaza(progres=progres)
             roteste(pastreaza=int(settings.get("backup_pastreaza") or 14))
             ok_ext, msg_ext = trimite(os.path.join(backup_dir(), m["fisier"]), settings.get("backup_remote"))
@@ -773,7 +808,9 @@ def ruleaza(progres=None, cine="program"):
             m["durata_s"] = round(time.time() - t0, 1)
             m["de"] = cine
             _stare({"ultima": m, "ok": True, "la": time.time()})
-            if cine == "reluare":
+            # episodul „copie intrerupta” se inchide la ORICE copie reusita (reluarea automata, cea din
+            # Setari, cea de noapte), nu doar la reluare — altfel ramanea deschis luni (revizia 4, Q-03)
+            if anterior.get("episod_intrerupt") or cine == "reluare":
                 try:
                     import escaladare
                     escaladare.alerta("nvr_backup_esuat", t("✅ Copia de siguranță reluată după întrerupere a reușit."),
@@ -796,8 +833,11 @@ def ruleaza(progres=None, cine="program"):
             if progres:
                 progres(100, t("gata"))
             return m
+        except CopieInCurs:
+            raise                          # alt proces face copia: nu e un esec al ei
         except Exception as e:
-            _stare({"ok": False, "eroare": str(e)[:200], "la": time.time()})
+            _stare({"ok": False, "eroare": str(e)[:200], "la": time.time(),
+                    **({"episod_intrerupt": True} if anterior.get("episod_intrerupt") else {})})
             try:
                 import escaladare
                 escaladare.alerta("nvr_backup_esuat", t("⚠️ Copia de siguranță a EȘUAT: {e}", e=str(e)[:120]),
@@ -805,6 +845,13 @@ def ruleaza(progres=None, cine="program"):
             except Exception:
                 pass
             raise
+        finally:
+            if lacat is not None:
+                lacat.__exit__(None, None, None)
+
+
+class CopieInCurs(RuntimeError):
+    """Alt proces tine lacatul copiei: nu e o eroare a copiei, deci fara stare esuata si fara alerta."""
 
 
 class _lacat_copie:
@@ -815,12 +862,16 @@ class _lacat_copie:
         import fcntl
         d = backup_dir()
         os.makedirs(d, exist_ok=True)
-        self.f = open(os.path.join(d, ".copie.lock"), "a")
+        self.f = open(os.path.join(d, ".copie.lock"), "a")   # director nescriibil: OSError, deci copie esuata
         try:
             fcntl.flock(self.f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            self.f.close()
-            raise RuntimeError(t("rulează deja o copie de siguranță (alt proces)"))
+        except OSError as e:
+            import errno
+            if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):
+                self.f.close()
+                raise CopieInCurs(t("rulează deja o copie de siguranță (alt proces)"))
+            # lacat nesuportat pe montare (NFS fara serviciu de lacate, unele CIFS): continuam fara el
+            logare.info(f"[backup] lacat indisponibil pe {d} ({e}); continui fara el")
         return self
 
     def __exit__(self, *exc):
@@ -851,16 +902,24 @@ def start():
             a_doua = st.get("in_curs_de") == "reluare"
             try:
                 import escaladare
-                escaladare.alerta("nvr_backup_esuat",
-                                  t("⚠️ Copia de siguranță a fost întreruptă din nou, la reluare; nu o mai reiau automat. Fă una din Setări → Sistem și urmărește memoria lui web.") if a_doua else
-                                  t("⚠️ Copia de siguranță a fost întreruptă de o oprire a serviciului; o reiau acum."),
-                                  key="backup-intrerupt", episod="backup-intrerupt")
+                if a_doua:
+                    # alerta proprie, nu pe episodul deja deschis: acolo serviciul ar raspunde „repeat”
+                    # si n-ar livra tocmai mesajul care cere omul (revizia 4, Q-03)
+                    escaladare.alerta("nvr_backup_esuat",
+                                      t("⚠️ Copia de siguranță a fost întreruptă din nou, la reluare; nu o mai reiau automat. Fă una din Setări → Sistem și urmărește memoria lui web."),
+                                      key="backup-intrerupt-2")
+                else:
+                    escaladare.alerta("nvr_backup_esuat",
+                                      t("⚠️ Copia de siguranță a fost întreruptă de o oprire a serviciului; o reiau acum."),
+                                      key="backup-intrerupt", episod="backup-intrerupt",
+                                      revenire="nvr_backup_esuat")
             except Exception:
                 pass
             if a_doua:
                 _stare({k: v for k, v in st.items() if k not in ("in_curs", "in_curs_de")} |
-                       {"ok": False, "eroare": t("întreruptă de două ori"), "la": time.time()})
+                       {"ok": False, "eroare": t("întreruptă de două ori"), "la": time.time(), "episod_intrerupt": True})
             else:
+                _stare({**st, "episod_intrerupt": True})
                 time.sleep(300)
                 try:
                     ruleaza(cine="reluare")

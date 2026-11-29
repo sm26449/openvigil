@@ -67,7 +67,7 @@ def _asculta(url, port_implicit):
 RTSP_LOCAL = "rtsp://" + _asculta(C.GO2RTC_RTSP, 8554)
 
 
-def generate():
+def generate(gpu_masca=None):
     lines = [
         # API-ul si RTSP-ul doar pe localhost: browserul vine prin releul autentificat din
         # nvr-web (app/stream_proxy.py, :8076), nvr-ai/track prin 127.0.0.1. Direct pe LAN
@@ -184,15 +184,15 @@ def generate():
     # sursa fluxului cam<id> al unei camere mascate (grila Live si urmarirea il citesc): pe placa
     # cand NVENC merge, altfel pe procesor — fara asta, pe o masina fara NVENC camera mascata nu avea
     # nici dala, nici urmarire (revizia R-07). Proba ruleaza doar daca exista camere mascate.
-    gpu_masca = True
-    if mascate:
+    if gpu_masca is None and mascate:
         try:
             import health
             gpu_masca = health.nvenc_disponibil()
         except Exception as e:
             print(f"[gen_go2rtc] proba NVENC: {e}", flush=True)
-        if not gpu_masca:
-            print("[gen_go2rtc] NVENC indisponibil: camerele mascate merg pe procesor (mc<id>)", flush=True)
+    gpu_masca = True if gpu_masca is None else gpu_masca
+    if mascate and not gpu_masca:
+        print("[gen_go2rtc] NVENC indisponibil: camerele mascate merg pe procesor (mc<id>)", flush=True)
     for cam in cams:
         u = urllib.parse.quote(cam["user"], safe="")
         p = urllib.parse.quote(cam["pass"], safe="")

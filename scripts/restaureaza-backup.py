@@ -33,6 +33,8 @@ ap.add_argument("fisier")
 ap.add_argument("destinatie", help="directorul de date al instalarii (data/)")
 ap.add_argument("--cheie", default=None)
 ap.add_argument("--fara-baza", action="store_true", help="doar fisierele, fara PostgreSQL")
+ap.add_argument("--inlocuieste-cheia", action="store_true",
+                help="cheia copiei inlocuieste data/backup_key existenta (cea veche se pastreaza alaturi)")
 a = ap.parse_args()
 k = a.cheie or bn.cheie(genereaza=False)
 if not k:
@@ -47,7 +49,8 @@ if os.path.exists(mp):
         # un manifest taiat nu blocheaza refacerea: copia v2 se autentifica singura, bucata cu bucata
         print(f"manifest ilizibil ({mp}): continui fara el, copia se verifica singura")
 try:
-    rez = bn.refa(a.fisier, k, a.destinatie, manifest, baza=not a.fara_baza, spune=print)
+    rez = bn.refa(a.fisier, k, a.destinatie, manifest, baza=not a.fara_baza, spune=print,
+                  inlocuieste_cheia=a.inlocuieste_cheia)
 except ValueError as e:
     sys.exit(f"refacerea a esuat: {e}")
 print(f"gata: {rez['fisiere']} fisiere, {len(rez['randuri'])} tabele")

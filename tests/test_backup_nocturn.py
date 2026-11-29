@@ -385,3 +385,106 @@ def test_schemele_acopera_toate_modulele_cu_migrari():
         if re.search(r"^\s+db\.aplica\(", open(p, encoding="utf-8").read(), re.M):
             cu_migrari.add(mod)
     assert cu_migrari == {m for m, _ in bn._SCHEME}
+
+
+def test_refacerea_cu_baza_oprita_nu_despacheteaza_nimic(mediu, tmp_path, monkeypatch):
+    """Q-01: baza nu raspunde -> mesaj clar, nimic despachetat (copia in clar nu ramane pe disc)."""
+    data, out, cfg = mediu
+    out.mkdir(parents=True, exist_ok=True)
+    f = out / "nvr-backup-20260101-000000.tar.gz.enc"
+    f.write_bytes(b"OVBK2\n" + b"\0" * 20)
+    monkeypatch.setattr(db, "ping", lambda: (_ for _ in ()).throw(RuntimeError("PoolTimeout")))
+    nou = tmp_path / "n"
+    nou.mkdir()
+    with pytest.raises(ValueError, match="baza de date nu răspunde"):
+        bn.refa(str(f), bn.cheie(), str(nou))
+    assert list(nou.iterdir()) == []
+
+
+def test_eroare_postgres_dupa_despachetare_curata_directorul(mediu, tmp_path, monkeypatch):
+    data, out, cfg = mediu
+    if not _pg_ok():
+        pytest.skip("PostgreSQL indisponibil")
+    m = bn.creeaza(data_dir=str(data))
+    monkeypatch.setattr(bn, "schema_completa", lambda: (_ for _ in ()).throw(RuntimeError("PoolTimeout")))
+    nou = tmp_path / "n"
+    nou.mkdir()
+    (nou / ".refacere-20200101-000000").mkdir()               # incercare veche: se curata (Q-07)
+    with pytest.raises(ValueError, match="înainte de a schimba ceva"):
+        bn.refa(str(out / m["fisier"]), bn.cheie(), str(nou))
+    assert list(nou.iterdir()) == []
+
+
+def test_muta_peste_montare_nu_lasa_partial_la_disc_plin(tmp_path, monkeypatch):
+    import errno
+    src, dst = tmp_path / "a", tmp_path / "b"
+    src.write_bytes(b"x" * 100)
+    monkeypatch.setattr(bn.os, "replace", lambda a, b: (_ for _ in ()).throw(OSError(errno.EXDEV, "cross")))
+
+    def plin(a, b):
+        open(b, "wb").write(b"jum")
+        raise OSError(errno.ENOSPC, "disc plin")
+    monkeypatch.setattr(bn.shutil, "copy2", plin)
+    with pytest.raises(OSError):
+        bn._muta(str(src), str(dst))
+    assert src.exists() and not (tmp_path / "b.refacere-part").exists()
+
+
+def test_inlocuieste_cheia_pastreaza_vechea(tmp_path):
+    (tmp_path / "backup_key").write_text("veche\n")
+    spuse = []
+    bn._pastreaza_cheia("noua", str(tmp_path), spuse.append)
+    assert (tmp_path / "backup_key").read_text().strip() == "veche" and "--inlocuieste-cheia" in spuse[-1]
+    bn._pastreaza_cheia("noua", str(tmp_path), spuse.append, inlocuieste=True)
+    assert (tmp_path / "backup_key").read_text().strip() == "noua"
+    assert [p.read_text().strip() for p in tmp_path.glob("backup_key.*")] == ["veche"]
+
+
+def test_lacat_ocupat_refuza_fara_stare_si_director_nescriibil_alerteaza(mediu, monkeypatch, tmp_path):
+    """Q-02: alt proces tine lacatul -> CopieInCurs, starea neatinsa; un director in care nu se poate
+    scrie -> copie esuata + alerta (nu „ruleaza deja”)."""
+    import fcntl
+    import escaladare
+    data, out, cfg = mediu
+    alerte = []
+    monkeypatch.setattr(escaladare, "alerta", lambda tip, text, **k: alerte.append(text))
+    out.mkdir(parents=True, exist_ok=True)
+    tinut = open(out / ".copie.lock", "a")
+    fcntl.flock(tinut.fileno(), fcntl.LOCK_EX)
+    try:
+        with pytest.raises(bn.CopieInCurs):
+            bn.ruleaza(cine="test")
+        assert bn.stare() == {} and alerte == []
+    finally:
+        tinut.close()
+    cfg["backup_dir"] = str(tmp_path / "nu-se-poate")
+    real = open
+
+    def refuz(p, *a, **k):
+        if str(p).endswith(".copie.lock"):
+            raise PermissionError(13, "doar citire")
+        return real(p, *a, **k)
+    monkeypatch.setattr("builtins.open", refuz)
+    with pytest.raises(PermissionError):
+        bn.ruleaza(cine="test")
+    monkeypatch.setattr("builtins.open", real)
+    assert bn.stare()["ok"] is False and alerte and "EȘUAT" in alerte[-1]
+
+
+def test_reluarea_se_face_o_singura_data_si_episodul_se_inchide_la_orice_reusita(mediu, monkeypatch):
+    """Q-03 / T-04: a doua intrerupere nu se reia si anunta fara episod; episodul deschis la prima se
+    inchide la urmatoarea copie reusita, oricine o porneste."""
+    import escaladare
+    data, out, cfg = mediu
+    alerte = []
+    monkeypatch.setattr(escaladare, "alerta", lambda tip, text, **k: alerte.append((k.get("episod"), k.get("rezolvat"))))
+    reluari = []
+    monkeypatch.setattr(bn, "ruleaza", lambda **k: reluari.append(k.get("cine")))
+    monkeypatch.setattr(bn.time, "sleep", lambda s: (_ for _ in ()).throw(SystemExit()) if s == 60 else None)
+    bn._stare({"in_curs": 1.0, "in_curs_de": "reluare"})
+    monkeypatch.setattr(bn.threading, "Thread", lambda target, **k: type("T", (), {"start": lambda self: target()})())
+    with pytest.raises(SystemExit):
+        bn.start()
+    assert reluari == [] and alerte == [(None, None)]          # a doua: fara reluare, fara episod
+    assert bn.stare()["episod_intrerupt"] and not bn.intrerupta()
+    monkeypatch.undo()

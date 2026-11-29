@@ -529,7 +529,9 @@ def reload_streams():
         inainte = open(gen_go2rtc.OUT).read()
     except OSError:
         inainte = None
-    path = gen_go2rtc.generate()
+    # aceeasi stare NVENC ca web-ul (cu histerezis), nu o proba proprie a generatorului: altfel
+    # web pe procesor si fluxul mascat pe placa (sau invers) pana la urmatoarea comutare (Q-10)
+    path = gen_go2rtc.generate(gpu_masca=HW)
     try:
         written = open(path).read()
         lipsa = [c["id"] for c in load_ext()
@@ -537,7 +539,7 @@ def reload_streams():
         if lipsa:
             logare.warning(f"[server] ATENTIE: camerele {lipsa} lipsesc din configuratia de streaming "
                   f"— regenerez")
-            gen_go2rtc.generate()
+            gen_go2rtc.generate(gpu_masca=HW)
             import escaladare
             escaladare.alerta("nvr_flux_regenerat",
                               f"⚠️ Configurația de streaming a fost regenerată: lipseau camerele {lipsa}")
@@ -866,6 +868,20 @@ def _fara_parole(stderr):
     return logare.fara_parole(stderr)
 
 
+# mesajele ffmpeg ale unei placi care nu porneste; NU numele codorului (`[vost#0:0/h264_nvenc @ …]` e
+# prefixul oricarei erori de iesire, inclusiv „No space left on device” — revizia 4, Q-04)
+_ERORI_PLACA = re.compile(r"Cannot load libcuda|load CUDA|CUDA_ERROR|cuInit|No device available for decoder|"
+                          r"Failed setup for format cuda|hwaccel initialisation returned error|"
+                          r"OpenEncodeSessionEx|No capable devices|No NVENC capable|nvenc.*(not supported|failed)|"
+                          r"hw_device", re.I)
+_ERORI_ALTELE = re.compile(r"No space left on device|Disk quota exceeded|No such file or directory|Permission denied", re.I)
+
+
+def _eroare_placa(err):
+    """Eroarea ffmpeg vine de la placa (deci merita o reluare pe procesor), nu de la disc sau sursa."""
+    return bool(_ERORI_PLACA.search(err or "")) and not _ERORI_ALTELE.search(err or "")
+
+
 def render_clip(ch, start, end, out_path, wm=False, job=None):
     """Randeaza intervalul [start,end] al camerei ch in out_path (MP4).
     Returneaza (ok, mesaj_eroare). Reutilizat de export si de pachetul de caz.
@@ -914,7 +930,7 @@ def render_clip(ch, start, end, out_path, wm=False, job=None):
                + vcodec + ["-t", str(int(t1 - t0)), out_path])
     rc, err, expirat = _run_ffmpeg(cmd, durata=t1 - t0, timeout=(t1 - t0) * 2 + 120, job=job)
     if (rc != 0 and not expirat and hw_dec and not (job is not None and job.anulat)
-            and re.search(r"cuda|nvdec|cuvid|nvenc|hwaccel|hw_device|No device", err, re.I)):
+            and _eroare_placa(err)):
         # placa n-a pornit (driver, sesiuni NVDEC/NVENC epuizate): aceeasi comanda, decodata SI
         # codata pe procesor, o singura data — nu un export ratat. Doar la o eroare a placii: un
         # interval fara inregistrare sau un disc plin nu se mai ruleaza de doua ori (R-08, T-08)

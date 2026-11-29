@@ -804,6 +804,7 @@ def _process_persistent():
 def _reconcile_persistent(zile=None):
     """Fisierul e dovada recuperabila si cand PG/serviciul era indisponibil la captura.
     zile = doar aceste zile (reconcilierea periodica), None = toate cele pastrate."""
+    lipsa_dir=set()
     import semantic_store
     cfg=semantic_store.control()
     keep=int(settings.get('retention_snapshots_days') or 90)
@@ -869,10 +870,20 @@ def _reconcile_persistent(zile=None):
         for m in by_day[day].values():
             respira()
             current=_current_meta(m,feedback)
-            if current is None or not os.path.isfile(source_path(day,m)):
+            sursa=source_path(day,m)
+            if current is not None and not os.path.isfile(sursa) and not os.path.isdir(os.path.dirname(sursa)):
+                # lipseste tot directorul (ziua din snapshots/, camera din scena/), nu o poza: tipic o
+                # mutare/refacere cu pozele inca necopiate. Nu stergem vectorii refacuti (zile de GPU sa-i
+                # recalculezi); retentia scoate oricum zilele expirate prin prune() (revizia 4, Q-09)
+                lipsa_dir.add(os.path.dirname(sursa))
+                continue
+            if current is None or not os.path.isfile(sursa):
                 remove_asset(day,m)
             elif current!=m:
                 actualizeaza_scena(m['cam'],m['fn'],current['label'])
+    if lipsa_dir:
+        logare.info(f"[semantic] reconciliere: {len(lipsa_dir)} directoare de poze lipsesc cu totul — "
+                    f"vectorii lor raman (pozele inca necopiate?): {sorted(lipsa_dir)[:5]}")
     backfill_state.update(done=queued,total=queued)
     # cand s-a terminat ultima reconciliere completa / recenta (in /health al lui ai): curatarea de la
     # pornirea web nu o mai cere, deci trebuie sa se vada ca lucreaza cine o detine (revizia R-15)

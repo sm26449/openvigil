@@ -70,6 +70,7 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
   ```bash
   ./install.sh                                   # instalare goală, aceeași versiune sau mai nouă
   docker compose stop web ai record go2rtc       # baza (db) rămâne pornită
+  docker compose up -d db                        # dacă ai dat `down`: baza trebuie să răspundă
   docker compose run --rm --no-deps web venv/bin/python scripts/restaureaza-backup.py \
       data/backup/nvr-backup-<data>.tar.gz.enc data --cheie '<cheia>'
   docker compose up -d                           # go2rtc își regenerează configurația din camerele refăcute
@@ -80,7 +81,12 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
   goale (fără camere: Live gol, înregistrarea pe sursa directă). Refacerea e gândită pentru o
   instalare goală: peste una existentă, ce nu e în copie rămâne. Cheia dată cu `--cheie` devine cheia
   instalării (`data/backup_key`) dacă instalarea nu are deja una, ca toate copiile de după refacere să
-  se poată deschide cu aceeași cheie.
+  se poată deschide cu aceeași cheie; dacă instalarea goală și-a generat deja una (s-a deschis
+  Setări → Sistem), adaugă `--inlocuieste-cheia` (cea veche rămâne alături, cu data în nume).
+  **Înainte de `up -d`, pune la loc pozele** (`SNAPSHOTS_DIR`, `SCENA_DIR`), dacă le ai: copia
+  conține vectorii căutării vizuale, nu și pozele, iar reconcilierea de la pornirea lui `ai` scoate
+  din index vectorii ale căror poze lipsesc (o zi sau o cameră lipsă cu totul e lăsată în pace, dar o
+  copiere parțială nu). Fără baza pornită, comanda se oprește înainte să despacheteze ceva.
 
   Scriptul verifică toată copia (fiecare bucată, ordinea, finalul, SHA-256 din manifest), o
   despachetează în `data/.refacere-<ora>`, creează schema bazei, încarcă tabelele într-o singură
@@ -110,6 +116,22 @@ Stack-ul e complet descris de depozit + `.env`; tot ce e al instalației stă î
 | `MODELS_DIR` | opțional; se descarcă din nou la prima pornire (~15 GB) |
 | Docker + Compose, `nvidia-container-toolkit` pe GPU | `install.sh` le pune |
 | accesul din afară | regula din reverse proxy-ul tău (nu e în depozit): `/api/ws` și `/api/frame.jpeg` → `STREAM_PORT`, restul → `WEB_PORT` |
+
+Ordinea contează:
+
+1. **Oprește complet instalarea veche** (`docker compose down` și eventualele timere de pe gazdă):
+   două instanțe pornite deodată se bat pe botul Telegram, pe camere și pe serviciul de alerte.
+2. Copiază tot, **inclusiv `SNAPSHOTS_DIR` și `SCENA_DIR` înainte de prima pornire**: indexul
+   căutării vizuale (în PostgreSQL) se reconciliază cu pozele la pornirea lui `ai`, iar vectorii
+   pozelor lipsă se șterg (refacerea lor înseamnă ore de placă video).
+3. O imagine construită local (nu din registru) se mută cu
+   `docker save <imagine> | ssh <gazda-noua> docker load`.
+4. După pornire: `/healthz`, segmente noi pe fiecare cameră, numărul de vectori față de cel dinainte
+   (`SELECT count(*) FROM semantic_vectors`), adresele serviciilor externe din Setări (alerte, MQTT)
+   și regula din reverse proxy, dacă s-a schimbat adresa.
+
+Copierea la rece (`rsync -aH --numeric-ids` cu stack-ul oprit, ca root pentru `pg/`) e drumul cel
+mai simplu; refacerea dintr-o copie (mai sus) e repetiția și calea după o pană.
 
 Secretele instalației nu sunt în `.env`, ci în `DATA_DIR`: parolele camerelor (`cameras.json`,
 `go2rtc.yaml`), conturile (`users.json`), Telegram, jetonul API și cel al nvr-ai

@@ -158,8 +158,9 @@ def _spool_add(payload):
                 f.write(json.dumps(payload, ensure_ascii=False) + "\n")
         except OSError as e:
             logare.info(f"[nvr-ai] spool: {str(e)[:60]}")
-            return
+            return False
         _porneste_spool()
+        return True
 
 
 def _porneste_spool():
@@ -316,9 +317,12 @@ def _emitator():
             # coada = ore), le trecem direct pe disc; spool-ul reincearca la 15 s, in ordine.
             # Cat exista spool, si cele noi merg tot acolo: altfel, dupa revenirea web, un eveniment
             # nou ajungea inaintea celor vechi din spool (regulile cu secventa le vedeau inversate, T-10)
-            if time.monotonic() < _web_jos_pana or os.path.exists(SPOOL_FILE) or not _trimite(payload):
-                if time.monotonic() >= _web_jos_pana:
-                    _web_jos_pana = time.monotonic() + WEB_JOS_S
+            if time.monotonic() < _web_jos_pana or os.path.exists(SPOOL_FILE):
+                # spool-ul nu se poate scrie (disc plin): incercam totusi direct, nu pierdem evenimentul (Q-05)
+                if _spool_add(payload) is False and not _trimite(payload):
+                    logare.info(f"[nvr-ai] emit {payload.get('tip')}: nici spool, nici web — pierdut")
+            elif not _trimite(payload):
+                _web_jos_pana = time.monotonic() + WEB_JOS_S
                 _spool_add(payload)
         except Exception as e:
             logare.info(f"[nvr-ai] emit: {str(e)[:80]}")

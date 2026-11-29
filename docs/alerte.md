@@ -22,7 +22,7 @@ ce a răspuns serviciul.
 | `nvr_inregistrare_bucla` | înregistrarea unei camere pică de 5 ori sub 60 s | — |
 | `nvr_spatiu_insuficient` | s-au șters segmente înainte de retenție | — |
 | `nvr_curatare_esuata` | curățarea orară a eșuat | — |
-| `nvr_backup_esuat` | copia de siguranță a eșuat / n-a plecat în afară | — |
+| `nvr_backup_esuat` | copia de siguranță a eșuat / n-a plecat în afară; a fost întreruptă de o oprire (se reia o dată) / reluarea a reușit; întreruptă și la reluare (alertă separată, fără episod) | `openvigil:backup-intrerupt` (doar întreruperea) |
 | `nvr_fluxuri_lipsa`, `nvr_flux_regenerat` | camere fără flux în go2rtc | — |
 | `nvr_zgomot` | alarma de zgomot | — |
 | `nvr_regula` | acțiunea „notificare” a unei reguli | — |

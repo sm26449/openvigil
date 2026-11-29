@@ -104,3 +104,35 @@ def test_cat_exista_spool_evenimentele_noi_merg_tot_acolo(monkeypatch, tmp_path)
             break
         time.sleep(0.05)
     assert spool == ["nou"] and trimise == []
+
+
+def test_spool_nescriibil_incearca_direct(monkeypatch, tmp_path):
+    """Q-05: fisierul de spool exista, dar nu se poate scrie -> evenimentul pleaca direct."""
+    f = tmp_path / "spool.jsonl"
+    f.write_text("{}\n")
+    trimise = []
+    monkeypatch.setattr(ai_main, "SPOOL_FILE", str(f))
+    monkeypatch.setattr(ai_main, "_spool_add", lambda p: False)
+    monkeypatch.setattr(ai_main, "_trimite", lambda p, timeout=5: (trimise.append(p["tip"]), True)[1])
+    monkeypatch.setattr(ai_main, "_web_jos_pana", 0.0)
+    ai_main.emit("direct", 1, {})
+    for _ in range(50):
+        if trimise:
+            break
+        time.sleep(0.05)
+    assert trimise == ["direct"]
+
+
+def test_la_oprire_coada_inaintea_evenimentului_in_zbor(monkeypatch):
+    """T-03: coada se goleste inaintea citirii lui _in_zbor (ordinea din handler)."""
+    import queue
+    ordine = []
+    q = queue.Queue()
+    q.put({"tip": "coada"})
+    monkeypatch.setattr(ai_main, "_emit_coada", q)
+    monkeypatch.setattr(ai_main, "_in_zbor", {"tip": "zbor"})
+    monkeypatch.setattr(ai_main, "_spool_add", lambda p: ordine.append(p["tip"]))
+    monkeypatch.setattr(ai_main.os, "_exit", lambda c: None)
+    monkeypatch.setattr(ai_main, "_oprire", threading.Event())
+    ai_main._la_oprire(15, None)
+    assert ordine == ["coada", "zbor"]
