@@ -319,7 +319,69 @@ def test_copia_intrerupta_lasa_marcaj_si_partialele_se_curata(mediu, monkeypatch
     data, out, cfg = mediu
     out.mkdir(parents=True, exist_ok=True)
     (out / "nvr-backup-20260101-000000.tar.gz.enc.part").write_bytes(b"jumatate")
+    os.utime(out / "nvr-backup-20260101-000000.tar.gz.enc.part", (1, 1))   # veche: a unei copii moarte
+    (out / "nvr-backup-20260102-000000.tar.gz.enc.part").write_bytes(b"in curs")  # proaspata: alt proces
     monkeypatch.setattr(bn, "creeaza", lambda **k: (_ for _ in ()).throw(KeyboardInterrupt()))
     with pytest.raises(KeyboardInterrupt):                     # oprire la mijloc (nu Exception)
         bn.ruleaza(cine="test")
-    assert bn.intrerupta() and not list(out.glob("*.part"))
+    assert bn.intrerupta() and [p.name for p in out.glob("*.part")] == ["nvr-backup-20260102-000000.tar.gz.enc.part"]
+
+
+def test_refacerea_peste_montari_separate_copiaza_si_pastreaza_cheia(mediu, tmp_path, monkeypatch):
+    """os.replace intre doua montari da EXDEV (Compose monteaza finetune/, scena/, faces/ separat):
+    _muta copiaza langa destinatie si redenumeste acolo (revizia 3, T-01); cheia copiei se salveaza
+    ca cheie a instalarii (T-05); schema_versiuni nu se incarca din copie (T-12)."""
+    import errno
+    data, out, cfg = mediu
+    if not _pg_ok():
+        pytest.skip("PostgreSQL indisponibil")
+    (data / "finetune" / "labels").mkdir(parents=True)
+    (data / "finetune" / "labels" / "a.txt").write_text("0 0.5 0.5 0.1 0.1")
+    m = bn.creeaza(data_dir=str(data))
+    manifest = json.load(open(str(out / m["fisier"])[:-len(".tar.gz.enc")] + ".json"))
+    real = os.replace
+
+    def exdev(src, dst):
+        if "/.refacere-" in str(src) and "/finetune/" in str(dst):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        return real(src, dst)
+    monkeypatch.setattr(bn.os, "replace", exdev)
+    nou = tmp_path / "noua"
+    nou.mkdir()
+    with db.conn() as c:
+        inainte = c.execute("SELECT count(*) FROM schema_versiuni").fetchone()[0]
+    rez = bn.refa(str(out / m["fisier"]), bn.cheie(), str(nou), manifest)
+    assert (nou / "finetune" / "labels" / "a.txt").read_text().startswith("0 0.5")
+    assert not list(nou.glob(".refacere-*")) and not list(nou.rglob("*.refacere-part"))
+    assert (nou / "backup_key").read_text().strip() == bn.cheie() and oct(os.stat(nou / "backup_key").st_mode)[-3:] == "600"
+    assert "schema_versiuni" not in rez["randuri"]
+    with db.conn() as c:
+        assert c.execute("SELECT count(*) FROM schema_versiuni").fetchone()[0] == inainte
+
+
+def test_refacerea_cu_copie_ilizibila_nu_lasa_director_temporar(mediu, tmp_path):
+    data, out, cfg = mediu
+    out.mkdir(parents=True, exist_ok=True)
+    f = out / "nvr-backup-20260101-000000.tar.gz.enc"
+    f.write_bytes(b"OVBK2\n" + b"\0" * 20)
+    nou = tmp_path / "n"
+    nou.mkdir()
+    with pytest.raises(ValueError):
+        bn.refa(str(f), bn.cheie(), str(nou))
+    assert list(nou.iterdir()) == []
+
+
+def test_schemele_acopera_toate_modulele_cu_migrari():
+    """Un modul nou care isi creeaza tabele (db.aplica) trebuie sa intre si in bn._SCHEME, altfel o
+    refacere pe o baza goala n-ar avea unde incarca tabelele lui (revizia 3, T-12)."""
+    import glob
+    import re
+    app = os.path.join(os.path.dirname(__file__), "..", "app")
+    cu_migrari = set()
+    for p in glob.glob(os.path.join(app, "*.py")):
+        mod = os.path.basename(p)[:-3]
+        if mod in ("db", "semantic_pg"):        # db: doar exemplul din docstring; semantic_pg: prototip pe baza de test
+            continue
+        if re.search(r"^\s+db\.aplica\(", open(p, encoding="utf-8").read(), re.M):
+            cu_migrari.add(mod)
+    assert cu_migrari == {m for m, _ in bn._SCHEME}

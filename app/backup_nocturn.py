@@ -293,7 +293,7 @@ def _dump_pg_in_tar(tar, tmp_dir=None):
     return randuri
 
 
-def incarca_pg(dir_sursa, asteptat=None):
+def incarca_pg(dir_sursa, asteptat=None, sari=()):
     """Incarca inapoi in PostgreSQL CSV-urile pg/<tabel>.csv dintr-un director extras de
     restaureaza() (refacere / cutover). ATOMIC: validam toate fisierele INAINTE de orice
     mutatie, apoi TRUNCATE + COPY FROM pentru toate tabelele INTR-O SINGURA TRANZACTIE — un CSV
@@ -303,7 +303,7 @@ def incarca_pg(dir_sursa, asteptat=None):
     d = os.path.join(dir_sursa, "pg")
     if not os.path.isdir(d):
         d = dir_sursa
-    fisiere = sorted(fn for fn in os.listdir(d) if fn.endswith((".csv",'.bin')))
+    fisiere = sorted(fn for fn in os.listdir(d) if fn.endswith((".csv",'.bin')) and fn[:-4] not in sari)
     if not fisiere:
         raise ValueError("nicio tabela de incarcat (pg/*.csv lipseste)")
     # Validam antetele inainte de mutatie; datele mari se transmit in flux, nu integral in RAM.
@@ -365,7 +365,7 @@ def incarca_pg(dir_sursa, asteptat=None):
             rez[tabel] = c.execute(sql.SQL('SELECT count(*) FROM {}').format(sql.Identifier(tabel))).fetchone()[0]
         # `asteptat` = pg_randuri din manifest: o diferenta ridica INAINTE de commit (rollback, baza
         # ramane cum era), nu dupa ce a fost deja inlocuita
-        dif = {tb: (n, rez.get(tb)) for tb, n in (asteptat or {}).items() if rez.get(tb) != n}
+        dif = {tb: (n, rez.get(tb)) for tb, n in (asteptat or {}).items() if tb not in sari and rez.get(tb) != n}
         if dif:
             raise ValueError(t("rândurile încărcate nu corespund manifestului: {d}", d=dif))
     return rez
@@ -384,37 +384,91 @@ def schema_completa():
         getattr(importlib.import_module(mod), fn)()
 
 
+def _muta(src, dst):
+    """Muta un fisier la locul lui, atomic. In Compose, finetune/, scena/, faces/ si celelalte
+    directoare mari sunt montari separate chiar sub acelasi DATA_DIR: redenumirea dintre doua montari
+    pica (EXDEV). Atunci copiem langa destinatie (aceeasi montare), sincronizam si redenumim acolo
+    (revizia 3, T-01)."""
+    import errno
+    try:
+        os.replace(src, dst)
+        return
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+    tmp = dst + ".refacere-part"
+    shutil.copy2(src, tmp)
+    with open(tmp, "rb") as f:
+        os.fsync(f.fileno())
+    os.replace(tmp, dst)
+    os.remove(src)
+
+
+def _pastreaza_cheia(k, data_dir, spune):
+    """Cheia data la refacere devine cheia instalarii: fara ea, copiile de dupa refacere s-ar cripta
+    cu o cheie noua, generata in tacere, pe care nu o are nimeni notata (revizia 3, T-05)."""
+    cale = os.path.join(data_dir, "backup_key")
+    k = (k or "").strip()
+    try:
+        with open(cale) as f:
+            exista = f.read().strip()
+    except FileNotFoundError:
+        exista = None
+    if exista is None:
+        fd = os.open(cale, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(k + "\n")
+        spune(t("cheia copiei a fost salvată ca cheie a instalării (data/backup_key)"))
+    elif exista != k:
+        spune(t("ATENȚIE: data/backup_key există și e alta decât cheia acestei copii; copiile următoare folosesc cheia existentă"))
+
+
 def refa(cale, k, data_dir, manifest=None, baza=True, spune=None):
-    """Refacerea COMPLETA a unei instalari dintr-o copie, cu serviciile scriitoare oprite (web, ai,
-    record; baza pornita):
+    """Refacerea COMPLETA a unei instalari dintr-o copie, cu serviciile oprite (web, ai, record,
+    go2rtc; baza pornita), gandita pentru o instalare GOALA (peste una existenta e o contopire:
+    ce nu e in copie ramane):
 
     1. verifica si despacheteaza copia intr-un director nou `<data>/.refacere-<ora>` (nu peste data/;
        acolo `pg/` s-ar suprapune cu directorul bazei, iar o eroare la mijloc ar lasa jumatate scris);
     2. creeaza schema in PostgreSQL (o baza goala o primeste ca la prima pornire);
-    3. incarca tabelele intr-o singura tranzactie si compara randurile cu manifestul inainte de commit;
-    4. abia apoi muta fisierele la locul lor (fiecare atomic) si sterge directorul temporar.
+    3. incarca tabelele intr-o singura tranzactie si compara randurile cu manifestul inainte de commit
+       (`schema_versiuni` nu: schema tocmai creata e a versiunii instalate, nu a copiei — T-12);
+    4. abia apoi muta fisierele la locul lor (fiecare atomic, si peste montari separate) si sterge
+       directorul temporar; cheia copiei devine cheia instalarii daca aceasta nu are una.
 
-    La o eroare inainte de pasul 4, data/ si baza raman cum erau (directorul temporar ramane pentru
-    diagnostic). Intoarce {fisiere, randuri}."""
+    O eroare inainte de pasul 4 sterge directorul temporar si lasa data/ si baza cum erau. O eroare
+    in pasul 4 lasa baza refacuta si fisierele ramase in directorul temporar: comanda se poate relua
+    (incarcarea e idempotenta). Erorile ies ca ValueError cu mesaj. Intoarce {fisiere, randuri}."""
     spune = spune or (lambda m: None)
     staging = os.path.join(data_dir, ".refacere-" + time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(staging)
     spune(t("verific și despachetez copia în {d}", d=staging))
-    fisiere = restaureaza(cale, k, staging, manifest)
-    randuri = {}
-    if baza and os.path.isdir(os.path.join(staging, "pg")):
-        spune(t("creez schema bazei și încarc tabelele"))
-        schema_completa()
-        randuri = incarca_pg(staging, asteptat=(manifest or {}).get("pg_randuri"))
+    try:
+        fisiere = restaureaza(cale, k, staging, manifest)
+        randuri = {}
+        if baza and os.path.isdir(os.path.join(staging, "pg")):
+            spune(t("creez schema bazei și încarc tabelele"))
+            schema_completa()
+            randuri = incarca_pg(staging, asteptat=(manifest or {}).get("pg_randuri"), sari=("schema_versiuni",))
+    except (OSError, ValueError) as e:
+        shutil.rmtree(staging, ignore_errors=True)       # nimic din data/ si din baza nu s-a schimbat
+        if isinstance(e, ValueError):
+            raise
+        raise ValueError(t("nu pot citi sau despacheta copia ({e}); instalarea a rămas neatinsă", e=str(e)[:160]))
     mutate = 0
-    for rel in fisiere:
-        if rel.split("/", 1)[0] == "pg":
-            continue
-        src, dst = os.path.join(staging, rel), os.path.join(data_dir, rel)
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        os.replace(src, dst)
-        mutate += 1
+    try:
+        for rel in fisiere:
+            if rel.split("/", 1)[0] == "pg":
+                continue
+            src, dst = os.path.join(staging, rel), os.path.join(data_dir, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            _muta(src, dst)
+            mutate += 1
+    except OSError as e:
+        raise ValueError(t("baza e refăcută, dar fișierele nu s-au putut pune toate la loc ({e}); restul sunt în {d} — după ce rezolvi cauza, rulează din nou comanda",
+                           e=str(e)[:160], d=staging))
     shutil.rmtree(staging)
+    _pastreaza_cheia(k, data_dir, spune)
     spune(t("{n} fișiere puse la loc, {t} tabele încărcate", n=mutate, t=len(randuri)))
     return {"fisiere": mutate, "randuri": randuri}
 
@@ -489,14 +543,17 @@ def _scrie_manifest(cale, manifest):
         pass
 
 
-def curata_partiale(dest_dir=None):
+def curata_partiale(dest_dir=None, mai_vechi_de=3600):
     """Sterge fisierele .part ramase de la o copie oprita la mijloc (pana la o arhiva intreaga,
-    invizibile rotatiei). Chemata sub _lock, inaintea unei copii noi. Intoarce cate a sters."""
+    invizibile rotatiei). Chemata sub lacatul de copie, inaintea unei copii noi; doar cele mai vechi
+    de o ora (o copie pornita din alt proces, cu alt lacat, isi scrie .part-ul chiar acum — T-09).
+    Intoarce cate a sters."""
     dest_dir = dest_dir or backup_dir()
     n = 0
+    prag = time.time() - mai_vechi_de
     try:
         for fn in os.listdir(dest_dir):
-            if fn.startswith(PREFIX) and fn.endswith(".part"):
+            if fn.startswith(PREFIX) and fn.endswith(".part") and os.path.getmtime(os.path.join(dest_dir, fn)) < prag:
                 try:
                     os.remove(os.path.join(dest_dir, fn))
                     n += 1
@@ -704,10 +761,10 @@ def ruleaza(progres=None, cine="program"):
     """O copie completa: creare, rotatie, trimitere externa, stare + audit. Intoarce manifestul
     (+ `extern`)."""
     import settings
-    with _lock:
+    with _lock, _lacat_copie():
         t0 = time.time()
         curata_partiale()
-        _stare({**stare(), "in_curs": t0})
+        _stare({**stare(), "in_curs": t0, "in_curs_de": cine})
         try:
             m = creeaza(progres=progres)
             roteste(pastreaza=int(settings.get("backup_pastreaza") or 14))
@@ -716,6 +773,13 @@ def ruleaza(progres=None, cine="program"):
             m["durata_s"] = round(time.time() - t0, 1)
             m["de"] = cine
             _stare({"ultima": m, "ok": True, "la": time.time()})
+            if cine == "reluare":
+                try:
+                    import escaladare
+                    escaladare.alerta("nvr_backup_esuat", t("✅ Copia de siguranță reluată după întrerupere a reușit."),
+                                      episod="backup-intrerupt", rezolvat=True)
+                except Exception:
+                    pass
             try:
                 import audit
                 audit.log("copie de siguranță", m["fisier"], {"octeti": m["octeti"], "extern": msg_ext}, who=cine)
@@ -743,6 +807,27 @@ def ruleaza(progres=None, cine="program"):
             raise
 
 
+class _lacat_copie:
+    """Lacat pe fisier in directorul copiilor (flock): doua copii din procese diferite (programata +
+    `docker compose exec`, doua instalari cu acelasi BACKUP_DIR) nu ruleaza deodata."""
+
+    def __enter__(self):
+        import fcntl
+        d = backup_dir()
+        os.makedirs(d, exist_ok=True)
+        self.f = open(os.path.join(d, ".copie.lock"), "a")
+        try:
+            fcntl.flock(self.f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.f.close()
+            raise RuntimeError(t("rulează deja o copie de siguranță (alt proces)"))
+        return self
+
+    def __exit__(self, *exc):
+        self.f.close()                     # inchiderea elibereaza lacatul
+        return False
+
+
 def intrerupta(st=None):
     """Ultima copie a pornit si n-a terminat (web oprit la mijloc): momentul pornirii, sau None."""
     st = stare() if st is None else st
@@ -759,19 +844,28 @@ def start():
         # daca ora de azi a trecut deja, prima copie e maine la ora ei
         if time.strftime("%H:%M") >= (settings.get("backup_ora") or "03:30").strip():
             ultima_zi = time.strftime("%Y%m%d")
-        if intrerupta():
+        st = stare()
+        if intrerupta(st):
+            # o singura reluare automata: daca si reluarea a fost intrerupta (copia insasi doboara
+            # serviciul?), nu intram in bucla — anuntam si asteptam o copie pornita de om (T-04)
+            a_doua = st.get("in_curs_de") == "reluare"
             try:
                 import escaladare
                 escaladare.alerta("nvr_backup_esuat",
+                                  t("⚠️ Copia de siguranță a fost întreruptă din nou, la reluare; nu o mai reiau automat. Fă una din Setări → Sistem și urmărește memoria lui web.") if a_doua else
                                   t("⚠️ Copia de siguranță a fost întreruptă de o oprire a serviciului; o reiau acum."),
-                                  key="backup-intrerupt")
+                                  key="backup-intrerupt", episod="backup-intrerupt")
             except Exception:
                 pass
-            time.sleep(300)
-            try:
-                ruleaza(cine="reluare")
-            except Exception as e:
-                logare.info(f"[backup] reluarea copiei intrerupte: {str(e)[:80]}")
+            if a_doua:
+                _stare({k: v for k, v in st.items() if k not in ("in_curs", "in_curs_de")} |
+                       {"ok": False, "eroare": t("întreruptă de două ori"), "la": time.time()})
+            else:
+                time.sleep(300)
+                try:
+                    ruleaza(cine="reluare")
+                except Exception as e:
+                    logare.info(f"[backup] reluarea copiei intrerupte: {str(e)[:80]}")
         while True:
             try:
                 import settings

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Reface o instalare dintr-o copie criptata (backup_nocturn.py): fisierele SI baza PostgreSQL.
 
-  docker compose stop web ai record                  # baza ramane pornita
+  docker compose stop web ai record go2rtc           # baza ramane pornita; go2rtc isi regenereaza
+                                                     # configuratia (camerele) la pornire
   docker compose run --rm --no-deps web venv/bin/python scripts/restaureaza-backup.py \\
       data/backup/<fisier.tar.gz.enc> data [--cheie CHEIE]
   docker compose up -d

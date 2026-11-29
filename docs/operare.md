@@ -69,11 +69,18 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
 
   ```bash
   ./install.sh                                   # instalare goală, aceeași versiune sau mai nouă
-  docker compose stop web ai record              # baza (db) rămâne pornită
+  docker compose stop web ai record go2rtc       # baza (db) rămâne pornită
   docker compose run --rm --no-deps web venv/bin/python scripts/restaureaza-backup.py \
       data/backup/nvr-backup-<data>.tar.gz.enc data --cheie '<cheia>'
-  docker compose up -d
+  docker compose up -d                           # go2rtc își regenerează configurația din camerele refăcute
   ```
+
+  `go2rtc` se oprește și el: își scrie configurația (camerele, cu parolele lor) la pornire, deci
+  repornit după refacere ia camerele refăcute; lăsat pornit, ar rămâne pe configurația instalării
+  goale (fără camere: Live gol, înregistrarea pe sursa directă). Refacerea e gândită pentru o
+  instalare goală: peste una existentă, ce nu e în copie rămâne. Cheia dată cu `--cheie` devine cheia
+  instalării (`data/backup_key`) dacă instalarea nu are deja una, ca toate copiile de după refacere să
+  se poată deschide cu aceeași cheie.
 
   Scriptul verifică toată copia (fiecare bucată, ordinea, finalul, SHA-256 din manifest), o
   despachetează în `data/.refacere-<ora>`, creează schema bazei, încarcă tabelele într-o singură

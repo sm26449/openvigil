@@ -12,13 +12,21 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   încarcă tabelele într-o singură tranzacție verificată față de manifest și abia apoi pune
   fișierele la loc; o eroare înainte de asta lasă instalarea neatinsă. Probat cap-coadă pe o
   instalare goală cu o copie reală: toate cele 15 tabele, valori identice. Pașii: `docs/operare.md`.
+  Mutarea fișierelor merge și peste montările separate din Compose (`finetune/`, `scena/`, `faces/`…
+  sunt montări proprii chiar sub `DATA_DIR`: redenumirea între ele pica cu `EXDEV`); cheia dată la
+  refacere devine cheia instalării; o eroare înainte de punerea fișierelor la loc lasă instalarea
+  neatinsă și fără directoare temporare; versiunile schemei nu se mai încarcă din copie peste schema
+  versiunii instalate. Procedura oprește și `go2rtc`, ca să-și regenereze configurația din camerele
+  refăcute.
 - **Copia conține și detectorul antrenat local** (`data/yolo11n.pt`, etichetele din
   `data/finetune`) și exemplele învățate ale „Învață scena”; pozele setului de antrenare, la cerere
   (Setări → Sistem). Înainte, o instalare refăcută își pierdea detectorul propriu.
 - **O eroare de scriere nu mai lasă o copie „reușită”.** Un disc plin raportat în timpul scrierii
   era înghițit; acum copia eșuează, iar cea bună de dinainte rămâne. O copie întreruptă de o oprire
-  a serviciului se anunță și se reia la pornire; fișierele parțiale se curăță, manifestul se scrie
-  atomic. O copie cu antet necunoscut e refuzată fără să fie citită în memorie.
+  a serviciului se anunță și se reia la pornire, o singură dată (întreruptă și la reluare, se anunță
+  și așteaptă o copie pornită din Setări); fișierele parțiale vechi se curăță, manifestul se scrie
+  atomic, iar două copii din procese diferite nu mai pot rula deodată (lacăt pe fișier în directorul
+  copiilor). O copie cu antet necunoscut e refuzată fără să fie citită în memorie.
 - **`ai` se oprește imediat și nu pierde evenimente la oprire.** Handlerul de SIGTERM retrimitea
   semnalul pe acțiunea implicită, pe care nucleul o ignoră pentru PID 1 (procesul din container):
   `ai` rămânea viu până la SIGKILL, după 25 s. Acum iese explicit (măsurat: 0,09 s), iar coada și
