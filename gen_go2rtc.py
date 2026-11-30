@@ -84,6 +84,10 @@ def generate(gpu_masca=None):
         f'  listen: ":{C.WEBRTC_PORT}"',
         "log:",
         "  level: info",
+        # modulul streams scrie la fiecare intrerupere a unui flux adresa sursei — cu utilizatorul si
+        # parola camerei — in jurnalul containerului (`docker logs`), ca avertisment. Doar erorile:
+        # caderile de camera le anunta oricum OpenVigil (camera cazuta, urmarirea fara imagine).
+        "  streams: error",
         # template custom: encode H.264 pe GPU (NVENC). Referit prin '#video=h264n' din backend.
         # profile MAIN (nu high): WebRTC din browser NU negociaza H.264 High (avc1.64*),
         # dar negociaza Main (avc1.4D*) — exact ce face si live-ul. pix_fmt yuv420p (nu yuvj

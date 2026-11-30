@@ -59,6 +59,10 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   36 de ore. Alertele trimiteau la „Stare → AI”, unde nu apăreau. O tură de urmărire de peste 1 s se
   scrie în jurnalul lui `ai` cu timpul pe etape (cadre, așteptarea plăcii și cine o ținea, inferență,
   restul), ca o încetinire să-și arate cauza.
+- **Parolele camerelor nu mai ajung în jurnalul lui `go2rtc`.** La fiecare întrerupere a unui flux,
+  go2rtc scria ca avertisment adresa sursei, cu utilizatorul și parola camerei (`docker logs`). Modulul
+  `streams` din configurația generată scrie acum doar erorile; căderile de cameră le anunță în
+  continuare OpenVigil (camera căzută, urmărirea fără imagine).
 - **`web` și `record` se opresc și ele imediat.** Aceeași problemă ca la `ai` (PID 1 ignora
   SIGTERM): acum `record` oprește întâi toate ffmpeg-urile, ca segmentele în curs să se închidă
   curat, apoi iese; `web` iese direct.
