@@ -59,10 +59,16 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   36 de ore. Alertele trimiteau la „Stare → AI”, unde nu apăreau. O tură de urmărire de peste 1 s se
   scrie în jurnalul lui `ai` cu timpul pe etape (cadre, așteptarea plăcii și cine o ținea, inferență,
   restul), ca o încetinire să-și arate cauza.
-- **Parolele camerelor nu mai ajung în jurnalul lui `go2rtc`.** La fiecare întrerupere a unui flux,
-  go2rtc scria ca avertisment adresa sursei, cu utilizatorul și parola camerei (`docker logs`). Modulul
-  `streams` din configurația generată scrie acum doar erorile; căderile de cameră le anunță în
-  continuare OpenVigil (camera căzută, urmărirea fără imagine).
+- **Parolele camerelor nu mai ajung în jurnalul lui `go2rtc`.** go2rtc scria adresa sursei, cu
+  utilizatorul și parola camerei, la întreruperile fluxurilor (avertisment) și la erorile surselor
+  `ffmpeg:` (eroare, la orice nivel de jurnal). Jurnalul containerului trece acum printr-un filtru care
+  le înlocuiește cu `***` (go2rtc rămâne PID 1, cu oprirea rapidă), iar modulul `streams` scrie doar
+  erorile. Întreruperile fluxurilor se văd în continuare, fără adrese, în jurnalul lui `ai`
+  (`[ai-read] camN: fluxul s-a intrerupt`).
+- Clasificarea „Învață scena” ține placa (lacătul comun cu urmărirea) doar pe modelul pe care îl
+  împarte cu ea, nu și pe YOLO-World și SigLIP: urmărirea nu mai așteaptă până la ~2 s după ea. Rândul
+  de jurnal al unei ture lungi arată și încărcarea gazdei și numărul de cutii (așa s-au explicat
+  episoadele de urmărire lentă: procesorul gazdei, saturat de alte lucrări).
 - **`web` și `record` se opresc și ele imediat.** Aceeași problemă ca la `ai` (PID 1 ignora
   SIGTERM): acum `record` oprește întâi toate ffmpeg-urile, ca segmentele în curs să se închidă
   curat, apoi iese; `web` iese direct.

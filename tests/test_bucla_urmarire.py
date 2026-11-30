@@ -86,7 +86,7 @@ def test_firul_scena_clasifica_si_elibereaza_candidatul(monkeypatch, tmp_path):
     monkeypatch.setattr(ai_track.detect, "_fetch_frame", lambda c, suf="": hd)
     monkeypatch.setattr(ai_track.detect, "amprenta", lambda: "test")
     monkeypatch.setattr(ai_track.scena_clasa, "clasifica",
-                        lambda crop, *a: {"eticheta": "om", "incredere": 0.9, "sursa": "yolo",
+                        lambda crop, *a, **k: {"eticheta": "om", "incredere": 0.9, "sursa": "yolo",
                                           "yolo": None, "vocab": None})
     monkeypatch.setattr(ai_track.scena_fundal, "aplica", lambda *a: None)
     monkeypatch.setattr(ai_track, "_taci_necunoscut", lambda *a: False)
@@ -288,7 +288,7 @@ def test_jobul_vechi_nu_ia_cadrul_hd_de_acum(monkeypatch, tmp_path):
     cerute, clasificate = [], []
     monkeypatch.setattr(ai_track.detect, "_fetch_frame", lambda c, suf="": cerute.append(c))
     monkeypatch.setattr(ai_track.scena_clasa, "clasifica",
-                        lambda crop, *a: clasificate.append(crop.shape) or {
+                        lambda crop, *a, **k: clasificate.append(crop.shape) or {
                             "eticheta": "om", "incredere": 0.9, "sursa": "yolo", "yolo": None, "vocab": None})
     monkeypatch.setattr(ai_track.scena_fundal, "aplica", lambda *a: None)
     monkeypatch.setattr(ai_track, "_taci_necunoscut", lambda *a: False)

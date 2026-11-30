@@ -30,7 +30,11 @@ case "${1:-web}" in
     exec venv/bin/python app/ai_main.py ;;
   go2rtc)
     venv/bin/python gen_go2rtc.py
-    exec /usr/local/bin/go2rtc -config data/go2rtc.yaml ;;
+    # Jurnalul trece printr-un filtru care inlocuieste utilizatorul si parola din adrese
+    # (rtsp://u:p@host -> rtsp://***@host): go2rtc le scrie la erorile surselor ffmpeg, la orice nivel
+    # de jurnal. go2rtc ramane PID 1 (exec), deci primeste direct semnalele; filtrul e copilul lui.
+    exec bash -c 'shopt -s extglob; exec /usr/local/bin/go2rtc -config data/go2rtc.yaml \
+      > >(while IFS= read -r l; do printf "%s\n" "${l//:\/\/+([^@\/ ])@/://***@}"; done) 2>&1' ;;
   test)
     shift
     exec venv/bin/python -m pytest -q tests "$@" ;;

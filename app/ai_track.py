@@ -325,6 +325,10 @@ class FrameReader(threading.Thread):
                     self._seq += 1
                 self._masoara_ritm(cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0, acum)
             cap.release()
+            if not self.stop_flag:
+                # fluxul s-a intrerupt: inlocuieste avertismentul go2rtc (taiat, avea parola camerei
+                # in adresa) — intreruperile multe deodata se vad aici, pe camere (revizia 7, X-09)
+                logare.info(f"[ai-read] cam{self.cam_id}: fluxul s-a intrerupt, reconectez")
             with self._lock:
                 self._frame = None
             self._fereastra = None
@@ -484,6 +488,7 @@ class BatchLoop(threading.Thread):
                 time.sleep(0.2)
                 continue
             t_cadre = time.time()
+            t_cadre_m = time.monotonic()      # acelasi ceas ca _lacat_ultimul
             try:
                 with metrici.cronometru("tracking"), _predict_lock:
                     t_lacat = time.time()
@@ -568,10 +573,19 @@ class BatchLoop(threading.Thread):
             if dt > TURA_LUNGA_S:
                 # o tura lunga isi spune singura unde s-a dus timpul: cadrele, asteptarea placii (si cine
                 # o tinea), inferenta sau partea de dupa (urmarire, scena) — revizia 6, W-01
+                # cine a tinut placa IN tura asta (altfel „ultimul” ramanea minute intregi langa o asteptare
+                # de 0); cutiile si incarcarea gazdei: o tura lunga din cauza altor lucrari de pe masina
+                # se vede direct (revizia 7, X-01/X-08 — asa s-au explicat episoadele din 29–30 nov)
                 u = _lacat_ultimul
+                tinut = f"{u['cine']} {u['tinut_s']} s" if u["cine"] and u["la"] >= t_cadre_m else "-"
+                try:
+                    cutii = sum(len(r.boxes) for r in results)
+                except Exception:
+                    cutii = -1
                 logare.info(f"[ai-track] tura {dt:.1f} s: cadre {t_cadre - t0:.2f}, asteptare placa "
-                            f"{t_lacat - t_cadre:.2f} (ultimul: {u['cine'] or '-'} {u['tinut_s']} s), predict "
-                            f"{t_pred - t_lacat:.2f}, dupa {time.time() - t_pred:.2f}; {len(valid)} camere")
+                            f"{t_lacat - t_cadre:.2f} (a tinut-o: {tinut}), predict {t_pred - t_lacat:.2f}, "
+                            f"dupa {time.time() - t_pred:.2f}; {len(valid)} camere, {cutii} cutii, "
+                            f"incarcarea gazdei {os.getloadavg()[0]:.0f}/{os.cpu_count()}")
             # cadenta reala a buclei (/metrici -> Stare): „tracking” masoara doar inferenta;
             # tura intreaga arata daca ceva din bucla o franeaza (vezi _scena_schimbare)
             metrici.record("tracking_tura", dt)
@@ -708,8 +722,7 @@ def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
     crop = scena.decupaj(hd if hd is not None else frame, nbox)
     if crop is None:
         return
-    with LacatPlaca("scena"):
-        rez = scena_clasa.clasifica(crop, model, _clase, _fp16())
+    rez = scena_clasa.clasifica(crop, model, _clase, _fp16(), lock=LacatPlaca("scena"))
     emb = rez.pop("_emb", None)
     # exemplele invatate din verdictele omului: aceeasi tufa / umbra / creanga seamana la >0,85
     # cu un decupaj pe care el l-a numit deja „frunze” sau „nimic” -> ia numele lui, nu
