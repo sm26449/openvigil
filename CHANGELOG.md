@@ -52,12 +52,19 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   atomic, iar două copii din procese diferite nu mai pot rula deodată (lacăt pe fișier în directorul
   copiilor; un director de copii nescriibil dă copie eșuată și alertă, nu „rulează deja”). Episodul
   alertei de întrerupere se închide la orice copie reușită. O copie cu antet necunoscut e refuzată fără să fie citită în memorie.
+- **Semnalele noi se văd și în interfață.** Centrul de sănătate (rândul „Inteligență”) arată acum
+  starea codării video pe placă, tura de urmărire, camerele din care urmărirea nu primește imagine,
+  fluxurile decodate prea încet și vectorii indexului vizual ale căror poze lipsesc; cardul copiilor
+  (Setări → Unelte) spune când o copie e în curs și avertizează când ultima copie bună e mai veche de
+  36 de ore. Alertele trimiteau la „Stare → AI”, unde nu apăreau. O tură de urmărire de peste 1 s se
+  scrie în jurnalul lui `ai` cu timpul pe etape (cadre, așteptarea plăcii și cine o ținea, inferență,
+  restul), ca o încetinire să-și arate cauza.
 - **`web` și `record` se opresc și ele imediat.** Aceeași problemă ca la `ai` (PID 1 ignora
   SIGTERM): acum `record` oprește întâi toate ffmpeg-urile, ca segmentele în curs să se închidă
   curat, apoi iese; `web` iese direct.
 - „Fă o copie acum” apăsat cât rulează copia de noapte răspunde imediat „rulează deja”, în loc să
-  aștepte și să mai facă o copie întreagă; o legătură simbolică ruptă în directoarele copiate se
-  sare (cu un rând în jurnal) în loc să oprească toată copia.
+  aștepte și să mai facă o copie întreagă; o legătură simbolică ruptă sau un fișier șters cât rulează
+  copia (o etichetă, o față necunoscută) se sare, cu un rând în jurnal, în loc să oprească toată copia.
 - **`ai` se oprește imediat și nu pierde evenimente la oprire.** Handlerul de SIGTERM retrimitea
   semnalul pe acțiunea implicită, pe care nucleul o ignoră pentru PID 1 (procesul din container):
   `ai` rămânea viu până la SIGKILL, după 25 s. Acum iese explicit (măsurat: 0,09 s), iar coada și

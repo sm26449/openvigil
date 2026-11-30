@@ -8,9 +8,9 @@ server (care isi inregistreaza blueprint-urile la import) si porneste bucla web.
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import signal
 
-import server
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
 def _la_oprire(sig, _frame):
@@ -20,7 +20,12 @@ def _la_oprire(sig, _frame):
     os._exit(0)
 
 
+# INAINTEA importului lui server: importul face proba NVENC (pana la 25 s); un `docker stop` in
+# fereastra aceea era ignorat (revizia 6, W-05)
 if __name__ == "__main__":
-    import signal
     signal.signal(signal.SIGTERM, _la_oprire)
+
+import server  # noqa: E402
+
+if __name__ == "__main__":
     server.main()

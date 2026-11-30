@@ -1155,6 +1155,16 @@ async function loadBackupNocturn() {
         extern: esc(u.extern ? (u.extern.ok === null ? t('neconfigurat') : u.extern.ok ? t('trimisa ✓') : t('ESUAT: {e}', { e: u.extern.mesaj })) : '-'),
         cheie: esc(d.cheie_amprenta), dir: esc(d.director) }))
       : raw(t('{titlu} la {cand}: {e}', { titlu: html`<b>${t('Ultima copie a EȘUAT')}</b>`, cand: esc(cand(d.stare.la)), e: esc(d.stare.eroare) }));
+    // o copie in curs si varsta ultimei copii bune: alerta de copie esuata / intrerupta trimite aici,
+    // iar „ultima copie” singura nu spunea nici ca ruleaza una, nici de cand nu mai exista alta (W-02)
+    const stc = d.stare || {};
+    const prima = (d.copii || [])[0];
+    const ore = prima ? (Date.now() - new Date(prima.creat.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:$5:$6')).getTime()) / 3.6e6 : null;
+    const note = [
+      stc.in_curs ? html`<div><b>${t('O copie e în curs de la {cand}.', { cand: cand(stc.in_curs) })}</b></div>` : '',
+      ore != null && ore > 36 ? html`<div class="err">${t('Ultima copie bună e de acum {h} ore.', { h: Math.round(ore) })}</div>` : '',
+    ];
+    if (note.some(Boolean)) $('#bn-stare').insertAdjacentHTML('afterbegin', String(html`${note}`));
     $('#bn-lista').innerHTML = lista((d.copii || []).slice(0, 8), (b) => html`<div class="push-row"><b>${b.creat}</b><span class="hint">${t('{mb} MB · {n} elemente', { mb: (b.octeti / 2 ** 20).toFixed(1), n: (b.continut || []).length })}</span></div>`, '');
   } catch { incarcareOk = false; }   // audit S1
 }

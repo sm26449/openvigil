@@ -401,3 +401,16 @@ def test_cititor_nou_nu_e_fara_cadre_de_la_inceput():
     loop.readers = {1: r}
     assert loop.cititoare(now=r._creat + 5)["fara_cadre"] == []
     assert loop.cititoare(now=r._creat + ai_track.FARA_CADRE_S + 1)["fara_cadre"] == [1]
+
+
+def test_lacatul_placii_tine_minte_cine_l_a_tinut():
+    """W-01: o tura lunga poate spune dupa cine a asteptat placa."""
+    with ai_track.LacatPlaca("scena"):
+        assert ai_track._predict_lock.locked()
+    assert not ai_track._predict_lock.locked()
+    assert ai_track._lacat_ultimul["cine"] == "scena" and ai_track._lacat_ultimul["tinut_s"] >= 0
+    lacat = ai_track.LacatPlaca("analiza-adanca")          # reutilizabil (analiza_adanca il ia de mai multe ori)
+    for _ in range(2):
+        with lacat:
+            pass
+    assert ai_track._lacat_ultimul["cine"] == "analiza-adanca"

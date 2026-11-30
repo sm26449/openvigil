@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, DET_RO, GO2RTC, JOB_STARE_RO, LIMBA, bindMore, html, icon, lista, raw, runJob, t, toast } from './00-core.js';
+import { $, DET_RO, GO2RTC, JOB_STARE_RO, LIMBA, bindMore, html, icon, lista, numeCam, raw, runJob, t, toast } from './00-core.js';
 import { show } from './05-navigare.js';
 import { buildLive, deleteCamera, filt, loadCameras, matches, post, renderGroupChips, renderViews, zoomBtns } from './10-live.js';
 import { openHD } from './20-hd.js';
@@ -1247,6 +1247,8 @@ function hcAi(ai) {
     ai.gpu ? hcRand(t('Memorie GPU'), typeof ai.gpu === 'object'
       ? t('{folosit} din {total} GB ({p}%)', { folosit: (ai.gpu.folosit_mb / 1024).toFixed(1).replace('.', ','), total: (ai.gpu.total_mb / 1024).toFixed(1).replace('.', ','), p: ai.gpu.procent })
       : ai.gpu, typeof ai.gpu === 'object' && ai.gpu.procent >= 90) : '',
+    ai.video_gpu != null ? hcRand(t('Codare video pe placă'), ai.video_gpu ? t('merge') : t('nu merge (HD și redarea pe procesor)'), !ai.video_gpu) : '',
+    hcUrmarire(ai.urmarire),
     hcSubsistem(t('Fețe'), ai.face),
     hcSubsistem(t('Numere (LPR)'), ai.lpr),
     hcSubsistem(t('Descriere'), ai.descriere),
@@ -1255,6 +1257,21 @@ function hcAi(ai) {
     hcRand(t('Reguli active'), ai.reguli ?? 0),
   ];
   return html`<section class="hc-card"><h3>${t('Inteligență')}</h3>${bits}</section>`;
+}
+
+// Urmarirea si indexul, din /health al lui ai: alertele „urmarire lenta”, „fara cadre”, „cititoare”
+// trimit aici, deci aici trebuie sa se vada ce camere si de ce (revizia 6, W-02)
+function hcUrmarire(u) {
+  if (!u) return '';
+  const cam = (l) => l.map((c) => numeCam(+c)).join(', ');
+  const tura = u.tura_s != null ? t('o tură la {s} s', { s: String(u.tura_s).replace('.', ',') }) : '—';
+  return [
+    hcRand(t('Urmărire'), tura, u.tura_s != null && u.tura_s > 0.8),
+    u.fara_cadre.length ? hcRand(t('Fără imagine în urmărire'), cam(u.fara_cadre), true) : '',
+    u.cititoare_lente.length ? hcRand(t('Fluxuri decodate prea încet'), cam(u.cititoare_lente), true) : '',
+    u.emit_coada > 100 ? hcRand(t('Evenimente în așteptare'), u.emit_coada, true) : '',
+    u.amanate.vectori ? hcRand(t('Index vizual: vectori fără poze'), t('{n} în {d} directoare (pozele lipsesc)', { n: u.amanate.vectori, d: u.amanate.directoare }), true) : '',
+  ];
 }
 
 function hcNvr(nvr) {

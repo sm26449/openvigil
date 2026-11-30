@@ -87,7 +87,8 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
   conține vectorii căutării vizuale, nu și pozele, iar reconcilierea de la pornirea lui `ai` scoate
   din index vectorii ale căror poze lipsesc. O zi sau o cameră din care lipsesc aproape toate pozele
   (mai multe decât sunt, de la 200 în sus) e lăsată în pace și apare în `semantic_reconciliere.amanate`
-  din `/health` al lui `ai`; după ce copiezi pozele, se reconciliază singură. Dacă lipsa e voită (ai
+  din `/health` al lui `ai`; după ce copiezi pozele, se reconciliază singură (lista din `/health` se
+  actualizează la următoarea reconciliere completă: la pornirea lui `ai` sau la 6 ore). Dacă lipsa e voită (ai
   șters pozele), `docker compose exec ai venv/bin/python scripts/semantic_migrate.py reconcile
   --forteaza` scoate și vectorii aceia. O copiere parțială, cu mai multe poze prezente decât lipsă,
   se curăță normal. Fără baza pornită, comanda se oprește înainte să despacheteze ceva.

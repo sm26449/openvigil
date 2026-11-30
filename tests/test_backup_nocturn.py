@@ -509,3 +509,21 @@ def test_copie_acum_cat_ruleaza_alta_raspunde_imediat(mediu, monkeypatch):
             bn.ruleaza(cine="admin")
     finally:
         bn._lock.release()
+
+
+def test_fisier_sters_intre_listare_si_arhivare_nu_opreste_copia(mediu, monkeypatch, tmp_path):
+    """W-03: o eticheta stearsa din interfata cat ruleaza copia se sare, copia reuseste."""
+    import tarfile
+    data, out, cfg = mediu
+    monkeypatch.setattr(bn, "_dump_pg_in_tar", lambda tar, tmp_dir=None: {})
+    (data / "plates" / "dispare.jpg").write_bytes(b"x")
+    real = tarfile.TarFile.add
+
+    def add(self, name, *a, **k):
+        if str(name).endswith("dispare.jpg"):
+            os.remove(name)
+        return real(self, name, *a, **k)
+    monkeypatch.setattr(tarfile.TarFile, "add", add)
+    m = bn.creeaza(data_dir=str(data), fete=False)
+    fis = bn.restaureaza(str(out / m["fisier"]), bn.cheie(), str(tmp_path / "r"))
+    assert "plates/known.json" in fis and "plates/dispare.jpg" not in fis

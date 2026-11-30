@@ -41,6 +41,26 @@ _init_lock = threading.Lock()
 SCENA_COADA = 24        # candidati „Invata scena” care asteapta clasificarea (peste: reluati mai tarziu)
 SCENA_HD_PROASPAT_S = 2.0   # un job mai vechi de atat se decupeaza din cadrul predat, nu din HD
 _predict_lock = threading.Lock()   # serializeaza predict-ul (bucla batch + detectia de clip)
+# cine a tinut ultima data placa si cat: o tura lunga a urmaririi isi spune singura daca a asteptat
+# dupa scena, dupa chenarele unui clip sau dupa analiza adanca (revizia 6, W-01)
+_lacat_ultimul = {"cine": "", "la": 0.0, "tinut_s": 0.0}
+
+
+class LacatPlaca:
+    """`_predict_lock` cu nume: se foloseste ca `with LacatPlaca("scena"):`, reutilizabil."""
+
+    def __init__(self, nume):
+        self.nume = nume
+
+    def __enter__(self):
+        _predict_lock.acquire()
+        self.t = time.monotonic()
+        return self
+
+    def __exit__(self, *exc):
+        _lacat_ultimul.update(cine=self.nume, la=time.monotonic(), tinut_s=round(time.monotonic() - self.t, 2))
+        _predict_lock.release()
+        return False
 _cam_trackers = {}                 # cam_id -> BYTETracker (starea camerei)
 _clase = {}
 # Rezultatul ultimei inferente pe fiecare camera: cam -> (moment monotonic, cadru, rezultat YOLO,
@@ -78,7 +98,7 @@ def clip_detect(path, sample_fps=4, imgsz=640, conf=None):
             imgs = [im for im in (cv2.imread(f) for f in files[i:i + 16]) if im is not None]
             if not imgs:
                 continue
-            with _predict_lock:
+            with LacatPlaca("chenare-clip"):
                 results = model.predict(imgs, imgsz=imgsz, conf=conf,
                                         classes=classes, verbose=False)
             for j, res in enumerate(results):
@@ -234,6 +254,7 @@ CADRU_VECHI_S = 3.0   # un cadru mai vechi = fluxul s-a oprit (cap.read() blocat
 RITM_FEREASTRA_S = 60.0   # fereastra pe care se masoara ritmul decodarii (FrameReader.ritm)
 RITM_MIN = 0.9            # sub atat, cititorul ramane in urma fluxului
 FARA_CADRE_S = 30.0       # camera urmarita fara niciun cadru nou de atata timp
+TURA_LUNGA_S = 1.0       # o tura peste atat se scrie in jurnal, cu timpii pe etape
 
 
 class FrameReader(threading.Thread):
@@ -462,8 +483,10 @@ class BatchLoop(threading.Thread):
             if not valid:
                 time.sleep(0.2)
                 continue
+            t_cadre = time.time()
             try:
                 with metrici.cronometru("tracking"), _predict_lock:
+                    t_lacat = time.time()
                     # lock partajat cu clip_detect (nu doua predict simultan)
                     # half: FP16 pe GPU (pe placile Ada ~1,7x mai rapid, aceeasi precizie la
                     # detectie); ultralytics cade singur pe FP32 cand nu e CUDA
@@ -473,6 +496,7 @@ class BatchLoop(threading.Thread):
                 logare.info(f"[ai-track] predict: {str(e)[:80]}")
                 time.sleep(0.3)
                 continue
+            t_pred = time.time()
             self._seq_folosit.update(seq_noi)
             acum = time.monotonic()
             for (c, frame), res in zip(valid, results):
@@ -541,6 +565,13 @@ class BatchLoop(threading.Thread):
                     except Exception as e:
                         logare.info(f"[scena] cam{c}: {str(e)[:80]}")
             dt = time.time() - t0
+            if dt > TURA_LUNGA_S:
+                # o tura lunga isi spune singura unde s-a dus timpul: cadrele, asteptarea placii (si cine
+                # o tinea), inferenta sau partea de dupa (urmarire, scena) — revizia 6, W-01
+                u = _lacat_ultimul
+                logare.info(f"[ai-track] tura {dt:.1f} s: cadre {t_cadre - t0:.2f}, asteptare placa "
+                            f"{t_lacat - t_cadre:.2f} (ultimul: {u['cine'] or '-'} {u['tinut_s']} s), predict "
+                            f"{t_pred - t_lacat:.2f}, dupa {time.time() - t_pred:.2f}; {len(valid)} camere")
             # cadenta reala a buclei (/metrici -> Stare): „tracking” masoara doar inferenta;
             # tura intreaga arata daca ceva din bucla o franeaza (vezi _scena_schimbare)
             metrici.record("tracking_tura", dt)
@@ -677,7 +708,7 @@ def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
     crop = scena.decupaj(hd if hd is not None else frame, nbox)
     if crop is None:
         return
-    with _predict_lock:
+    with LacatPlaca("scena"):
         rez = scena_clasa.clasifica(crop, model, _clase, _fp16())
     emb = rez.pop("_emb", None)
     # exemplele invatate din verdictele omului: aceeasi tufa / umbra / creanga seamana la >0,85

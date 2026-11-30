@@ -38,3 +38,15 @@ def test_eroarea_la_mijloc_pastreaza_ultimul_total_bun(tmp_path, monkeypatch):
     monkeypatch.setattr(health.os, "scandir", stricat)
     assert health._rec_size(str(tmp_path)) == 10              # nu un total partial (0)
     monkeypatch.setattr(health.os, "scandir", real)
+
+
+def test_rezumatul_urmaririi_pentru_centrul_de_sanatate():
+    """W-02: ce ajunge in interfata din /health al lui ai."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+    import pytest
+    rs = pytest.importorskip("routes_system")
+    assert rs.urmarire_rezumat(None) is None
+    r = rs.urmarire_rezumat({"tura_s": 0.43, "fara_cadre": [9], "cititoare_lente": {"12": 0.7, "3": 0.8},
+                             "emit_coada": 0, "semantic_reconciliere": {"amanate": {"a": 300, "b": 12}}})
+    assert r["fara_cadre"] == [9] and r["cititoare_lente"] == ["3", "12"]
+    assert r["amanate"] == {"directoare": 2, "vectori": 312}

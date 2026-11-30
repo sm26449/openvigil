@@ -689,7 +689,7 @@ def scena_reanalizeaza():
     if img is None:
         return jsonify({"error": "decupajul nu mai exista"}), 404
     rez = scena_clasa.analiza_adanca(img, ai_track._get_model(), ai_track._clase, ai_track._fp16(),
-                                     lock=ai_track._predict_lock)
+                                     lock=ai_track.LacatPlaca("analiza-adanca"))
     date = {"candidat": str(b.get("candidat") or "")[:32], "poza": poza, **rez}
     emit("scena_analiza", cam, date)
     return jsonify({"ok": True, **date})

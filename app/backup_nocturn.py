@@ -508,7 +508,13 @@ def _adauga(tar, cale_abs, nume_arh):
         if os.path.islink(p) and not os.path.exists(p):
             logare.info(f"[backup] sar legatura rupta {arc}")
             return
-        tar.add(p, arcname=arc)
+        try:
+            tar.add(p, arcname=arc)
+        except FileNotFoundError:
+            # sters intre listare si arhivare (o eticheta, o fata necunoscuta, din interfata, cat ruleaza
+            # copia): nu e o copie ratata; tarfile citeste fisierul inainte sa scrie antetul, deci
+            # arhiva ramane valida (revizia 6, W-03)
+            logare.info(f"[backup] sar {arc}: nu mai exista")
     if os.path.isdir(cale_abs):
         for rad, _, fis in os.walk(cale_abs):
             for f in fis:

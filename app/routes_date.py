@@ -79,6 +79,8 @@ def api_backup_acum():
 def _job_backup(job):
     try:
         return backup_nocturn.ruleaza(progres=job.progres, cine=job.parametri.get("cine") or "admin")
+    except backup_nocturn.CopieInCurs as e:
+        raise jobs.JobError(str(e))          # „rulează deja”, nu „a eșuat” (revizia 6, W-06)
     except Exception as e:
         raise jobs.JobError(t("copia a eșuat: {e}", e=str(e)[:150]))
 
