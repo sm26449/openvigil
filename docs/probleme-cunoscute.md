@@ -34,7 +34,13 @@ cadrul HD de la go2rtc (uneori secunde) pentru fiecare candidat. O tură a ajuns
 un om care traversa cadrul nu mai strângea destule cadre ca să fie confirmat. Clasificarea scenei
 rulează acum pe un fir separat; un obiect e confirmat și după timp (3 cadre pe 2,4 s).
 
-**Dacă reapare.** Vezi unde stă bucla, fără să oprești serviciul (o captură de stivă din afară):
+**Dacă reapare.** Întâi jurnalul lui `ai`: orice tură de peste 1 s apare acolo pe etape,
+`[ai-track] tura 2.4 s: cadre …, asteptare placa … (a tinut-o: …), predict …, dupa …; N camere,
+M cutii, incarcarea gazdei L/nuclee`. O încărcare a gazdei apropiată de numărul de nuclee, cu
+`predict` și `dupa` lungite toate deodată, înseamnă alte lucrări care sufocă mașina (așa s-au
+explicat episoadele de pe o stație care rula și alte servicii: OpenVigil folosea ~2,5 nuclee din 56,
+dar gazda ajungea saturată); remediul e izolarea, nu codul. O `asteptare placa` mare arată cine a
+ținut placa. Altfel, vezi unde stă bucla, fără să oprești serviciul (o captură de stivă din afară):
 
 ```bash
 docker run --rm --user root --pid=container:openvigil-ai-1 --cap-add SYS_PTRACE \
@@ -136,8 +142,11 @@ intervale aproape egale (de ordinul orelor), și revin singure în câteva secun
 
 **Ce știm.** Nu e o cameră anume (cad toate), deci cauza e comună: rețeaua (switch, DHCP, un
 router care se reîmprospătează), go2rtc sau gazda. Se manifestă ca goluri scurte de înregistrare.
-**De verificat:** ora exactă a căderilor față de jurnalul gazdei (`journalctl`), al switch-ului și
-al go2rtc; dacă intervalul e constant, caută un proces periodic.
+**De verificat:** ora exactă a căderilor față de jurnalul gazdei (`journalctl`) și al switch-ului;
+căderile pe camere se văd în jurnalul lui `ai` (`docker logs openvigil-ai-1 | grep 'fluxul s-a intrerupt'`
+— go2rtc nu le mai scrie, ca să nu-și pună parolele camerelor în jurnal). Dacă intervalul e constant,
+caută un proces periodic. Un `go2rtc` repornit cu codul 2 și fără nicio eroare în jurnal înseamnă că
+a murit filtrul care îi maschează jurnalul (go2rtc moare cu el, ca să nu scrie niciodată nefiltrat).
 
 ## 9. LPR rulează, dar nu citește numere (deschis)
 

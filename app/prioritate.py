@@ -83,11 +83,3 @@ def ffmpeg(cmd, fire_cmd=None):
         out.append(a)
     out += ["-threads", n, cmd[-1]]     # optiune de iesire: codarea
     return prefix() + out
-
-
-def proces_in_fundal():
-    """Pentru un proces Python pornit ca lucrare (ex. antrenarea): se coboara singur."""
-    try:
-        os.nice(NICE)
-    except OSError:
-        pass

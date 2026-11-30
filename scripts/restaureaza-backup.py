@@ -13,7 +13,7 @@ tabelele se incarca intr-o singura tranzactie, iar randurile se compara cu manif
 commit; abia apoi fisierele se muta la locul lor. La o eroare inainte de mutare, data/ si baza raman
 cum erau. Cu --fara-baza se pun la loc doar fisierele (ex. o proba intr-un director gol).
 
-Cheia: din data/backup_key daca exista, altfel --cheie (cea notata din Setari -> Sistem). Copiile in
+Cheia: din data/backup_key daca exista, altfel --cheie (cea notata din Setari -> Unelte). Copiile in
 formatul vechi (dinainte de 2.2.1) cer ~2,5 x marimea lor in memorie: daca nu incap sub plafonul lui
 web, scriptul spune si se ruleaza cu `WEB_MEM=0 docker compose run ...`.
 """

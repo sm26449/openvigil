@@ -808,7 +808,6 @@ def _reconcile_persistent(zile=None, forteaza=False):
     """Fisierul e dovada recuperabila si cand PG/serviciul era indisponibil la captura.
     zile = doar aceste zile (reconcilierea periodica), None = toate cele pastrate.
     forteaza = sterge si vectorii amanati de paza la stergerea in masa (comanda explicita a omului)."""
-    lipsa_dir=set()
     lipsa={}; prezente={}
     import semantic_store
     cfg=semantic_store.control()
@@ -897,7 +896,6 @@ def _reconcile_persistent(zile=None, forteaza=False):
             continue
         for day,m in lista:
             remove_asset(day,m)
-    lipsa_dir.update(amanate)
     if amanate:
         logare.info(f"[semantic] reconciliere: in {len(amanate)} directoare lipsesc aproape toate pozele "
                     f"({sum(amanate.values())} vectori) — raman in index (pozele inca necopiate?); "
