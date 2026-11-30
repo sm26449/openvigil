@@ -5,6 +5,8 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+## [2.2.1] — 2026-11-30
+
 Pregătirea pentru mașini mai mici (6 nuclee, 32 GB): copia de noapte fără vârfuri de memorie,
 refacerea completă dintr-o copie, servicii care se opresc în câteva secunde, lucrări grele care nu mai
 fură procesorul urmăririi și semnale care arată din timp când ceva nu mai ține pasul.
