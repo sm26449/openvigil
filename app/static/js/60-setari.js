@@ -598,6 +598,7 @@ function settingsBody() {
     backup_remote: $('#bn-remote').value.trim(),
     backup_pastreaza: +$('#bn-keep').value || 14,
     backup_fete: $('#bn-fete').checked,
+    backup_dataset: $('#bn-dataset').checked,
     incident_gap_sec: +$('#inc-gap').value || 300,
     webhook_urls: $('#wh-urls').value.split('\n').map((s) => s.trim()).filter(Boolean),
     webhook_secret: $('#wh-secret').value.trim(),
@@ -1045,10 +1046,13 @@ function setQualityMode(m) {
   }
 }
 let bwProbe = null;              // o singura masurare in fundal, nu una per redare
-function hdHeightParam() {
+// `camere` = cate fluxuri vin odata pe ecran: in grila de redare, pe Auto fiecare dala e mica, deci
+// 720p ajunge; nativ ar fi insemnat cate o decodare + codare 4 MP pentru fiecare camera (audit P-12).
+function hdHeightParam(camere = 1) {
   const m = qualityMode();
   if (m === 'eco' || m === 'mic') return '&height=720';
   if (m === 'max') return '&height=0';
+  if (camere > 1) return '&height=720';
   const t = window.__bw && window.__bw.treapta;
   if (!t) {
     // Auto fara masuratoare: pornim UNA in fundal si redam nativ intre timp (ca inainte).
@@ -1110,7 +1114,8 @@ function aiStatusHtml(ai) {
   // metrici per model (faza 6): cine munceste si cat de repede — doar cele active recent
   const NUME_M = { detect: 'Detecție', tracking: 'Urmărire', tiling: 'Regiuni',
     face: 'Face ID', lpr: 'LPR', descriere: 'Descriere', semantic: 'Index',
-    confirmare: 'Confirmare', tracking_tura: 'Ture urmărire', scena_clasificare: 'Clasificare scenă' };
+    confirmare: 'Confirmare', tracking_tura: 'Ture urmărire', scena_clasificare: 'Clasificare scenă',
+    detect_ciclu: 'Cicluri detecție' };
   let met = '';
   if (ai.metrici) {
     const parts = Object.entries(ai.metrici)
@@ -1141,6 +1146,7 @@ async function loadBackupNocturn() {
     $('#bn-remote').value = st.backup_remote || '';
     $('#bn-keep').value = st.backup_pastreaza || 14;
     $('#bn-fete').checked = !!st.backup_fete;
+    $('#bn-dataset').checked = !!st.backup_dataset;
     const u = (d.stare || {}).ultima;
     const cand = (ts) => (ts ? new Date(ts * 1000).toLocaleString(LIMBA, { dateStyle: 'short', timeStyle: 'short' }) : '-');
     $('#bn-stare').innerHTML = !d.stare || !d.stare.la ? esc(t('Nicio copie încă.'))
@@ -1149,6 +1155,16 @@ async function loadBackupNocturn() {
         extern: esc(u.extern ? (u.extern.ok === null ? t('neconfigurat') : u.extern.ok ? t('trimisa ✓') : t('ESUAT: {e}', { e: u.extern.mesaj })) : '-'),
         cheie: esc(d.cheie_amprenta), dir: esc(d.director) }))
       : raw(t('{titlu} la {cand}: {e}', { titlu: html`<b>${t('Ultima copie a EȘUAT')}</b>`, cand: esc(cand(d.stare.la)), e: esc(d.stare.eroare) }));
+    // o copie in curs si varsta ultimei copii bune: alerta de copie esuata / intrerupta trimite aici,
+    // iar „ultima copie” singura nu spunea nici ca ruleaza una, nici de cand nu mai exista alta (W-02)
+    const stc = d.stare || {};
+    const prima = (d.copii || [])[0];
+    const ore = prima ? (Date.now() - new Date(prima.creat.replace(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:$5:$6')).getTime()) / 3.6e6 : null;
+    const note = [
+      stc.in_curs ? html`<div><b>${t('O copie e în curs de la {cand}.', { cand: cand(stc.in_curs) })}</b></div>` : '',
+      ore != null && ore > 36 ? html`<div class="err">${t('Ultima copie bună e de acum {h} ore.', { h: Math.round(ore) })}</div>` : '',
+    ];
+    if (note.some(Boolean)) $('#bn-stare').insertAdjacentHTML('afterbegin', String(html`${note}`));
     $('#bn-lista').innerHTML = lista((d.copii || []).slice(0, 8), (b) => html`<div class="push-row"><b>${b.creat}</b><span class="hint">${t('{mb} MB · {n} elemente', { mb: (b.octeti / 2 ** 20).toFixed(1), n: (b.continut || []).length })}</span></div>`, '');
   } catch { incarcareOk = false; }   // audit S1
 }

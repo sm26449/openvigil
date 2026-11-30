@@ -22,7 +22,7 @@ ce a răspuns serviciul.
 | `nvr_inregistrare_bucla` | înregistrarea unei camere pică de 5 ori sub 60 s | — |
 | `nvr_spatiu_insuficient` | s-au șters segmente înainte de retenție | — |
 | `nvr_curatare_esuata` | curățarea orară a eșuat | — |
-| `nvr_backup_esuat` | copia de siguranță a eșuat / n-a plecat în afară | — |
+| `nvr_backup_esuat` | copia de siguranță a eșuat / n-a plecat în afară; a fost întreruptă de o oprire (se reia o dată) / reluarea a reușit; întreruptă și la reluare (alertă separată, fără episod) | `openvigil:backup-intrerupt` (doar întreruperea) |
 | `nvr_fluxuri_lipsa`, `nvr_flux_regenerat` | camere fără flux în go2rtc | — |
 | `nvr_zgomot` | alarma de zgomot | — |
 | `nvr_regula` | acțiunea „notificare” a unei reguli | — |
@@ -31,7 +31,10 @@ ce a răspuns serviciul.
 | `nvr_intrus_acasa` | același, critic (noaptea), cu modul **acasă** | — |
 | `nvr_cadere` | posibilă cădere a unei persoane (setarea `alert_service_type`) | — |
 | `nvr_container_cazut` | paznicul gazdei: un container a căzut sau stă blocat | — |
-| `nvr_urmarire_lenta` → `nvr_urmarire_revenita` | urmărirea obiectelor merge mai rar de o tură la 1,2 s, 5 minute la rând, sau s-a blocat (nicio tură terminată) — oamenii pot scăpa neurmăriți / revine | `openvigil:urmarire` |
+| `nvr_urmarire_lenta` → `nvr_urmarire_revenita` | urmărirea obiectelor merge mai rar de o tură la 0,8 s, 5 minute la rând, sau s-a blocat (nicio tură terminată) — oamenii pot scăpa neurmăriți / revine | `openvigil:urmarire` |
+| același tip, episodul `fara-cadre` | o cameră care răspunde (nu e căzută) nu mai dă niciun cadru urmăririi de 30 s, 5 minute la rând (flux mascat fără NVENC, cititor blocat) / revine | `openvigil:fara-cadre` |
+| același tip, alt episod | cititoarele de flux ale urmăririi decodează sub 90% din timpul real pe cel puțin o cameră, 5 minute la rând (procesor sufocat: urmărirea vede tot mai în urmă) / țin din nou pasul | `openvigil:cititoare` |
+| `nvr_video_gpu` → `nvr_video_gpu_revenit` | o placă NVIDIA e vizibilă, dar codarea video pe ea (NVENC) pică la 3 probe la rând (la pornire: la 2 min, deci ~6 min; dacă placa cade cu `web` pornit, prima probă vine după 30 min, deci ~62 min): HD-ul, redarea și exporturile trec pe procesor / merge din nou | `openvigil:video-gpu` |
 | `nvr_scena_blocata` → `nvr_scena_revenita` | „Învață scena” are lucru (în coadă sau în curs), dar nu mai termină reușit niciun candidat de peste 5 minute, sau pică de 5 ori la rând / revine | `openvigil:scena` |
 
 ## Contractul

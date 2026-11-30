@@ -178,6 +178,7 @@ def job_timelapse(job, run_ffmpeg, hw, masca_vf="", lucratori=4, run=None):
     import shutil
     import subprocess
     from concurrent.futures import ThreadPoolExecutor
+    import prioritate
     run = run or subprocess.run
     p = job.parametri
     cam, day, pas = int(p["channel"]), str(p["day"]), int(p.get("pas") or 60)
@@ -195,8 +196,10 @@ def job_timelapse(job, run_ffmpeg, hw, masca_vf="", lucratori=4, run=None):
         if job.anulat:
             return
         try:
-            run(comanda_cadru(cale, dec, os.path.join(cadre_dir, f"{i:05d}.jpg")),
-                capture_output=True, timeout=30)
+            # un cadru = o decodare scurta: un fir, si un loc din bugetul comun al serviciului
+            with prioritate.loc():
+                run(prioritate.ffmpeg(comanda_cadru(cale, dec, os.path.join(cadre_dir, f"{i:05d}.jpg")), fire_cmd=1),
+                    capture_output=True, timeout=30)
         except Exception as e:
             logare.info(f"[timelapse] cadru {i}: {str(e)[:60]}")
         gata[0] += 1

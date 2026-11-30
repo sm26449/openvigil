@@ -739,7 +739,7 @@ async function playFrom(date, sec) {
 
   const nume = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
   const cereri = toate.map((ch) =>
-    fetch(`/api/play?channel=${ch}&start=${start}&end=${end}&speed=${pbSpeed}${hdHeightParam()}`)
+    fetch(`/api/play?channel=${ch}&start=${start}&end=${end}&speed=${pbSpeed}${hdHeightParam(toate.length)}`)
       .then((r) => r.json()).then((d) => ({ ch, d })).catch(() => ({ ch, d: { error: t('rețea') } })));
   const raspunsuri = await Promise.all(cereri);
   if (gen !== pbGen) return;   // alta redare (alta camera/moment) a pornit intre timp — abandonam

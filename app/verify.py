@@ -50,7 +50,8 @@ def _get_model():
                     _device = "cpu"
                     logare.info("[verify] VRAM plin -> stock pe CPU")
             if _device == "cpu":
-                torch.set_num_threads(8)
+                import prioritate
+                torch.set_num_threads(prioritate.fire_ai())   # nu 8 fixe: pe 6 nuclee ar sufoca urmarirea
             _model = m
             logare.info(f"[verify] model stock yolo11m incarcat ({_device})")
     return _model

@@ -14,6 +14,59 @@ import urllib.parse
 import logare
 
 
+def nvenc_disponibil():
+    """True daca NVENC (codarea video pe placa NVIDIA) chiar merge acum: o codare de proba de 5 cadre.
+    Folosita de web (HD, redare, exporturi) si de gen_go2rtc (sursa fluxurilor mascate)."""
+    try:
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-f", "lavfi",
+             "-i", "testsrc=size=320x240:rate=10", "-frames:v", "5",
+             "-c:v", "h264_nvenc", "-f", "null", "-"],
+            capture_output=True, timeout=25, check=True)
+        return True
+    except Exception:
+        return False
+
+
+def placa_nvidia():
+    """O placa NVIDIA e vizibila in container (fara NVENC aici e o defectiune, nu o instalare fara GPU)."""
+    return os.path.exists("/dev/nvidiactl")
+
+
+
+_rec_memo = {"t": 0.0, "dir": None, "v": 0}
+
+
+def _rec_size(rec_dir, ttl=60):
+    """Marimea inregistrarilor: un stat pe fiecare segment (~20 000 pe un disc lent), deci
+    refolosita un minut. Setari sondeaza /api/system la 5 s cat e deschisa (audit P-13); restul
+    raspunsului (procesor, retea) sunt diferente intre citiri si raman la fiecare cerere."""
+    now = time.time()
+    if _rec_memo["dir"] == rec_dir and now - _rec_memo["t"] < ttl:
+        return _rec_memo["v"]
+    total = 0
+    try:
+        for d in os.listdir(rec_dir):
+            p = os.path.join(rec_dir, d)
+            if not os.path.isdir(p):
+                continue
+            with os.scandir(p) as it:
+                for e in it:
+                    if not e.name.endswith(".mp4"):
+                        continue
+                    try:
+                        total += e.stat().st_size
+                    except FileNotFoundError:
+                        pass             # retentia l-a sters intre listare si stat: nu mai ocupa
+    except FileNotFoundError:
+        total = 0                        # nu exista inca directorul: 0 e chiar raspunsul
+    except OSError:
+        # citire esuata la mijloc: un total partial ar fi aratat 60 s; ramane ultimul total bun
+        # (revizia R-17), recalculat la cererea urmatoare
+        return _rec_memo["v"] if _rec_memo["dir"] == rec_dir else 0
+    _rec_memo.update(t=now, dir=rec_dir, v=total)
+    return total
+
 def check_stream(cam, channel=102, timeout=12):
     """Se conecteaza la fluxul RTSP si citeste primul cadru. Intoarce ce a gasit."""
     import drivers
@@ -96,15 +149,7 @@ def system_status(rec_dir):
     _net_prev.update(t=now, rx=rx, tx=tx)
 
     du = shutil.disk_usage(rec_dir if os.path.isdir(rec_dir) else "/")
-    rec_size = 0
-    try:
-        for d in os.listdir(rec_dir):
-            p = os.path.join(rec_dir, d)
-            if os.path.isdir(p):
-                rec_size += sum(os.path.getsize(os.path.join(p, f))
-                                for f in os.listdir(p) if f.endswith(".mp4"))
-    except OSError:
-        pass
+    rec_size = _rec_size(rec_dir)
     return {
         "cpu": _cpu_percent(),
         "cores": os.cpu_count(),

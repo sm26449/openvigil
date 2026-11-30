@@ -47,6 +47,8 @@ OUT = os.path.join(HERE, "data", "go2rtc.yaml")
 
 NVENC = ("-c:v h264_nvenc -profile:v main -pix_fmt yuv420p -preset p4 -rc vbr -cq 20 "
          "-b:v 0 -maxrate 16M -bufsize 32M -bf 0 -g 25")
+# codarea pe procesor pentru HD live (vezi h264cpu mai jos): aceeasi si pentru masca fara placa
+X264 = "-c:v libx264 -preset ultrafast -tune zerolatency -x264-params repeat-headers=1 -crf 24 -g 15 -bf 0"
 
 
 
@@ -65,7 +67,7 @@ def _asculta(url, port_implicit):
 RTSP_LOCAL = "rtsp://" + _asculta(C.GO2RTC_RTSP, 8554)
 
 
-def generate():
+def generate(gpu_masca=None):
     lines = [
         # API-ul si RTSP-ul doar pe localhost: browserul vine prin releul autentificat din
         # nvr-web (app/stream_proxy.py, :8076), nvr-ai/track prin 127.0.0.1. Direct pe LAN
@@ -82,6 +84,10 @@ def generate():
         f'  listen: ":{C.WEBRTC_PORT}"',
         "log:",
         "  level: info",
+        # modulul streams scrie la fiecare intrerupere a unui flux adresa sursei — cu utilizatorul si
+        # parola camerei — in jurnalul containerului (`docker logs`), ca avertisment. Doar erorile:
+        # caderile de camera le anunta oricum OpenVigil (camera cazuta, urmarirea fara imagine).
+        "  streams: error",
         # template custom: encode H.264 pe GPU (NVENC). Referit prin '#video=h264n' din backend.
         # profile MAIN (nu high): WebRTC din browser NU negociaza H.264 High (avc1.64*),
         # dar negociaza Main (avc1.4D*) — exact ce face si live-ul. pix_fmt yuv420p (nu yuvj
@@ -141,8 +147,7 @@ def generate():
         # SPS/PPS in-band inaintea FIECARUI keyframe: fara ele, un consumer MSE care prinde
         # stream-ul intre anteturi nu-si initializeaza decoder-ul si arata GRI persistent
         # (nu doar la pornire). -g 15 = keyframe la ~1s -> re-sincronizare rapida.
-        '  h264cpu: "-c:v libx264 -preset ultrafast -tune zerolatency'
-        ' -x264-params repeat-headers=1 -crf 24 -g 15 -bf 0"',
+        f'  h264cpu: "{X264}"',
         "streams:",
     ]
     # Toate camerele vin din registrul unic (data/cameras.json), accesate DIRECT.
@@ -169,20 +174,37 @@ def generate():
     # template-urile stau in sectiunea `ffmpeg:` (inaintea lui `streams:`), altfel go2rtc
     # le-ar lua drept fluxuri `exec:` si ar da „Unable to choose an output format for 'm5'"
     sablon = []
+    # m<id> pe NVENC; mc<id> pe procesor, cand placa lipseste sau NVENC a cazut: fara ele, HD-ul si
+    # redarea aratau imaginea NEMASCATA exact atunci (audit P-14). Pe procesor redarea merge pana la 2x.
     for cid, vf in mascate.items():
-        sablon.append(f'  m{cid}: "-vf {vf} {NVENC}"')
-        for suf, pts in (("05", "setpts=PTS*2"), ("2", "setpts=PTS/2"),
-                         ("4", "setpts=PTS/4"), ("8", "setpts=PTS/8,fps=25")):
-            sablon.append(f'  m{cid}s{suf}: "-vf {pts},{vf} -an {NVENC}"')
+        for pre, enc, viteze in (("m", NVENC, ("05", "2", "4", "8")), ("mc", X264, ("05", "2"))):
+            sablon.append(f'  {pre}{cid}: "-vf {vf} {enc}"')
+            for suf, pts in (("05", "setpts=PTS*2"), ("2", "setpts=PTS/2"),
+                             ("4", "setpts=PTS/4"), ("8", "setpts=PTS/8,fps=25")):
+                if suf in viteze:
+                    sablon.append(f'  {pre}{cid}s{suf}: "-vf {pts},{vf} -an {enc}"')
     i_streams = next(i for i, ln in enumerate(lines) if ln.strip() == "streams:")
     lines[i_streams:i_streams] = sablon
+    # sursa fluxului cam<id> al unei camere mascate (grila Live si urmarirea il citesc): pe placa
+    # cand NVENC merge, altfel pe procesor — fara asta, pe o masina fara NVENC camera mascata nu avea
+    # nici dala, nici urmarire (revizia R-07). Proba ruleaza doar daca exista camere mascate.
+    if gpu_masca is None and mascate:
+        try:
+            import health
+            gpu_masca = health.nvenc_disponibil()
+        except Exception as e:
+            print(f"[gen_go2rtc] proba NVENC: {e}", flush=True)
+    gpu_masca = True if gpu_masca is None else gpu_masca
+    if mascate and not gpu_masca:
+        print("[gen_go2rtc] NVENC indisponibil: camerele mascate merg pe procesor (mc<id>)", flush=True)
     for cam in cams:
         u = urllib.parse.quote(cam["user"], safe="")
         p = urllib.parse.quote(cam["pass"], safe="")
         talk = (cam.get("features") or {}).get("talk")
         direct = ext_substream_url(cam) + ("#backchannel=0" if talk else "")
         if cam["id"] in mascate:
-            direct = f"ffmpeg:{ext_substream_url(cam)}#input=rtspn#video=m{cam['id']}"
+            direct = (f"ffmpeg:{ext_substream_url(cam)}#input=rtspn#video=m{cam['id']}" if gpu_masca
+                      else f"ffmpeg:{ext_substream_url(cam)}#input=rtspc#video=mc{cam['id']}")
         extra = []
         if talk:
             extra.append(f'isapi://{u}:{p}@{cam["ip"]}:80/')

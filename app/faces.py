@@ -76,7 +76,8 @@ def limiteaza_fire_onnx():
     init = ort.InferenceSession.__init__
     if getattr(init, "_ov_limitat", False):
         return
-    n = int(os.environ.get("OPENVIGIL_AI_FIRE") or max(2, min(4, (os.cpu_count() or 4) // 2)))
+    import prioritate
+    n = prioritate.fire_ai()
 
     def _init(self, path_or_bytes, sess_options=None, *a, **kw):
         so = sess_options if sess_options is not None else ort.SessionOptions()
@@ -115,7 +116,10 @@ def _get_app():
         if _app is None:
             from insightface.app import FaceAnalysis
             prov, ctx = gpu_providers()
-            a = FaceAnalysis(name="buffalo_l", root=MODEL_ROOT, providers=prov)
+            # doar detectia (chenar + 5 puncte) si recunoasterea: landmark-urile 2D/3D si varsta/genul
+            # nu le foloseste nimeni, dar rulau pe fiecare fata si tineau memorie video (audit P-18)
+            a = FaceAnalysis(name="buffalo_l", root=MODEL_ROOT, providers=prov,
+                             allowed_modules=["detection", "recognition"])
             a.prepare(ctx_id=ctx, det_size=(640, 640))
             _app = a
             logare.info(f"[faces] model buffalo_l incarcat "

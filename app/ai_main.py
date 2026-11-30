@@ -16,6 +16,7 @@ proxeaza (/api/track etc.) cand ai_service e pornit.
 import hashlib
 import json
 import os
+import queue
 import re
 import sys
 import threading
@@ -30,7 +31,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # FFmpeg din OpenCV 16 fire pe camera. Pe statia cu 56 de nuclee procesul ajungea la ~1900 de fire
 # care se bat pe aceleasi nuclee; pe un PC cu 6 nuclee ar fi doar contentie. Inferenta grea e pe GPU,
 # iar CPU-ul face pre/post-procesare: 4 fire ajung. OPENVIGIL_AI_FIRE suprascrie (ex. 8 pe o statie).
-_FIRE = os.environ.get("OPENVIGIL_AI_FIRE") or str(max(2, min(4, (os.cpu_count() or 4) // 2)))
+import prioritate  # noqa: E402  (doar os/shutil: sigur inaintea lui torch)
+_FIRE = str(prioritate.fire_ai())
 for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
     os.environ.setdefault(_k, _FIRE)
 # (decodorul video se limiteaza la deschiderea fluxului: CAP_PROP_N_THREADS in ai_track / track)
@@ -150,17 +152,24 @@ def _trimite(payload, timeout=5):
 def _spool_add(payload):
     """Web-ul e oprit (restart dupa setari, deploy): evenimentul asteapta pe disc si
     pleaca la reluare — altfel detectiile din acel minut dispareau fara urma."""
-    global _spool_thread
     with _spool_lock:
         try:
             with open(SPOOL_FILE, "a") as f:
                 f.write(json.dumps(payload, ensure_ascii=False) + "\n")
         except OSError as e:
             logare.info(f"[nvr-ai] spool: {str(e)[:60]}")
-            return
-        if _spool_thread is None or not _spool_thread.is_alive():
-            _spool_thread = threading.Thread(target=_spool_flush, daemon=True, name="ai-spool")
-            _spool_thread.start()
+            return False
+        _porneste_spool()
+        return True
+
+
+def _porneste_spool():
+    """Firul care livreaza spool-ul. Pornit la fiecare adaugare SI la pornirea serviciului: un spool
+    ramas din viata anterioara (oprire cu web-ul indisponibil) altfel astepta urmatorul esec."""
+    global _spool_thread
+    if _spool_thread is None or not _spool_thread.is_alive():
+        _spool_thread = threading.Thread(target=_spool_flush, daemon=True, name="ai-spool")
+        _spool_thread.start()
 
 
 def _spool_flush():
@@ -230,8 +239,96 @@ def emit(tip, cam, date):
     date = {**(date or {}), "_origine": time.time()}
     date.setdefault("_eid", uuid.uuid4().hex[:12])
     payload = {"token": TOKEN, "tip": tip, "cam": cam, "date": date}
-    if not _trimite(payload):
-        _spool_add(payload)
+    if _oprire.is_set():
+        _spool_add(payload)               # serviciul se opreste: direct pe disc
+        return
+    _porneste_emitatorul()
+    try:
+        _emit_coada.put_nowait(payload)
+    except queue.Full:
+        _spool_add(payload)               # pe disc, livrat de firul spool-ului
+
+
+# emit() e chemat de pe firul ai-batch (urmarirea): un POST sincron catre un web lent (ex. in timpul
+# copiei de noapte, timeout 5 s) oprea urmarirea TUTUROR camerelor. Coada decupleaza: bucla pune si
+# merge mai departe, firul „ai-emit” livreaza in ordine; plina = spool pe disc (audit P-06).
+_emit_coada = queue.Queue(maxsize=5000)
+_emit_fir = None
+_emit_fir_lock = threading.Lock()
+_oprire = threading.Event()        # SIGTERM primit: evenimentele noi merg direct in spool
+_in_zbor = None                    # evenimentul pe care ai-emit il trimite chiar acum
+WEB_JOS_S = 30.0                   # dupa un esec, atata timp evenimentele merg direct in spool
+_web_jos_pana = 0.0
+
+
+def _porneste_emitatorul():
+    global _emit_fir
+    if _emit_fir is not None and _emit_fir.is_alive():
+        return
+    with _emit_fir_lock:
+        if _emit_fir is None or not _emit_fir.is_alive():
+            _emit_fir = threading.Thread(target=_emitator, daemon=True, name="ai-emit")
+            _emit_fir.start()
+
+
+def _goleste_coada():
+    """La oprire: ce n-a apucat sa plece la web merge in spool (pe disc), nu se pierde odata cu firul."""
+    n = 0
+    while True:
+        try:
+            _spool_add(_emit_coada.get_nowait())
+            n += 1
+        except queue.Empty:
+            return n
+
+
+def _la_oprire(sig, _frame):
+    """SIGTERM (docker stop / restart): coada SI evenimentul in curs de trimitere trec in spool,
+    apoi procesul iese EXPLICIT. In container procesul e PID 1, iar pentru PID 1 nucleul ignora
+    actiunea implicita a semnalului: retrimiterea lui SIGTERM il lasa viu pana la SIGKILL (25 s)
+    (revizia R-09). Evenimentul in zbor poate ajunge de doua ori (daca POST-ul tocmai reusea):
+    web-ul il deduplica dupa `_eid`."""
+    _oprire.set()
+    try:
+        # intai coada, abia apoi evenimentul in zbor: unul scos din coada chiar acum de ai-emit e
+        # fie deja in _in_zbor (il luam aici), fie ai-emit vede _oprire si il pune singur in spool
+        # (revizia 3, T-03); un duplicat il elimina `_eid`
+        n = _goleste_coada()
+        zbor = _in_zbor
+        if zbor is not None:
+            _spool_add(zbor)
+            n += 1
+        if n:
+            logare.info(f"[nvr-ai] oprire: {n} evenimente trecute in spool")
+    finally:
+        os._exit(0)
+
+
+def _emitator():
+    global _in_zbor, _web_jos_pana
+    while True:
+        payload = _emit_coada.get()
+        _in_zbor = payload
+        try:
+            if _oprire.is_set():
+                _spool_add(payload)        # oprire in curs: nu mai incepem un POST
+                continue
+            # web-ul tocmai n-a raspuns: nu mai asteptam cate 5 s pe fiecare eveniment (5000 in
+            # coada = ore), le trecem direct pe disc; spool-ul reincearca la 15 s, in ordine.
+            # Cat exista spool, si cele noi merg tot acolo: altfel, dupa revenirea web, un eveniment
+            # nou ajungea inaintea celor vechi din spool (regulile cu secventa le vedeau inversate, T-10)
+            if time.monotonic() < _web_jos_pana or os.path.exists(SPOOL_FILE):
+                # spool-ul nu se poate scrie (disc plin): incercam totusi direct, nu pierdem evenimentul (Q-05)
+                if _spool_add(payload) is False and not _trimite(payload):
+                    logare.info(f"[nvr-ai] emit {payload.get('tip')}: nici spool, nici web — pierdut")
+            elif not _trimite(payload):
+                _web_jos_pana = time.monotonic() + WEB_JOS_S
+                _spool_add(payload)
+        except Exception as e:
+            logare.info(f"[nvr-ai] emit: {str(e)[:80]}")
+            _spool_add(payload)
+        finally:
+            _in_zbor = None
 
 
 def _shim_output_plane():
@@ -366,7 +463,11 @@ def health():
                     # cadenta urmaririi: tura medie recenta (s) si candidatii scenei in asteptare
                     "tura_s": round(loop.tura_s, 2) if loop else None,
                     "scena_coada": loop._scena_coada.qsize() if loop else 0,
+                    "scena_aruncate": loop._scena_aruncate if loop else 0,
                     **(loop.progres() if loop else {}),
+                    **(loop.cititoare() if loop else {}),
+                    "emit_coada": _emit_coada.qsize(),
+                    "semantic_reconciliere": __import__("semantic").reconcilieri,
                     "reid": reid.snapshot()})
 
 
@@ -588,7 +689,7 @@ def scena_reanalizeaza():
     if img is None:
         return jsonify({"error": "decupajul nu mai exista"}), 404
     rez = scena_clasa.analiza_adanca(img, ai_track._get_model(), ai_track._clase, ai_track._fp16(),
-                                     lock=ai_track._predict_lock)
+                                     lock=ai_track.LacatPlaca("analiza-adanca"))
     date = {"candidat": str(b.get("candidat") or "")[:32], "poza": poza, **rez}
     emit("scena_analiza", cam, date)
     return jsonify({"ok": True, **date})
@@ -1211,6 +1312,10 @@ def main():
     TOKEN = _wait_token()
     logare.info(f"[nvr-ai] pornit pe :{AI_PORT}, jeton={'OK' if TOKEN else 'LIPSA'}")
     _shim_output_plane()                      # evenimentele/indexarea -> web, nu local
+    import signal
+    signal.signal(signal.SIGTERM, _la_oprire)  # docker stop / restart: coada de evenimente -> spool
+    if os.path.exists(SPOOL_FILE):
+        _porneste_spool()                      # spool ramas din viata anterioara: livrat de la pornire
     # preincarcari fara capcane de ordine (onnxruntime, lock propriu)
     if settings.get("face_enabled"):
         import faces

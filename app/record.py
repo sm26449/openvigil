@@ -283,6 +283,35 @@ def semnatura(cam):
             cam.get("vendor") or "hik", o.get("main"))
 
 
+def opreste_tot(timeout=12):
+    """Oprirea serviciului (SIGTERM): toate ffmpeg-urile primesc SIGTERM deodata, ca segmentul in
+    curs sa se inchida curat, apoi asteptam cel mult `timeout` secunde (Compose da 25) si omoram ce
+    a ramas. Intoarce cate procese au trebuit omorate."""
+    vii = []
+    for r in list(recorders.values()):
+        r.stop_flag = True
+        p = getattr(r, "proc", None)
+        if p is not None and p.poll() is None:
+            try:
+                p.terminate()
+                vii.append(p)
+            except OSError:
+                pass
+    limita = time.time() + timeout
+    omorate = 0
+    for p in vii:
+        try:
+            p.wait(timeout=max(0.1, limita - time.time()))
+        except subprocess.TimeoutExpired:
+            p.kill()
+            omorate += 1
+            try:
+                p.wait(timeout=2)         # culegem procesul omorat (fara zombi)
+            except subprocess.TimeoutExpired:
+                pass
+    return omorate
+
+
 def sync(cams):
     """Porneste/opreste recorderele pentru lista curenta de camere standalone; o camera a
     carei conexiune s-a schimbat isi reporneste recorderul cu datele noi."""
@@ -679,6 +708,20 @@ def prune():
         timer.start()
 
 
+def _fara_cache(cale):
+    """Copia din arhiva nu se mai citeste curand: o scoatem din cache-ul de fisiere. Arhivarea scrie
+    zeci de GB pe zi; tinuti in cache, ar alunga din memorie ce chiar se foloseste (vectorii bazei,
+    modelele) pe o masina de 32 GB. Doar un sfat catre nucleu: o eroare nu conteaza."""
+    try:
+        fd = os.open(cale, os.O_RDONLY)
+        try:
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+        finally:
+            os.close(fd)
+    except (AttributeError, OSError):
+        pass
+
+
 def _arhiveaza(cid, t, p, fn):
     """Muta un segment cu evenimente pe nivelul de arhiva (copie + verificare hash +
     stergere). Intoarce True daca a ajuns acolo; la orice problema fisierul ramane unde e."""
@@ -698,6 +741,7 @@ def _arhiveaza(cid, t, p, fn):
             logare.info(f"[record] arhiva cam{cid} {fn}: copia nu are acelasi hash — ramane pe primar")
             return False
         os.replace(tmp, dest)
+        _fara_cache(dest)
         # registrul INAINTE de stergerea sursei: daca PG pica intre mutare si stergere,
         # fisierul e in arhiva (dest), registrul il indica acolo, iar sursa ramane — tura
         # urmatoare reconciliaza idempotent. Invers (sterge apoi muta) pierdea referinta la

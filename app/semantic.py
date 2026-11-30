@@ -102,7 +102,8 @@ def _get_model():
             from transformers import AutoModel, AutoProcessor
             _device = "cuda" if torch.cuda.is_available() else "cpu"
             if _device == "cpu":
-                torch.set_num_threads(8)  # backfill-ul nu sufoca 56 de nuclee
+                import prioritate
+                torch.set_num_threads(prioritate.fire_ai())  # plafonul procesului ai, nu 8 fixe
             # SigLIP TREBUIE sa fie float32. In transformers 5.15, dtype=float32 din
             # from_pretrained NU mai e respectat cand dtype-ul implicit global e temporar
             # bfloat16 (describe/Qwen se incarca in paralel) -> modelul iesea bf16 si toate
@@ -466,6 +467,7 @@ def indexed_days():
 # nvr-ai o seteaza True (#9 pas 3). In web, cat ai_service e pornit, indexarea si
 # curatarea se TRIMIT acolo — fisierele sunt pe FS-ul comun, circula doar (zi, nume).
 IS_HOST = False
+reconcilieri = {"completa": None, "recenta": None}   # epoch-ul ultimei reconcilieri terminate
 
 
 def prune():
@@ -503,7 +505,10 @@ def prune():
                                 semantic_store.remove(day,m)
                         if len(keep_rows)!=len(rows):
                             _shard_write(day,mat[keep_rows],[rows[i] for i in keep_rows])
-        _reconcile_persistent()
+        # fara reconcilierea completa aici: expire() a scos deja zilele iesite din retentie, iar
+        # pozele sterse altfel le prinde reconcilierea periodica a lui ai (pornire + la 6 h).
+        # Rulata la fiecare pornire a web-ului, tinea ~2 min GIL-ul lui ai in mijlocul urmaririi
+        # si depasea timeout-ul cererii (audit de performanta P-10).
         return
     keep = int(settings.get("retention_snapshots_days") or 0)
     for day in indexed_days():
@@ -796,9 +801,14 @@ def _process_persistent():
     return True
 
 
-def _reconcile_persistent(zile=None):
+PRAG_STERGERE_MASA = 200   # surse lipsa intr-un director peste care stergerea se amana (V-01)
+
+
+def _reconcile_persistent(zile=None, forteaza=False):
     """Fisierul e dovada recuperabila si cand PG/serviciul era indisponibil la captura.
-    zile = doar aceste zile (reconcilierea periodica), None = toate cele pastrate."""
+    zile = doar aceste zile (reconcilierea periodica), None = toate cele pastrate.
+    forteaza = sterge si vectorii amanati de paza la stergerea in masa (comanda explicita a omului)."""
+    lipsa={}; prezente={}
     import semantic_store
     cfg=semantic_store.control()
     keep=int(settings.get('retention_snapshots_days') or 90)
@@ -864,11 +874,38 @@ def _reconcile_persistent(zile=None):
         for m in by_day[day].values():
             respira()
             current=_current_meta(m,feedback)
-            if current is None or not os.path.isfile(source_path(day,m)):
+            sursa=source_path(day,m)
+            d=os.path.dirname(sursa)
+            if current is None:
                 remove_asset(day,m)
-            elif current!=m:
-                actualizeaza_scena(m['cam'],m['fn'],current['label'])
+            elif not os.path.isfile(sursa):
+                lipsa.setdefault(d,[]).append((day,m))
+            else:
+                prezente[d]=prezente.get(d,0)+1
+                if current!=m:
+                    actualizeaza_scena(m['cam'],m['fn'],current['label'])
+    # Paza la stergerea in masa: intr-un director din care lipsesc mai multe surse decat sunt (si cel
+    # putin PRAG_STERGERE_MASA), pozele n-au fost inca copiate (mutare, refacere) — nu s-au sters de
+    # mana. Directorul poate exista deja: decupajele scenei il creeaza la prima detectie noua, deci
+    # verificarea doar pe director lipsa (Q-09) nu ajungea (revizia 5, V-01). Retentia scoate oricum
+    # zilele expirate prin prune(); cateva poze sterse dintr-un director plin se curata normal.
+    amanate={}
+    for d,lista in lipsa.items():
+        if not forteaza and (not os.path.isdir(d) or (len(lista)>=PRAG_STERGERE_MASA and len(lista)>prezente.get(d,0))):
+            amanate[d]=len(lista)
+            continue
+        for day,m in lista:
+            remove_asset(day,m)
+    if amanate:
+        logare.info(f"[semantic] reconciliere: in {len(amanate)} directoare lipsesc aproape toate pozele "
+                    f"({sum(amanate.values())} vectori) — raman in index (pozele inca necopiate?); "
+                    f"stergerea lor, la nevoie: scripts/semantic_migrate.py reconcile --forteaza")
+    if zile is None:
+        reconcilieri['amanate']={os.path.relpath(d, ROOT) if d.startswith(ROOT) else d: n for d,n in amanate.items()}
     backfill_state.update(done=queued,total=queued)
+    # cand s-a terminat ultima reconciliere completa / recenta (in /health al lui ai): curatarea de la
+    # pornirea web nu o mai cere, deci trebuie sa se vada ca lucreaza cine o detine (revizia R-15)
+    reconcilieri['completa' if zile is None else 'recenta']=time.time()
     return queued
 
 

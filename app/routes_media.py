@@ -23,7 +23,7 @@ import logare
 import masca
 import record
 from i18n import t
-from server import (HW, ROOT, _build_clip, _cam_entry, _ts, _visible_ids,
+from server import (hw, ROOT, _build_clip, _cam_entry, _ts, _visible_ids,
                     ai_token, current_user, get_cameras, go2rtc_src, hik_rtsp,
                     isapi, nvr_history_cam, register_stream, render_clip,
                     resolve_camera, strip_ns)
@@ -320,9 +320,16 @@ def api_play():
     height = request.args.get("height", type=int)
     if height not in (0, 720, 1080):
         height = None                       # orice altceva -> comportamentul global
-    hsuf = "" if height is None else f"_h{height}"
     cam = resolve_camera(ch)
     ext = _cam_entry(ch)
+    # numele fluxului poarta inaltimea EFECTIVA (lipsa = PLAYBACK_HEIGHT, ca in go2rtc_src): „lipsa” si
+    # treapta pe care o inseamna erau doua nume, deci doua transcodari pentru doi clienti (audit P-20).
+    # O camera mascata se reda mereu nativ (masca e in coordonatele cadrului intreg): orice treapta
+    # ceruta = acelasi flux, deci acelasi nume (revizia R-16).
+    # Doar treptele fixe intra in nume (releul accepta _h0/_h720/_h1080); alt PLAYBACK_HEIGHT = fara sufix.
+    h_ef = 0 if masca.rects(ext) else (C.PLAYBACK_HEIGHT if height is None else height)
+    hsuf = f"_h{h_ef}" if h_ef in (0, 720, 1080) else ""
+    gpu = hw()                              # o singura citire: veghea NVENC o poate schimba intre timp
     # Audio pe fluxul HD DOAR cand camera chiar are o pista audio utila (mic + audio_ok),
     # ca in grila. Camerele cu mic=true dar audio_ok=false (intrare de linie fara microfon)
     # n-au pista audio: cerand 'audio=aac' pe ea, ffmpeg pierde ~1.8s cautand-o inainte de
@@ -335,7 +342,7 @@ def api_play():
     # decodare+reincodare merge la ~2.5x fata de timpul real, deci fara GPU limitam la 2x;
     # cu NVDEC merg fluid si 4x si 8x (vezi gen_go2rtc.py). `speed` = sufixul template-ului.
     speed = {"0.5": "05", "2": "2", "4": "4", "8": "8"}.get(request.args.get("speed", "1"), "")
-    if speed in ("4", "8") and not HW:
+    if speed in ("4", "8") and not gpu:
         speed = "2"
     # Nu putem fi inregistrat viitorul. Fara verificarea asta, un clic pe banda dupa ora
     # curenta cadea pe ramura NVR si intorcea un flux gol, adica un player care se invarte
@@ -346,17 +353,18 @@ def api_play():
         # playback din inregistrarile locale: concat + inpoint, prin template-ul vodcat
         lst = record.build_playlist(ch, _ts(start), _ts(end) if end else None)
         if lst:
+            h = h_ef
             name = f"pb{ch}_{start}_{speed or 1}{hsuf}"
             # masca de confidentialitate: template-ul propriu al camerei (m<id>[s<viteza>]),
             # la rezolutie nativa (vezi masca.py)
-            mascata = HW and masca.rects(ext)
+            # fara NVENC: varianta pe procesor (mc<id>), nu redarea nemascata
+            mascata = masca.rects(ext)
             parts = [f"ffmpeg:{lst}",
-                     f"input=vodcat{'n' if HW else ''}{speed}",
-                     (f"video=m{ch}{'s' + speed if speed else ''}" if mascata
-                      else f"video={'h264n' if HW else 'h264'}{speed}")]
+                     f"input=vodcat{'n' if gpu else ''}{speed}",
+                     (f"video=m{'' if gpu else 'c'}{ch}{'s' + speed if speed else ''}" if mascata
+                      else f"video={'h264n' if gpu else 'h264'}{speed}")]
             if has_mic and not speed:       # la alta viteza sunetul nu ajuta cu nimic
                 parts.append("audio=aac")
-            h = C.PLAYBACK_HEIGHT if height is None else height
             if h and not mascata:
                 parts.append(f"height={h}")
             register_stream(name, "#".join(parts))

@@ -63,11 +63,47 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
 - `data/` (sau `DATA_DIR` din `.env`) conține tot: înregistrări, datadir-ul PostgreSQL (`data/pg/`), setări,
   camere cu parole, conturi, modele AI locale. Backup-ul lui `data/` fără `recordings/` e mic
   și suficient pentru a reface instalarea.
-- Copia nocturnă (Setări → Sistem) scrie în `data/backup/` o arhivă criptată cu cheia din
+- Copia nocturnă (Setări → Unelte) scrie în `data/backup/` o arhivă criptată cu cheia din
   `data/backup_key`. Fără cheie copia e inutilă: noteaz-o într-un manager de parole.
-- Restaurare pe o mașină nouă: instalează, oprește stack-ul, apoi
-  `docker compose run --rm web venv/bin/python scripts/restaureaza-backup.py <arhiva> data --cheie <cheie>`
-  și pornește din nou.
+- **Refacerea dintr-o copie** („Restoring from a backup”), pe o mașină nouă sau după o pană:
+
+  ```bash
+  ./install.sh                                   # instalare goală, aceeași versiune sau mai nouă
+  docker compose stop web ai record go2rtc       # baza (db) rămâne pornită
+  docker compose up -d db                        # dacă ai dat `down`: baza trebuie să răspundă
+  docker compose run --rm --no-deps web venv/bin/python scripts/restaureaza-backup.py \
+      data/backup/nvr-backup-<data>.tar.gz.enc data --cheie '<cheia>'
+  docker compose up -d                           # go2rtc își regenerează configurația din camerele refăcute
+  ```
+
+  `go2rtc` se oprește și el: își scrie configurația (camerele, cu parolele lor) la pornire, deci
+  repornit după refacere ia camerele refăcute; lăsat pornit, ar rămâne pe configurația instalării
+  goale (fără camere: Live gol, înregistrarea pe sursa directă). Refacerea e gândită pentru o
+  instalare goală: peste una existentă, ce nu e în copie rămâne. Cheia dată cu `--cheie` devine cheia
+  instalării (`data/backup_key`) dacă instalarea nu are deja una, ca toate copiile de după refacere să
+  se poată deschide cu aceeași cheie; dacă instalarea goală și-a generat deja una (s-a deschis
+  Setări → Unelte), adaugă `--inlocuieste-cheia` (cea veche rămâne alături, cu data în nume).
+  **Înainte de `up -d`, pune la loc pozele** (`SNAPSHOTS_DIR`, `SCENA_DIR`), dacă le ai: copia
+  conține vectorii căutării vizuale, nu și pozele, iar reconcilierea de la pornirea lui `ai` scoate
+  din index vectorii ale căror poze lipsesc. O zi sau o cameră din care lipsesc aproape toate pozele
+  (mai multe decât sunt, de la 200 în sus) e lăsată în pace și apare în `semantic_reconciliere.amanate`
+  din `/health` al lui `ai`; după ce copiezi pozele, se reconciliază singură (lista din `/health` se
+  actualizează la următoarea reconciliere completă: la pornirea lui `ai` sau la 6 ore). Dacă lipsa e voită (ai
+  șters pozele), `docker compose exec ai venv/bin/python scripts/semantic_migrate.py reconcile
+  --forteaza` scoate și vectorii aceia. O copiere parțială, cu mai multe poze prezente decât lipsă,
+  se curăță normal. Fără baza pornită, comanda se oprește înainte să despacheteze ceva.
+
+  Scriptul verifică toată copia (fiecare bucată, ordinea, finalul, SHA-256 din manifest), o
+  despachetează în `data/.refacere-<ora>`, creează schema bazei, încarcă tabelele într-o singură
+  tranzacție și compară rândurile cu manifestul **înainte** de commit, apoi mută fișierele la loc.
+  O eroare înainte de mutare lasă `data/` și baza neatinse. La sfârșit listează rândurile pe tabel.
+  Copiile în formatul vechi (dinainte de 2.2.1) cer ~2,5 × mărimea lor în memorie; dacă nu încap sub
+  plafonul lui `web`, scriptul spune, iar comanda se rulează cu `WEB_MEM=0 docker compose run …`.
+  Formatul copiei (pentru o refacere fără aplicație): `OVBK2\n`, 16 octeți id, apoi pe fiecare
+  bucată lungimea (uint32 big-endian) și un jeton Fernet; în clarul jetonului `>16sQB` = id, indexul
+  de la 0, 1 pe ultima bucată, apoi datele; concatenate, datele sunt un tar.gz, iar SHA-256 din
+  manifest e al lui. Tabelele: `pg/<tabel>.csv` (COPY CSV cu antet) și `pg/semantic_vectors.bin`
+  (COPY binar) + `pg/semantic_vectors.columns.json`.
 - Spațiul pe disc: `RECORD_MIN_FREE_GB` din `.env` e garda sub care se șterg cele mai vechi
   segmente; `RECORD_KEEP_DAYS` e retenția dorită. Setări → Înregistrări arată cât încape de fapt.
 
@@ -85,6 +121,22 @@ Stack-ul e complet descris de depozit + `.env`; tot ce e al instalației stă î
 | `MODELS_DIR` | opțional; se descarcă din nou la prima pornire (~15 GB) |
 | Docker + Compose, `nvidia-container-toolkit` pe GPU | `install.sh` le pune |
 | accesul din afară | regula din reverse proxy-ul tău (nu e în depozit): `/api/ws` și `/api/frame.jpeg` → `STREAM_PORT`, restul → `WEB_PORT` |
+
+Ordinea contează:
+
+1. **Oprește complet instalarea veche** (`docker compose down` și eventualele timere de pe gazdă):
+   două instanțe pornite deodată se bat pe botul Telegram, pe camere și pe serviciul de alerte.
+2. Copiază tot, **inclusiv `SNAPSHOTS_DIR` și `SCENA_DIR` înainte de prima pornire**: indexul
+   căutării vizuale (în PostgreSQL) se reconciliază cu pozele la pornirea lui `ai`, iar vectorii
+   pozelor lipsă se șterg (refacerea lor înseamnă ore de placă video).
+3. O imagine construită local (nu din registru) se mută cu
+   `docker save <imagine> | ssh <gazda-noua> docker load`.
+4. După pornire: `/healthz`, segmente noi pe fiecare cameră, numărul de vectori față de cel dinainte
+   (`SELECT count(*) FROM semantic_vectors`), adresele serviciilor externe din Setări (alerte, MQTT)
+   și regula din reverse proxy, dacă s-a schimbat adresa.
+
+Copierea la rece (`rsync -aH --numeric-ids` cu stack-ul oprit, ca root pentru `pg/`) e drumul cel
+mai simplu; refacerea dintr-o copie (mai sus) e repetiția și calea după o pană.
 
 Secretele instalației nu sunt în `.env`, ci în `DATA_DIR`: parolele camerelor (`cameras.json`,
 `go2rtc.yaml`), conturile (`users.json`), Telegram, jetonul API și cel al nvr-ai

@@ -53,8 +53,12 @@ reia erorile recuperabile; cele permanente nu se repetă automat pentru același
 
 Ștergerea folosește tombstone pentru a împiedica reînvierea unei intrări printr-un import
 vechi. Feedbackul și redenumirile invalidează joburile anterioare. Reconcilierea periodică
-recuperează sursele omise și elimină referințele la surse dispărute. Retenția curăță și
-vectorii, joburile și checkpointurile zilelor expirate.
+recuperează sursele omise și elimină referințele la surse dispărute: la 5 minute doar azi și ieri,
+completă la pornirea serviciului care găzduiește indexul (`ai`) și o dată la 6 ore. Ora ultimei
+reconcilieri completă / recentă e în `GET :8077/health` (`semantic_reconciliere`). **Limită:** fără
+`ai_service`, cu indexul găzduit în `web`, reconcilierea periodică rulează doar cât lucrătorul
+persistent e pornit; o poză ștearsă individual poate rămâne în index până la următoarea
+reconciliere completă. Retenția curăță și vectorii, joburile și checkpointurile zilelor expirate.
 
 Căutarea PostgreSQL folosește scor exact de produs scalar pentru vectori normalizați.
 Filtrele de cameră, perioadă, ore și clase eligibile se aplică înainte de limită.

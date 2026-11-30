@@ -152,7 +152,8 @@ def export(target=None,rollback=False):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('action',choices=['prepare','import','verify','activate','export','rollback','status'])
+    p.add_argument('action',choices=['prepare','import','verify','activate','export','rollback','status','reconcile'])
+    p.add_argument('--forteaza',action='store_true',help='reconcile: sterge si vectorii amanati de paza la stergerea in masa')
     p.add_argument('--output',type=Path,help='Raport JSON local')
     p.add_argument('--target',type=Path,help='Director pentru export; rollback foloseste directorul activ')
     args=p.parse_args();t=time.perf_counter()
@@ -164,6 +165,9 @@ def main():
         if not args.target:p.error('export cere --target')
         result=export(args.target)
     elif args.action=='rollback':result=export(rollback=True)
+    elif args.action=='reconcile':
+        semantic._reconcile_persistent(forteaza=args.forteaza)
+        result={'amanate':semantic.reconcilieri.get('amanate',{}),'forteaza':args.forteaza}
     else:result=store.stats()
     result['elapsed_s']=round(time.perf_counter()-t,2)
     if args.output:

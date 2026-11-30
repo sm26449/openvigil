@@ -51,6 +51,16 @@ services:
         PGID: ${PGID:-1000}
         OPENVIGIL_VERSION: ${OPENVIGIL_BUILD_VERSION:-dev}
     command: go2rtc
+    # memoria: plafon optional din .env (0 = fara); ordinea la epuizare (oom_score_adj): web
+    # primul, ai, db, iar record si go2rtc ultimele — inregistrarea trebuie sa supravietuiasca.
+    # Docker fara privilegii (rootless, LXC) poate refuza valorile negative: OOM_ADJ_INREGISTRARE=0
+    # si OOM_ADJ_DB=0 in .env.
+    # cpu_shares: ponderea la procesor cand nucleele nu ajung (1024 = ponderea implicita a oricarui
+    # container): urmarirea, inregistrarea si go2rtc inaintea lui web, unde ruleaza exporturile —
+    # `nice` din interiorul unui container nu ajunge la celelalte (revizia R-04)
+    mem_limit: ${GO2RTC_MEM:-0}
+    oom_score_adj: ${OOM_ADJ_INREGISTRARE:--500}
+    cpu_shares: ${GO2RTC_CPU:-3072}
     environment:
       TZ: ${TZ:-UTC}
       # runtime-ul Go foloseste implicit toate nucleele (56 pe o statie): planificatorul si
@@ -67,6 +77,9 @@ services:
   web:
     <<: *openvigil
     command: web
+    mem_limit: ${WEB_MEM:-0}
+    oom_score_adj: 300
+    cpu_shares: ${WEB_CPU:-512}
     depends_on:
       go2rtc:
         condition: service_healthy
@@ -82,6 +95,9 @@ services:
   record:
     <<: *openvigil
     command: record
+    mem_limit: ${RECORD_MEM:-0}
+    oom_score_adj: ${OOM_ADJ_INREGISTRARE:--500}
+    cpu_shares: ${RECORD_CPU:-3072}
     environment:
       TZ: ${TZ:-UTC}
       OPENVIGIL_HEARTBEAT: /opt/openvigil/data/.heartbeat-record
@@ -101,6 +117,9 @@ services:
   ai:
     <<: *openvigil
     command: ai
+    mem_limit: ${AI_MEM:-0}
+    oom_score_adj: 0
+    cpu_shares: ${AI_CPU:-3072}
     # dataloader-ele PyTorch (antrenament, evaluare) trec loturile prin /dev/shm; cei 64 MB
     # impliciti ai Docker dau „unable to allocate shared memory” la primul lot
     shm_size: "2gb"
@@ -124,7 +143,22 @@ services:
     # se actualizeaza deliberat (aceeasi valoare si in .github/workflows/ci.yml + release.yml)
     image: pgvector/pgvector:pg16@sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f
     network_mode: host
-    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    # memoria bazei din .env (PG_SHARED_BUFFERS, PG_EFFECTIVE_CACHE, PG_WORK_MEM; implicit cele ale
+    # PostgreSQL): cautarea semantica scaneaza ~5 GB de vectori, deci pe o masina cu putin cache de
+    # fisiere conteaza ce tine baza in memorie. jit oprit (interogari scurte), WAL comprimat.
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1",
+              "-c", "shared_buffers=${PG_SHARED_BUFFERS:-128MB}",
+              "-c", "effective_cache_size=${PG_EFFECTIVE_CACHE:-4GB}",
+              "-c", "work_mem=${PG_WORK_MEM:-4MB}",
+              "-c", "maintenance_work_mem=${PG_MAINTENANCE_MEM:-64MB}",
+              "-c", "jit=off", "-c", "wal_compression=on", "-c", "max_wal_size=2GB",
+              "-c", "checkpoint_completion_target=0.9"]
+    # interogarile paralele folosesc memorie partajata din /dev/shm: cei 64 MB impliciti ai Docker
+    # dau „could not resize shared memory segment” pe scanarile mari
+    shm_size: "512mb"
+    mem_limit: ${DB_MEM:-0}
+    oom_score_adj: ${OOM_ADJ_DB:--300}
+    cpu_shares: ${DB_CPU:-1024}
     environment:
       POSTGRES_DB: ${PG_DB:-openvigil}
       POSTGRES_USER: ${PG_USER:-openvigil}

@@ -12,6 +12,7 @@ celorlalte; altfel „necunoscut” — si exact necunoscutele sunt cele pe care
 in fisa camerei, ca sa ne spuna ce sunt (feedback-ul intra la antrenament).
 Textele vocabularului sunt in romana (SigLIP e multilingv); interfata le traduce la afisare.
 """
+import contextlib
 import json
 import os
 import re
@@ -144,17 +145,21 @@ def _lume(crop_bgr, imgsz=320, quantize=None):
     return scena_lume.detecteaza(crop_bgr, imgsz=imgsz, quantize=quantize)
 
 
-def clasifica(crop_bgr, model=None, clase=None, quantize=None):
+def clasifica(crop_bgr, model=None, clase=None, quantize=None, lock=None):
     """{eticheta, incredere, sursa, yolo, lume, vocab} pentru un decupaj BGR.
     Trei pareri: YOLO-ul instalatiei (clasele antrenate), YOLO-World (detector pe vocabular)
-    si SigLIP (tot decupajul fata de vocabular); decizia in _decide."""
+    si SigLIP (tot decupajul fata de vocabular); decizia in _decide.
+    `lock` = lacatul modelului impartit cu urmarirea: tinut DOAR pe YOLO-ul instalatiei. Tinut pe
+    toate trei, urmarirea astepta pana la 1,9 s dupa YOLO-World si SigLIP, pe care nu le foloseste
+    (revizia 7, X-04); `analiza_adanca` face la fel."""
     rez = {"eticheta": "necunoscut", "incredere": 0.0, "sursa": "-", "yolo": None, "lume": None, "vocab": None,
            "_emb": None}   # vectorul SigLIP al decupajului (numpy, nu intra in jurnal): pentru indexul semantic
     if crop_bgr is None or crop_bgr.size == 0:
         return rez
     if model is not None:
         try:
-            rez["yolo"] = _yolo(crop_bgr, model, clase or {}, quantize)
+            with (lock or contextlib.nullcontext()):
+                rez["yolo"] = _yolo(crop_bgr, model, clase or {}, quantize)
         except Exception as e:
             logare.info(f"[scena] yolo pe decupaj: {str(e)[:80]}")
     try:

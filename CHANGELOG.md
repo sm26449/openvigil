@@ -5,6 +5,130 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+## [2.2.1] — 2026-11-30
+
+Pregătirea pentru mașini mai mici (6 nuclee, 32 GB): copia de noapte fără vârfuri de memorie,
+refacerea completă dintr-o copie, servicii care se opresc în câteva secunde, lucrări grele care nu mai
+fură procesorul urmăririi și semnale care arată din timp când ceva nu mai ține pasul.
+
+### Notă de actualizare (instalări existente)
+- **Compose nou:** serviciile primesc `cpu_shares` și `oom_score_adj` (ordinea la lipsă de memorie,
+  cu valori negative pentru înregistrare și bază). Docker fără privilegii (rootless, LXC
+  neprivilegiat) poate refuza valorile negative și nu pornește serviciile: pune
+  `OOM_ADJ_INREGISTRARE=0` și `OOM_ADJ_DB=0` în `.env`. Plafoanele de memorie (`*_MEM`) sunt
+  opționale, implicit fără plafon. La actualizare, toate serviciile se recreează (înregistrarea se
+  oprește câteva secunde).
+- **Formatul copiei de noapte e nou (v2).** Copiile vechi se refac în continuare cu versiunea nouă;
+  o copie nouă **nu** se poate reface cu 2.2.0 sau mai vechi. Păstrează copiile vechi până ai o copie
+  nouă refăcută cu succes. Copia folosește temporar spațiu în `DATA_DIR` (cât cel mai mare tabel al
+  bazei; pe o instalare cu 18 camere, ~3 GB).
+- **Alerta „urmărire lentă” pleacă de la o tură de 0,8 s** (înainte 1,2 s): o instalare care merge
+  constant pe la 0,9 s o va primi după actualizare, fără să se fi stricat nimic.
+- **Tipuri noi de alertă pentru serviciul extern:** `nvr_video_gpu` → `nvr_video_gpu_revenit`, plus
+  episoadele `fara-cadre` și `cititoare` ale lui `nvr_urmarire_lenta` (`docs/alerte.md`). Fără
+  șabloanele lor la serviciu, pleacă pe botul de rezervă.
+- **Jurnalul lui `go2rtc` nu mai arată întreruperile de flux** (și maschează credențialele din
+  adrese); ele se citesc acum din jurnalul lui `ai`: `[ai-read] camN: fluxul s-a intrerupt`.
+- `web`, `ai` și `record` se opresc în câteva secunde la `docker compose stop` (înainte, ca
+  procese PID 1, ignorau semnalul și erau omorâte după 25 s).
+
+### Adăugat
+- **Semnale în Centrul de sănătate** (cardul „Inteligență”): codarea video pe placă, tura de
+  urmărire, camerele din care urmărirea nu primește imagine, fluxurile decodate prea încet, vectorii
+  indexului vizual ale căror poze lipsesc. Cardul copiilor (Setări → Unelte) spune când o copie e în
+  curs și avertizează când ultima copie bună e mai veche de 36 de ore.
+- **Alerte noi:** codarea video pe placă (NVENC) căzută, după 3 probe picate la rând (`nvr_video_gpu`,
+  închisă la revenire; `/healthz` arată `video_gpu`); o cameră din care urmărirea nu mai primește
+  imagine deși răspunde (episodul `fara-cadre`); cititoarele de flux care decodează sub 90% din timpul
+  real (episodul `cititoare`). `/health` din `ai` arată `cititoare_lente`, `fara_cadre`,
+  `ritm_necunoscut`, `scena_aruncate`, `emit_coada` și ora ultimei reconcilieri semantice.
+- **Jurnalul turelor lungi:** o tură de urmărire de peste 1 s se scrie în jurnalul lui `ai` cu timpul
+  pe etape (cadre, așteptarea plăcii și cine o ținea, inferență, restul), numărul de cutii și
+  încărcarea gazdei. Stare → AI are durata ciclului de detecție (`detect_ciclu`).
+- **Copia conține și detectorul antrenat local** (`data/yolo11n.pt`, etichetele din
+  `data/finetune`) și exemplele învățate ale „Învață scena”; pozele setului de antrenare, la cerere
+  („Include pozele setului de antrenare”, Setări → Unelte).
+- `scripts/restaureaza-backup.py --inlocuieste-cheia`; `scripts/semantic_migrate.py reconcile
+  [--forteaza]`.
+- Setări noi, opționale, în `.env` (secțiunea „Resurse” din `.env.example`, cu valorile pentru 32 GB):
+  `WEB_MEM`, `AI_MEM`, `DB_MEM`, `RECORD_MEM`, `GO2RTC_MEM`; `AI_CPU`, `RECORD_CPU`, `GO2RTC_CPU`,
+  `DB_CPU`, `WEB_CPU`; `OOM_ADJ_INREGISTRARE`, `OOM_ADJ_DB`; `OPENVIGIL_JOB_FIRE`;
+  `PG_SHARED_BUFFERS`, `PG_EFFECTIVE_CACHE`, `PG_WORK_MEM`, `PG_MAINTENANCE_MEM`.
+
+### Schimbat
+- **Copia de noapte se construiește în flux, nu în memorie.** Arhiva întreagă stătea în RAM de
+  trei ori (construită, copiată, criptată): pentru o copie de ~2,6 GB, ~20 GB în `web` la ora
+  copiei — pe o mașină de 32 GB, destul ca sistemul să oprească un serviciu. Acum tar-ul trece
+  direct prin criptare pe bucăți de 8 MB în fișier (sub 500 MB de memorie oricât de mare e copia,
+  măsurat), iar tabelele bazei trec prin fișiere temporare din `DATA_DIR` (criptat dacă gazda îl
+  criptează), nu din `/tmp`. Formatul v2: fiecare bucată poartă id-ul copiei, indexul și marcajul de
+  final, deci o bucată lipsă, mutată, luată din altă copie sau o copie tăiată e refuzată înainte să
+  se scrie ceva; manifestul se scrie atomic; copia scrisă iese din cache-ul de fișiere pe măsură ce
+  se scrie. O eroare de scriere, o copie întreruptă (reluată automat o singură dată, cu alertă), două
+  copii din procese diferite (lacăt pe fișier), un fișier șters sau o legătură ruptă cât rulează copia
+  sunt tratate fără o copie „reușită” falsă și fără să oprească ce nu trebuie.
+- **Codarea video pe placă (NVENC) se reverifică.** Proba se făcea o singură dată, la pornirea
+  `web`: dacă driverul nu era gata sau cădea după un update, HD-ul, redarea și exporturile rămâneau
+  pe procesor până la repornire. Acum se reia la 2 minute cât lipsește și la 30 cât merge; trecerea
+  pe procesor cere 2 probe picate la rând. Exportul cu filigran sau mască decodează pe placă (măsurat:
+  de ~7 ori mai puțin procesor, de 2 ori mai repede; filtrele rămân pe procesor, ieșirea `yuv420p` cu
+  interval limitat), iar la o eroare a plăcii se reia o dată pe procesor.
+- **Ordinea la lipsă de memorie.** Compose fixează ordinea (`oom_score_adj`): întâi `web`, apoi `ai`
+  și baza, iar înregistrarea (`record`, `go2rtc`) ultima; lucrările grele (exporturi, antrenare) mor
+  înaintea serviciului care le-a pornit (`choom` +500). Plafoane opționale pe serviciu; pentru 32 GB,
+  doar pe `web` și `ai` (pe bază și pe înregistrare, plafonul ar strânge cache-ul de fișiere).
+- **Lucrările grele cedează procesorul.** Între servicii decid ponderile din Compose (`cpu_shares`:
+  urmărirea, înregistrarea și go2rtc de 3 ori înaintea lui `web`, unde rulează exporturile); în
+  interiorul unui serviciu, exportul, clipurile, time-lapse-ul și antrenarea rulează cu `nice` și cu
+  plafon de fire, iar extragerile de cadre ale time-lapse-urilor au un buget comun, cu un fir fiecare
+  (`ionice` doar pe planificatoarele de disc care îl respectă, ex. bfq). Clasificarea „Învață scena”
+  ține placa doar pe modelul comun cu urmărirea.
+- **Antrenarea își face loc pe placă:** descarcă modelul de descriere (VLM, ~7 GB), care nu se mai
+  încarcă până se termină, și refuză clar dacă tot nu sunt ~6 GB liberi.
+- **Urmărirea nu mai depinde de un `web` lent.** Evenimentele din bucla de urmărire se trimiteau la
+  `web` printr-un apel HTTP sincron (până la 5 s): un `web` ocupat oprea urmărirea pe toate camerele.
+  Acum pleacă printr-o coadă cu fir propriu, în ordine; `web` oprit sau lent = spool pe disc, livrat
+  în ordine, inclusiv după o repornire. `detect.json` se recitește doar când se schimbă (era de 45 de
+  ori pe secundă).
+- **Pornirile nu mai țin serviciile ocupate.** Curățarea pozelor de la pornirea `web` nu mai cere
+  reconcilierea completă a indexului semantic; `record` pornește înregistrarea imediat, iar retenția
+  rulează în paralel. Mărimea înregistrărilor din Setări → Sistem se refolosește un minut, iar lanțul
+  de custodie citește doar amprentele din fereastra lui (nu ~97 000 la fiecare minut).
+- **Redarea în grilă pe Auto vine la 720p**, nu la rezoluția camerei; un flux cerut fără treaptă și
+  aceeași treaptă cerută explicit nu mai pornesc două transcodări.
+- Face ID încarcă doar detecția și recunoașterea din `buffalo_l`; modelele care cad pe procesor
+  respectă plafonul de fire `OPENVIGIL_AI_FIRE` în loc de 8 fire fixe.
+- **Memoria PostgreSQL se reglează din `.env`**; `jit` oprit, WAL comprimat, `/dev/shm` de 512 MB
+  pentru interogările paralele.
+
+### Reparat
+- **Refacerea dintr-o copie reface și baza de date.** `scripts/restaureaza-backup.py` doar despacheta
+  arhiva (tabelele ar fi ajuns în `data/pg/`, peste directorul bazei) și pica oricum la pornire (nu
+  găsea `config.py`). Acum verifică întâi că baza răspunde, verifică toată copia, o despachetează
+  separat, creează schema, încarcă tabelele într-o singură tranzacție verificată față de manifest și
+  abia apoi pune fișierele la loc, și peste montările separate din Compose; o eroare înainte de asta
+  lasă instalarea neatinsă și fără directoare temporare. Cheia dată devine cheia instalării; procedura
+  oprește și `go2rtc`, ca să-și regenereze configurația. Probat cap-coadă pe o instalare Compose goală
+  cu o copie reală: toate tabelele, valori identice. Pașii: `docs/operare.md`.
+- **Vectorii căutării vizuale nu se mai șterg în masă cât pozele lipsesc.** Reconcilierea de la
+  pornirea lui `ai` ștergea din index orice vector a cărui poză lipsea; pe o mașină refăcută sau
+  mutată, pornită înainte de copierea pozelor, asta însemna ~900 000 de vectori pierduți. Acum, dintr-o
+  zi sau o cameră din care lipsesc aproape toate pozele (mai multe decât sunt, de la 200 în sus) nu se
+  șterge nimic: vectorii rămân, `/health` din `ai` îi arată (`semantic_reconciliere.amanate`), iar după
+  copierea pozelor se reconciliază singuri; o ștergere voită: `semantic_migrate.py reconcile --forteaza`.
+- **`web`, `ai` și `record` se opresc în câteva secunde** (ca PID 1 ignorau SIGTERM și erau omorâte
+  după 25 s). `record` oprește întâi ffmpeg-urile, ca segmentele în curs să se închidă curat; `ai` își
+  trece coada de evenimente în spool.
+- **Parolele camerelor nu mai ajung în jurnalul lui `go2rtc`.** go2rtc scria adresa sursei, cu
+  utilizatorul și parola camerei, la întreruperile fluxurilor și la erorile surselor `ffmpeg:`.
+  Jurnalul containerului trece acum printr-un filtru (`sed`) care le înlocuiește cu `***`, iar
+  modulul `streams` scrie doar erorile; go2rtc rămâne PID 1.
+- **Masca de confidențialitate fără placă video:** fără NVENC, HD-ul și redarea arătau imaginea
+  nemascată, iar grila Live și urmărirea camerei mascate rămâneau fără imagine; acum toate au o
+  variantă pe procesor (redarea până la 2×).
+- „Fă o copie acum” apăsat cât rulează copia de noapte răspunde imediat „rulează deja”, în loc să
+  aștepte și să mai facă o copie întreagă.
+
 ## [2.2.0] — 2026-11-28
 
 **Highlights (English)** — Faster triage, a calmer and more accessible interface, a persistent

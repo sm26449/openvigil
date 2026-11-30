@@ -878,6 +878,8 @@ class BatchLoop(threading.Thread):
                                 logare.info(f"[detect] cam{cid}: {str(e)[:100]}")
             except Exception as e:
                 logare.info(f"[detect] bucla de lot: {str(e)[:100]}")
+            import metrici
+            metrici.record("detect_ciclu", time.time() - t0)   # Stare -> AI: ciclul intreg, nu doar inferenta
             time.sleep(max(0.2, INTERVAL - (time.time() - t0)))
 
 
@@ -893,15 +895,28 @@ def _ext_cam(cam_id):
 detectors = {}
 
 
+_cfg_cache = {"cheie": None, "cfg": {}}
+
+
 def load_cfg():
-    """{cam_id_str: {"on": bool, "auto_siren": bool}}; migreaza formatul vechi (bool simplu)."""
+    """{cam_id_str: {"on": bool, "auto_siren": bool}}; migreaza formatul vechi (bool simplu).
+    Citit din nou doar cand fisierul se schimba (mtime + marime): cam_cfg e chemat de bucla de
+    urmarire pentru fiecare camera la fiecare tura — 45 de citiri+parsari JSON pe secunda.
+    Apelantul primeste o copie (cineva care o modifica nu strica cache-ul)."""
     try:
-        with open(CFG_FILE) as f:
-            cfg = json.load(f)
-    except (FileNotFoundError, ValueError):
+        st = os.stat(CFG_FILE)
+        cheie = (st.st_mtime_ns, st.st_size)
+    except OSError:
         return {}
-    return {k: (v if isinstance(v, dict) else {"on": bool(v), "auto_siren": False})
-            for k, v in cfg.items()}
+    if _cfg_cache["cheie"] != cheie:
+        try:
+            with open(CFG_FILE) as f:
+                cfg = json.load(f)
+        except (FileNotFoundError, ValueError):
+            return {}
+        _cfg_cache.update(cheie=cheie, cfg={k: (v if isinstance(v, dict) else {"on": bool(v), "auto_siren": False})
+                                            for k, v in cfg.items()})
+    return {k: dict(v) for k, v in _cfg_cache["cfg"].items()}
 
 
 def save_cfg(cfg):

@@ -130,10 +130,26 @@ def asteapta_cheia():
     return True
 
 
+def _la_oprire(sig, _frame):
+    """SIGTERM: ffmpeg-urile se opresc curat (segmentul in curs se inchide), apoi procesul iese
+    EXPLICIT — ca PID 1 in container, fara asta semnalul era ignorat si Compose il omora cu SIGKILL
+    dupa 25 s, cu segmentele taiate (revizia 5, V-03)."""
+    try:
+        n = record.opreste_tot()
+        logare.info(f"[record] oprire: inregistrarile oprite{f' ({n} omorate)' if n else ''}")
+    finally:
+        os._exit(0)
+
+
 def main():
     logare.info("[record] pornit")
+    import signal
+    signal.signal(signal.SIGTERM, _la_oprire)
     gata = asteapta_cheia()
-    record.prune()
+    # retentia pe fir propriu: rulata inaintea primului sync, parcurgea ~20 000 de segmente (si
+    # evenimentele fiecarei camere) inainte sa porneasca vreun ffmpeg — la fiecare repornire,
+    # minute fara inregistrare pe un disc lent (audit de performanta P-11). Se reprogrameaza singura.
+    threading.Thread(target=record.prune, daemon=True, name="record-retentie").start()
     motion_cleanup()
     continuity.start(_problema, on_rezolvat=_rezolvat)
     # lantul de custodie: SHA-256 pe fiecare segment inchis (PostgreSQL, tabelul `segmente`, lant.py)

@@ -803,19 +803,22 @@ Toate din tabul Inregistrari (`app/analiza.py`, `app/routes_analiza.py`), pe cam
   alte date — ca sa fie folosit, trebuie remontat rw (sau alt disc), decizie de luat
   separat; Setarile arata daca directorul exista si se poate scrie.
 - **Copia nocturna criptata** (Setari → Unelte; `app/backup_nocturn.py`): zilnic la
-  `backup_ora`, un tar.gz criptat (Fernet, cheia din `data/backup_key`, 0600) cu tot ce nu
+  `backup_ora`, un tar.gz criptat pe bucăți de 8 MB (Fernet, cheia din `data/backup_key`, 0600; construit în flux, fără să țină copia în memorie) cu tot ce nu
   se poate reface: configuratia, conturile, regulile, incidentele, dosarele, modul, harta,
   jurnalul de evenimente si amprentele segmentelor (un snapshot PostgreSQL consistent), biblioteca
   de fete (persoane + embeddings, fara modelele descarcabile), audit, cheia de sesiune si
-  cheile push. NU intra: inregistrarile, pozele, dataset-ul, indexul semantic (se reface).
-  ~35 MB, ~6 s. Local in `backup_dir` (implicit `data/backup`, ultimele `backup_pastreaza`),
+  cheile push, indexul cautarii vizuale (vectorii din PostgreSQL), modelul de detectie antrenat
+  local (`data/yolo11n.pt`) cu etichetele lui si exemplele invatate ale „Invata scena”. NU intra:
+  inregistrarile, pozele de alarma, rularile vechi de antrenare; pozele setului de antrenare doar
+  cu „Include pozele setului de antrenare”. Pe o instalare cu 18 camere: ~3,5 GB, ~4 min, sub 250 MB
+  de memorie. Local in `backup_dir` (implicit `data/backup`, ultimele `backup_pastreaza`),
   apoi in afara casei prin `backup_remote` (rsync la `user@host:/cale` cu cheia SSH a lui
   openvigil, sau un director montat); daca trimiterea pica, Telegram anunta. „Fa o copie
   acum" ruleaza ca job. **Cheia** se arata din Setari → Unelte si trebuie notata in alta parte —
-  fara ea copia e inutila. Refacere: `python scripts/restaureaza-backup.py
-  <fisier.tar.gz.enc> <destinatie> [--cheie ...]` (cu serviciile oprite, destinatia `data/`).
-  Testul de restaurare ruleaza in pytest (`tests/test_backup_nocturn.py`: creare → refacere
-  → comparare, cheie gresita refuzata).
+  fara ea copia e inutila. **Refacerea** (fisierele si baza) e descrisa pas cu pas in
+  `docs/operare.md` („Refacerea dintr-o copie”): copia se verifica integral, se despacheteaza separat,
+  baza se incarca intr-o singura tranzactie verificata fata de manifest, abia apoi fisierele se pun la
+  loc. Testul de restaurare ruleaza in pytest (`tests/test_backup_nocturn.py`).
 - **Lant de custodie** (`app/lant.py`, tabelul `segmente` din PostgreSQL): nvr-record calculeaza SHA-256
   pentru fiecare segment la un minut dupa inchidere (cele mai noi primele, 30 pe minut,
   doar ultimele 6 ore ca restanta) si tine amprenta cu momentul calcularii. Fisa

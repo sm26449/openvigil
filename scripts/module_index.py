@@ -21,7 +21,7 @@ RADACINA = ("config", "gen_go2rtc")   # module Python din rădăcina repo-ului, 
 # (titlu, module Python, module ES). Ordinea de aici e ordinea din hartă.
 DOMENII = [
     ("Pornire, configurare, infrastructură",
-     "config server_main server db store settings logare sdnotify i18n health metrici jobs routes_jobs routes_system",
+     "config server_main server db store settings logare sdnotify i18n health metrici jobs routes_jobs routes_system prioritate",
      "00-core 05-navigare state"),
     ("Conturi, roluri și acces",
      "users totp routes_auth scoping audit",

@@ -66,6 +66,11 @@ def _unload():
     logare.info("[describe] qwen descarcat din VRAM (inactiv)")
 
 
+def descarca():
+    """Scoate VLM-ul din VRAM la cerere (ex. inaintea unei antrenari)."""
+    _unload()
+
+
 def _idle_unloader():
     while True:
         time.sleep(60)
@@ -87,6 +92,10 @@ def _get_model():
             threading.Thread(target=_idle_unloader, daemon=True,
                              name="qwen-unloader").start()
         if _model is None:
+            import antrenare
+            if antrenare.antrenare_activa():
+                # antrenarea isi ia placa (vezi antrenare._loc_pe_placa); descrierea asteapta
+                raise RuntimeError("antrenare in curs: VLM-ul nu se incarca")
             import torch
             from transformers import AutoModelForImageTextToText, AutoProcessor
             # Plasa anti-OOM: nu incercam sa incarcam Qwen (~7GB) daca nu incape — un OOM
@@ -149,12 +158,15 @@ def _crop(img_pil, bbox):
 def describe_crop(img_pil, prompt=PROMPT):
     """Descrierea unui crop (PIL) — o propozitie in romana. prompt = persoana/vehicul."""
     import torch
-    model, proc = _get_model()
     msgs = [{"role": "user", "content": [
         {"type": "image", "image": img_pil},
         {"type": "text", "text": prompt}]}]
     import metrici
     with metrici.cronometru("descriere"), _lock, torch.no_grad():
+        # modelul se ia SUB _lock (ordinea _lock -> _init_lock, ca la descarcare): luat inainte,
+        # o descarcare pentru antrenare putea sterge globalele in timp ce noi tineam inca
+        # greutatile in VRAM si generam (revizia R-14)
+        model, proc = _get_model()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()      # elibereaza blocurile fragmentate (VRAM e la limita)
         inputs = proc.apply_chat_template(
@@ -177,9 +189,9 @@ def text(prompt, max_tokens=24):
     """Un raspuns scurt doar din text (fara imagine) — ex. traducerea unui nume din vocabular
     pentru YOLO-World. Acelasi model, aceeasi incarcare lenesa."""
     import torch
-    model, proc = _get_model()
     msgs = [{"role": "user", "content": [{"type": "text", "text": prompt}]}]
     with _lock, torch.no_grad():
+        model, proc = _get_model()        # sub _lock, ca in describe_crop
         inputs = proc.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True,
                                           return_dict=True, return_tensors="pt").to(model.device)
         out = model.generate(**inputs, max_new_tokens=max_tokens, do_sample=False)

@@ -41,6 +41,26 @@ _init_lock = threading.Lock()
 SCENA_COADA = 24        # candidati „Invata scena” care asteapta clasificarea (peste: reluati mai tarziu)
 SCENA_HD_PROASPAT_S = 2.0   # un job mai vechi de atat se decupeaza din cadrul predat, nu din HD
 _predict_lock = threading.Lock()   # serializeaza predict-ul (bucla batch + detectia de clip)
+# cine a tinut ultima data placa si cat: o tura lunga a urmaririi isi spune singura daca a asteptat
+# dupa scena, dupa chenarele unui clip sau dupa analiza adanca (revizia 6, W-01)
+_lacat_ultimul = {"cine": "", "la": 0.0, "tinut_s": 0.0}
+
+
+class LacatPlaca:
+    """`_predict_lock` cu nume: se foloseste ca `with LacatPlaca("scena"):`, reutilizabil."""
+
+    def __init__(self, nume):
+        self.nume = nume
+
+    def __enter__(self):
+        _predict_lock.acquire()
+        self.t = time.monotonic()
+        return self
+
+    def __exit__(self, *exc):
+        _lacat_ultimul.update(cine=self.nume, la=time.monotonic(), tinut_s=round(time.monotonic() - self.t, 2))
+        _predict_lock.release()
+        return False
 _cam_trackers = {}                 # cam_id -> BYTETracker (starea camerei)
 _clase = {}
 # Rezultatul ultimei inferente pe fiecare camera: cam -> (moment monotonic, cadru, rezultat YOLO,
@@ -78,7 +98,7 @@ def clip_detect(path, sample_fps=4, imgsz=640, conf=None):
             imgs = [im for im in (cv2.imread(f) for f in files[i:i + 16]) if im is not None]
             if not imgs:
                 continue
-            with _predict_lock:
+            with LacatPlaca("chenare-clip"):
                 results = model.predict(imgs, imgsz=imgsz, conf=conf,
                                         classes=classes, verbose=False)
             for j, res in enumerate(results):
@@ -231,6 +251,10 @@ class CamTrack(track.Tracker):
 
 CADRU_MIN_S = 0.1     # cel mult 10 cadre/s convertite (bucla foloseste ~2/s); restul doar decodate
 CADRU_VECHI_S = 3.0   # un cadru mai vechi = fluxul s-a oprit (cap.read() blocat), nu imagine noua
+RITM_FEREASTRA_S = 60.0   # fereastra pe care se masoara ritmul decodarii (FrameReader.ritm)
+RITM_MIN = 0.9            # sub atat, cititorul ramane in urma fluxului
+FARA_CADRE_S = 30.0       # camera urmarita fara niciun cadru nou de atata timp
+TURA_LUNGA_S = 1.0       # o tura peste atat se scrie in jurnal, cu timpii pe etape
 
 
 class FrameReader(threading.Thread):
@@ -244,6 +268,13 @@ class FrameReader(threading.Thread):
         self._t = 0.0                  # cand a sosit ultimul cadru (time.monotonic)
         self._seq = 0                  # numarul capturii: acelasi cadru nu se numara de doua ori
         self._lock = threading.Lock()
+        # ritmul decodarii fata de timpul real, pe ferestre de RITM_FEREASTRA_S: media fluxului
+        # (PTS) avansata / ceasul avansat. Sub 1 cititorul ramane in urma (procesor sufocat) si
+        # cadrul „proaspat” e de fapt tot mai vechi — prospetimea dupa ora sosirii nu vede asta.
+        # Pe ferestre, nu de la conectare: derivele de ceas ale camerei nu se aduna.
+        self.ritm = None
+        self._fereastra = None         # (pts_s, monotonic) la inceputul ferestrei
+        self._creat = time.monotonic()  # „fara cadre” se masoara de aici pana la primul cadru
 
     def latest(self, now=None):
         """Ultimul cadru, sau None daca e mai vechi de CADRU_VECHI_S: cand cap.read() se blocheaza,
@@ -287,14 +318,36 @@ class FrameReader(threading.Thread):
                 ok, f = cap.retrieve()
                 if not ok:
                     break
+                acum = time.monotonic()
                 with self._lock:
                     self._frame = f
-                    self._t = time.monotonic()
+                    self._t = acum
                     self._seq += 1
+                self._masoara_ritm(cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0, acum)
             cap.release()
+            if not self.stop_flag:
+                # fluxul s-a intrerupt: inlocuieste avertismentul go2rtc (taiat, avea parola camerei
+                # in adresa) — intreruperile multe deodata se vad aici, pe camere (revizia 7, X-09)
+                logare.info(f"[ai-read] cam{self.cam_id}: fluxul s-a intrerupt, reconectez")
             with self._lock:
                 self._frame = None
+            self._fereastra = None
+            self.ritm = None
             time.sleep(3)
+
+    def _masoara_ritm(self, pts, acum):
+        """Pur fata de flux: actualizeaza `ritm` la fiecare fereastra incheiata. Un salt al marcajelor
+        (reconectare, PTS resetat sau sarit inainte) incepe o fereastra noua, fara masuratoare."""
+        if pts <= 0:
+            return
+        f = self._fereastra
+        if f is None or pts < f[0] or pts - f[0] > 10 * RITM_FEREASTRA_S:
+            self._fereastra = (pts, acum)
+            return
+        dt = acum - f[1]
+        if dt >= RITM_FEREASTRA_S:
+            self.ritm = round((pts - f[0]) / dt, 3)
+            self._fereastra = (pts, acum)
 
 
 def cadre_noi(cadre, folosite):
@@ -336,6 +389,23 @@ class BatchLoop(threading.Thread):
         self._scena_job_la = None          # de cand lucreaza firul la jobul curent (None = liber)
         self.scena_erori = 0               # clasificari esuate la rand
         self.pornita = False               # modelul incarcat, bucla in lucru (nu „blocata” la pornire)
+
+    def cititoare(self, now=None):
+        """{cititoare_lente: {cam: ritm}, fara_cadre: [cam], ritm_necunoscut: [cam]} pentru /health:
+        cititoarele care decodeaza mai incet decat curge fluxul, camerele urmarite fara niciun cadru
+        de FARA_CADRE_S (cititor blocat sau flux oprit) si cele care dau cadre, dar al caror ritm nu
+        se poate masura (flux fara marcaje de timp): pentru ele alerta de ritm nu stie nimic — nu
+        inseamna „bine” (revizia R-11)."""
+        now = time.monotonic() if now is None else now
+        lente, fara, necunoscut = {}, [], []
+        for c, r in list(self.readers.items()):
+            if r.ritm is not None and r.ritm < RITM_MIN:
+                lente[c] = r.ritm
+            if now - max(r._t, r._creat) > FARA_CADRE_S:
+                fara.append(c)
+            elif r.ritm is None and now - r._creat > 3 * RITM_FEREASTRA_S:
+                necunoscut.append(c)
+        return {"cititoare_lente": lente, "fara_cadre": sorted(fara), "ritm_necunoscut": sorted(necunoscut)}
 
     def progres(self, now=None):
         """{tura_varsta_s, scena_blocata_s, scena_erori, pornire}: de cand n-a mai terminat bucla
@@ -417,8 +487,11 @@ class BatchLoop(threading.Thread):
             if not valid:
                 time.sleep(0.2)
                 continue
+            t_cadre = time.time()
+            t_cadre_m = time.monotonic()      # acelasi ceas ca _lacat_ultimul
             try:
                 with metrici.cronometru("tracking"), _predict_lock:
+                    t_lacat = time.time()
                     # lock partajat cu clip_detect (nu doua predict simultan)
                     # half: FP16 pe GPU (pe placile Ada ~1,7x mai rapid, aceeasi precizie la
                     # detectie); ultralytics cade singur pe FP32 cand nu e CUDA
@@ -428,6 +501,7 @@ class BatchLoop(threading.Thread):
                 logare.info(f"[ai-track] predict: {str(e)[:80]}")
                 time.sleep(0.3)
                 continue
+            t_pred = time.time()
             self._seq_folosit.update(seq_noi)
             acum = time.monotonic()
             for (c, frame), res in zip(valid, results):
@@ -496,6 +570,22 @@ class BatchLoop(threading.Thread):
                     except Exception as e:
                         logare.info(f"[scena] cam{c}: {str(e)[:80]}")
             dt = time.time() - t0
+            if dt > TURA_LUNGA_S:
+                # o tura lunga isi spune singura unde s-a dus timpul: cadrele, asteptarea placii (si cine
+                # o tinea), inferenta sau partea de dupa (urmarire, scena) — revizia 6, W-01
+                # cine a tinut placa IN tura asta (altfel „ultimul” ramanea minute intregi langa o asteptare
+                # de 0); cutiile si incarcarea gazdei: o tura lunga din cauza altor lucrari de pe masina
+                # se vede direct (revizia 7, X-01/X-08 — asa s-au explicat episoadele din 29–30 nov)
+                u = _lacat_ultimul
+                tinut = f"{u['cine']} {u['tinut_s']} s" if u["cine"] and u["la"] >= t_cadre_m else "-"
+                try:
+                    cutii = sum(len(r.boxes) for r in results)
+                except Exception:
+                    cutii = -1
+                logare.info(f"[ai-track] tura {dt:.1f} s: cadre {t_cadre - t0:.2f}, asteptare placa "
+                            f"{t_lacat - t_cadre:.2f} (a tinut-o: {tinut}), predict {t_pred - t_lacat:.2f}, "
+                            f"dupa {time.time() - t_pred:.2f}; {len(valid)} camere, {cutii} cutii, "
+                            f"incarcarea gazdei {os.getloadavg()[0]:.0f}/{os.cpu_count()}")
             # cadenta reala a buclei (/metrici -> Stare): „tracking” masoara doar inferenta;
             # tura intreaga arata daca ceva din bucla o franeaza (vezi _scena_schimbare)
             metrici.record("tracking_tura", dt)
@@ -632,8 +722,7 @@ def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
     crop = scena.decupaj(hd if hd is not None else frame, nbox)
     if crop is None:
         return
-    with _predict_lock:
-        rez = scena_clasa.clasifica(crop, model, _clase, _fp16())
+    rez = scena_clasa.clasifica(crop, model, _clase, _fp16(), lock=LacatPlaca("scena"))
     emb = rez.pop("_emb", None)
     # exemplele invatate din verdictele omului: aceeasi tufa / umbra / creanga seamana la >0,85
     # cu un decupaj pe care el l-a numit deja „frunze” sau „nimic” -> ia numele lui, nu

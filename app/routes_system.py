@@ -411,7 +411,25 @@ def api_system():
     }
     if caps:
         st["ai"]["metrici"] = ai_client.metrici()   # cine munceste si cat de repede
+        st["ai"]["urmarire"] = urmarire_rezumat(ai_client.health())
+    import server
+    # codarea video pe placa: None = nicio placa NVIDIA vizibila (instalare fara GPU, nu o defectiune)
+    st["ai"]["video_gpu"] = server.HW if server.GPU_PREZENT else None
     return jsonify(st)
+
+
+def urmarire_rezumat(h):
+    """Pur: din /health al lui ai, ce trebuie sa vada omul in Centrul de sanatate — alertele de
+    urmarire si de index trimit acolo (revizia 6, W-02). None daca ai nu raspunde."""
+    if not h:
+        return None
+    amanate = ((h.get("semantic_reconciliere") or {}).get("amanate") or {})
+    return {"tura_s": h.get("tura_s"),
+            "fara_cadre": h.get("fara_cadre") or [],
+            "cititoare_lente": sorted((h.get("cititoare_lente") or {}).keys(), key=lambda c: int(c)),
+            "ritm_necunoscut": h.get("ritm_necunoscut") or [],
+            "emit_coada": h.get("emit_coada") or 0,
+            "amanate": {"directoare": len(amanate), "vectori": sum(amanate.values())}}
 
 
 # blob incompresibil generat o data (zerourile s-ar comprima -> masuratoare falsa).

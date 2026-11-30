@@ -13,7 +13,8 @@ Cuprins:
 [filtrul învățat nu ajută noaptea](#6-filtrul-învățat-nu-ajută-noaptea) ·
 [paznicul gazdei oprit](#7-paznicul-gazdei-a-murit-după-o-oprire-a-docker) ·
 [fluxurile cad toate deodată](#8-toate-fluxurile-cad-deodată-periodic-deschis) ·
-[LPR nu citește numere](#9-lpr-rulează-dar-nu-citește-numere-deschis)
+[LPR nu citește numere](#9-lpr-rulează-dar-nu-citește-numere-deschis) ·
+[lipsa de resurse pe o mașină mică](#10-o-mașină-mai-mică-ce-cedează-primul)
 
 ---
 
@@ -24,14 +25,22 @@ cadru”, „a zăbovit”), nici trasee pe hartă. Mașinile parcate se urmăre
 
 **Cum se vede.** Stare → AI → „Ture urmărire”: normal ~90–150 pe minut (o tură la 0,4–0,7 s,
 toate camerele într-un lot). Sub ~50/min, urmărirea e frânată. Alerta de sistem
-`nvr_urmarire_lenta` pleacă după 5 minute peste 1,2 s pe tură. `GET :8077/health` arată `tura_s`.
+`nvr_urmarire_lenta` pleacă după 5 minute peste 0,8 s pe tură (din 2.2.1; înainte 1,2 s), iar același
+tip, cu episodul `cititoare`, când cititoarele de flux decodează sub 90% din timpul real.
+`GET :8077/health` arată `tura_s`, `cititoare_lente`, `fara_cadre` și `emit_coada`.
 
 **Cauza (reparată în 2.2.0).** Un pas lent făcut în bucla comună a urmăririi: „Învață scena” cerea
 cadrul HD de la go2rtc (uneori secunde) pentru fiecare candidat. O tură a ajuns la ~1,5 s, iar
 un om care traversa cadrul nu mai strângea destule cadre ca să fie confirmat. Clasificarea scenei
 rulează acum pe un fir separat; un obiect e confirmat și după timp (3 cadre pe 2,4 s).
 
-**Dacă reapare.** Vezi unde stă bucla, fără să oprești serviciul (o captură de stivă din afară):
+**Dacă reapare.** Întâi jurnalul lui `ai`: orice tură de peste 1 s apare acolo pe etape,
+`[ai-track] tura 2.4 s: cadre …, asteptare placa … (a tinut-o: …), predict …, dupa …; N camere,
+M cutii, incarcarea gazdei L/nuclee`. O încărcare a gazdei apropiată de numărul de nuclee, cu
+`predict` și `dupa` lungite toate deodată, înseamnă alte lucrări care sufocă mașina (așa s-au
+explicat episoadele de pe o stație care rula și alte servicii: OpenVigil folosea ~2,5 nuclee din 56,
+dar gazda ajungea saturată); remediul e izolarea, nu codul. O `asteptare placa` mare arată cine a
+ținut placa. Altfel, vezi unde stă bucla, fără să oprești serviciul (o captură de stivă din afară):
 
 ```bash
 docker run --rm --user root --pid=container:openvigil-ai-1 --cap-add SYS_PTRACE \
@@ -133,8 +142,11 @@ intervale aproape egale (de ordinul orelor), și revin singure în câteva secun
 
 **Ce știm.** Nu e o cameră anume (cad toate), deci cauza e comună: rețeaua (switch, DHCP, un
 router care se reîmprospătează), go2rtc sau gazda. Se manifestă ca goluri scurte de înregistrare.
-**De verificat:** ora exactă a căderilor față de jurnalul gazdei (`journalctl`), al switch-ului și
-al go2rtc; dacă intervalul e constant, caută un proces periodic.
+**De verificat:** ora exactă a căderilor față de jurnalul gazdei (`journalctl`) și al switch-ului;
+căderile pe camere se văd în jurnalul lui `ai` (`docker logs openvigil-ai-1 | grep 'fluxul s-a intrerupt'`
+— go2rtc nu le mai scrie, ca să nu-și pună parolele camerelor în jurnal). Dacă intervalul e constant,
+caută un proces periodic. Un `go2rtc` repornit cu codul 2 și fără nicio eroare în jurnal înseamnă că
+a murit filtrul care îi maschează jurnalul (go2rtc moare cu el, ca să nu scrie niciodată nefiltrat).
 
 ## 9. LPR rulează, dar nu citește numere (deschis)
 
@@ -142,3 +154,33 @@ al go2rtc; dacă intervalul e constant, caută un proces periodic.
 
 **Ce știm.** LPR se declanșează din detecția pe substream; vehiculele sunt găsite tot mai des prin
 regiunile HD (tiling), iar acolo citirea nu pornește. **De verificat** pe o cameră de intrare, ziua.
+
+## 10. O mașină mai mică: ce cedează primul
+
+Găsite de un audit de performanță înaintea mutării de pe o stație mare (56 de fire, 251 GB) pe un
+PC cu 6 nuclee și 32 GB. Pe mașina mare nu se vedeau: le ascundeau nucleele și memoria libere.
+
+**Copia de noapte cerea de ~8 ori mărimea ei în memorie.** Arhiva se construia, se copia și se
+cripta întreagă în RAM: pentru 2,6 GB de date, ~20 GB în `web` la ora copiei. *Reparat în 2.2.1:*
+copia se scrie în flux, pe bucăți criptate (sub 200 MB de memorie). Semn, la o versiune veche:
+`web` dispare din `docker ps` la `backup_ora`, iar Setări → Unelte arată copia eșuată.
+
+**Fără NVENC, totul trece pe procesor fără să anunțe.** Proba codării pe placă se făcea o dată, la
+pornirea `web`; dacă driverul nu era încă gata, HD-ul și redarea rămâneau pe libx264 (~2 nuclee pe
+flux nativ) până la repornire. *Reparat:* proba se reia, alertă `nvr_video_gpu`, `/healthz` arată
+`video_gpu`.
+
+**Lucrările grele furau procesorul de la urmărire.** Un export cu filigran decoda pe toate nucleele.
+*Reparat:* exportul, time-lapse-ul și antrenarea rulează cu prioritate scăzută și plafon de fire
+(`OPENVIGIL_JOB_FIRE`), iar exportul decodează pe placă.
+
+**La lipsă de memorie, kernelul alegea după mărime.** *Reparat:* ordinea e fixată în Compose (`web`
+primul, înregistrarea ultima), cu plafoane opționale (`WEB_MEM`, `AI_MEM`…) și memoria PostgreSQL
+din `.env`. Valorile pentru 32 GB sunt în `.env.example`. Un plafon pe bază sau pe înregistrare
+strică mai mult decât apără: numără și cache-ul de fișiere, deci baza își pierde vectorii din memorie
+(semn: `max` care tot crește în `memory.events` al containerului, cu memoria proprie mică).
+
+**Rămas deschis.** Urmărirea a 18 camere ține placa ocupată ~300 ms din fiecare tură de 400: rezerva
+de cadență e mică indiferent de procesor. Mai multe camere cer fie un model mai rapid (TensorRT FP16),
+fie substream-uri cu mai puține cadre pe secundă. Semn: tura medie peste 0,4 s și alerta de mai sus.
+

@@ -86,7 +86,7 @@ def test_firul_scena_clasifica_si_elibereaza_candidatul(monkeypatch, tmp_path):
     monkeypatch.setattr(ai_track.detect, "_fetch_frame", lambda c, suf="": hd)
     monkeypatch.setattr(ai_track.detect, "amprenta", lambda: "test")
     monkeypatch.setattr(ai_track.scena_clasa, "clasifica",
-                        lambda crop, *a: {"eticheta": "om", "incredere": 0.9, "sursa": "yolo",
+                        lambda crop, *a, **k: {"eticheta": "om", "incredere": 0.9, "sursa": "yolo",
                                           "yolo": None, "vocab": None})
     monkeypatch.setattr(ai_track.scena_fundal, "aplica", lambda *a: None)
     monkeypatch.setattr(ai_track, "_taci_necunoscut", lambda *a: False)
@@ -288,7 +288,7 @@ def test_jobul_vechi_nu_ia_cadrul_hd_de_acum(monkeypatch, tmp_path):
     cerute, clasificate = [], []
     monkeypatch.setattr(ai_track.detect, "_fetch_frame", lambda c, suf="": cerute.append(c))
     monkeypatch.setattr(ai_track.scena_clasa, "clasifica",
-                        lambda crop, *a: clasificate.append(crop.shape) or {
+                        lambda crop, *a, **k: clasificate.append(crop.shape) or {
                             "eticheta": "om", "incredere": 0.9, "sursa": "yolo", "yolo": None, "vocab": None})
     monkeypatch.setattr(ai_track.scena_fundal, "aplica", lambda *a: None)
     monkeypatch.setattr(ai_track, "_taci_necunoscut", lambda *a: False)
@@ -335,3 +335,82 @@ def test_erorile_la_rand_ale_scenei_alerteaza(monkeypatch):
     for _ in range(notify.URMARIRE_LENTA_DUPA):
         notify._check_scena({"scena_blocata_s": 0.0, "scena_erori": notify.SCENA_ERORI_MAX})
     assert trimise == ["nvr_scena_blocata"]
+
+
+def test_ritmul_cititorului_pe_ferestre():
+    """Ritmul decodarii (media fluxului / ceas) se masoara pe ferestre; un salt al marcajelor
+    (reconectare) incepe o fereastra noua fara masuratoare (audit de performanta P-06)."""
+    r = ai_track.FrameReader(1)
+    w = ai_track.RITM_FEREASTRA_S
+    r._masoara_ritm(100.0, 1000.0)
+    r._masoara_ritm(100.0 + w * 0.5, 1000.0 + w)           # fluxul a avansat doar jumatate
+    assert r.ritm == 0.5
+    r._masoara_ritm(10.0, 1000.0 + 2 * w)                  # PTS resetat: fara masuratoare noua
+    assert r.ritm == 0.5 and r._fereastra == (10.0, 1000.0 + 2 * w)
+    r._masoara_ritm(10.0 + w, 1000.0 + 3 * w)
+    assert r.ritm == 1.0
+    r._masoara_ritm(0.0, 1000.0 + 4 * w)                   # fara marcaj: ignorat
+    assert r.ritm == 1.0
+
+
+def test_cititoare_lente_si_fara_cadre(monkeypatch, tmp_path):
+    loop = ai_track.BatchLoop(lambda *a: None)
+    a, b = ai_track.FrameReader(1), ai_track.FrameReader(2)
+    a.ritm, a._t, a._creat = 0.7, 1000.0, 0.0
+    b.ritm, b._t, b._creat = 1.0, 1000.0 - ai_track.FARA_CADRE_S - 1, 0.0
+    loop.readers = {1: a, 2: b}
+    assert loop.cititoare(now=1000.0) == {"cititoare_lente": {1: 0.7}, "fara_cadre": [2], "ritm_necunoscut": []}
+    a.ritm = None                                            # da cadre, dar fara marcaje de timp
+    assert loop.cititoare(now=1000.0)["ritm_necunoscut"] == [1]
+
+
+def test_cititoarele_lente_alerteaza_o_data_si_revin(monkeypatch):
+    import escaladare
+    import notify
+    trimise = []
+    monkeypatch.setattr(escaladare, "alerta", lambda tip, text, **kw: trimise.append((tip, kw.get("episod"), kw.get("rezolvat"))))
+    monkeypatch.setattr(notify, "_cititoare", {"lenta": False, "peste": 0, "sub": 0})
+    for _ in range(notify.URMARIRE_LENTA_DUPA + 2):
+        notify._check_cititoare({"cititoare_lente": {"3": 0.6}})
+    for _ in range(notify.URMARIRE_LENTA_DUPA):
+        notify._check_cititoare({"cititoare_lente": {}})
+    assert trimise == [("nvr_urmarire_lenta", "cititoare", False), ("nvr_urmarire_lenta", "cititoare", True)]
+
+
+def test_fara_cadre_alerteaza_doar_camerele_necazute(monkeypatch):
+    import escaladare
+    import notify
+    trimise = []
+    monkeypatch.setattr(escaladare, "alerta", lambda tip, text, **kw: trimise.append((kw.get("episod"), kw.get("rezolvat"), text)))
+    monkeypatch.setattr(notify, "_fara_cadre", {"lenta": False, "peste": 0, "sub": 0})
+    monkeypatch.setattr(notify, "_cazute", lambda: {"4": {"de_la": 0}})
+    for _ in range(notify.URMARIRE_LENTA_DUPA + 1):
+        notify._check_fara_cadre({"fara_cadre": [4]})          # cazuta: are alerta ei
+    assert trimise == []
+    for _ in range(notify.URMARIRE_LENTA_DUPA):
+        notify._check_fara_cadre({"fara_cadre": [4, 9]})
+    for _ in range(notify.URMARIRE_LENTA_DUPA):
+        notify._check_fara_cadre({"fara_cadre": []})
+    assert [(e, r) for e, r, _ in trimise] == [("fara-cadre", False), ("fara-cadre", True)]
+    assert "cam9" in trimise[0][2] and "cam4" not in trimise[0][2]
+
+
+def test_cititor_nou_nu_e_fara_cadre_de_la_inceput():
+    loop = ai_track.BatchLoop(lambda *a: None)
+    r = ai_track.FrameReader(1)
+    loop.readers = {1: r}
+    assert loop.cititoare(now=r._creat + 5)["fara_cadre"] == []
+    assert loop.cititoare(now=r._creat + ai_track.FARA_CADRE_S + 1)["fara_cadre"] == [1]
+
+
+def test_lacatul_placii_tine_minte_cine_l_a_tinut():
+    """W-01: o tura lunga poate spune dupa cine a asteptat placa."""
+    with ai_track.LacatPlaca("scena"):
+        assert ai_track._predict_lock.locked()
+    assert not ai_track._predict_lock.locked()
+    assert ai_track._lacat_ultimul["cine"] == "scena" and ai_track._lacat_ultimul["tinut_s"] >= 0
+    lacat = ai_track.LacatPlaca("analiza-adanca")          # reutilizabil (analiza_adanca il ia de mai multe ori)
+    for _ in range(2):
+        with lacat:
+            pass
+    assert ai_track._lacat_ultimul["cine"] == "analiza-adanca"

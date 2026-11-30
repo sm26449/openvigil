@@ -21,7 +21,8 @@ Motorul de aici e pur (numpy + OpenCV, fara torch) si TESTABIL cu cadre sintetic
   - clasificarea NU e aici: apelantul (ai_track) primeste candidatii maturi, decupeaza
     regiunea din cadru (ideal din fluxul HD) si intreaba modelele; rezultatul se scrie
     inapoi in candidat (`clasificat`), ca sa nu fie intrebat din nou prea des.
-Costul: pe 480 px latime, ~2 ms per cadru pe CPU.
+Costul: pe 480 px latime, ~8 ms per cadru pe CPU pe o scena linistita, 11–21 ms cu multe pete
+(masurat 30 nov 2026; in firul buclei de urmarire, pentru fiecare camera cu scena).
 """
 import time
 
