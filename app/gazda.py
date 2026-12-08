@@ -167,8 +167,8 @@ def verifica(s, ant, acum, backup_ok_la=None):
         if delta >= CE_PE_ZI and acum - ant.get("ce_anuntat", 0) >= MEMORIE_INTERVAL_S:
             ant["ce_anuntat"] = acum
             alerte.append({"cheie": "ecc-ce", "critic": False, "text": t(
-                "⚠️ Memoria gazdei corectează {n} erori pe zi pe modulul {modul}: modulul se strică. Copiile de siguranță să fie în afara mașinii; planifică înlocuirea.",
-                n=f"{delta:,}".replace(",", "."), modul=_modul_rau(e))})
+                "⚠️ Memoria gazdei a corectat {n} erori în ultimele {durata} pe modulul {modul}: modulul se strică. Copiile de siguranță să fie în afara mașinii; planifică înlocuirea.",
+                n=f"{delta:,}".replace(",", "."), modul=_modul_rau(e), durata=_durata(acum - mostre[0][0]))})
     kb = s.get("memorie_scoasa_kb")
     if kb is not None:
         anuntat = ant.get("mem_anuntat_kb", 0)
@@ -225,6 +225,11 @@ def verifica(s, ant, acum, backup_ok_la=None):
                            "text": t("✅ Copia de siguranță merge din nou.")})
         ant["backup_vechi"] = vechi
     return alerte
+
+
+def _durata(s):
+    s = max(60, int(s))
+    return t("{h} ore", h=round(s / 3600)) if s >= 2 * 3600 else t("{m} minute", m=round(s / 60))
 
 
 def _modul_rau(e):

@@ -58,7 +58,7 @@ def test_erorile_corectate_pe_zi_si_resetarea_contorului():
     mk = lambda ce: {"ecc": {"ce": ce, "ue": 0, "module": [{"eticheta": "DIMM1", "ce": ce, "ue": 0}]}}
     assert gazda.verifica(mk(10), ant, t0) == []
     a = gazda.verifica(mk(10 + gazda.CE_PE_ZI), ant, t0 + 3600)
-    assert [x["cheie"] for x in a] == ["ecc-ce"] and "DIMM1" in a[0]["text"]
+    assert [x["cheie"] for x in a] == ["ecc-ce"] and "DIMM1" in a[0]["text"] and "60 minute" in a[0]["text"]
     assert gazda.verifica(mk(5), ant, t0 + 7200) == []                   # contor resetat: fara alerta falsa
 
 
