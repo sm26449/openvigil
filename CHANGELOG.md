@@ -18,6 +18,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   camere, tura de urmărire, cititoare, modele AI, memoria plăcii video, hardware-ul gazdei și copia
   de siguranță. Oprit până se generează un jeton dedicat în Setări → Integrări (nu permite nimic
   altceva). Panou Grafana gata făcut în `docs/grafana/openvigil.json`.
+- **Bancul de probă al urmăririi** (`scripts/banc.py`, `docs/banc.md`): clipuri reale tăiate din
+  înregistrări, cu ce ar trebui să iasă (obiecte, treceri, episoade), rulate izolat prin exact codul de
+  urmărire din producție; scor pe clipuri și comparație cu o rulare anterioară.
 
 ### Schimbat
 - Memoria plăcii video din Centrul de sănătate se citește cu `nvidia-smi`, nu prin `torch`:

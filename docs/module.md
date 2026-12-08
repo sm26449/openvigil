@@ -141,6 +141,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/ai_main.py` | Serviciul de inferenta nvr-ai: modelele AI intr-un singur proces. |
 | `app/ai_client.py` | Client subtire pe care nvr-web il foloseste sa vorbeasca cu serviciul nvr-ai. |
 | `app/ai_track.py` | Urmarire cu model PARTAJAT + inferenta in LOT — nucleul nvr-ai. |
+| `app/banc.py` | Bancul de proba al urmaririi: clipuri reale taiate din inregistrari, cu ce ar trebui sa iasa (obiecte, treceri de linie, episoade), rulate… |
 | `app/ai_analytics.py` | Analitica peste urmarire (nvr-ai, Faza 2) — consuma track-uri, scoate intelesuri. |
 | `app/ai_scene.py` | Detector de obiect NOU aparut / DISPARUT pe camere statice. |
 | `app/detect.py` | Detectie animale/persoane pe camerele selectate (YOLO pe GPU, cu fallback CPU). |

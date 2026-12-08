@@ -1,0 +1,65 @@
+"""Bancul de proba (app/banc.py): izolarea de productie, bucla pe detectii sintetice, scorul."""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+import banc  # noqa: E402
+
+
+def test_izolarea_prinde_evenimentele_si_se_strica_inapoi():
+    import ai_analytics
+    import episoade
+    import stationar
+    vechi = (ai_analytics.lines, episoade._llm_pornit, stationar.sosire, sys.modules.get("hooks"))
+    with banc.Izolare({5: [{"name": "poarta"}]}) as iz:
+        import hooks
+        hooks.emit("obiect", 5, eticheta="person")
+        stationar.sosire(5, 1, "car", (0, 0, 1, 1), 1.0)
+        assert ai_analytics.lines(5) == [{"name": "poarta"}] and ai_analytics.lines(6) == []
+        assert episoade._llm_pornit() is False
+        assert iz.evenimente == [("obiect", 5, {"eticheta": "person"}), ("parcare_inceput", 5, {"eticheta": "car"})]
+    assert (ai_analytics.lines, episoade._llm_pornit, stationar.sosire, sys.modules.get("hooks")) == vechi
+
+
+def test_camtrack_in_izolare_numara_treceri_si_obiecte():
+    """Bucla de productie (CamTrack + episoade) pe detectii sintetice: un om traverseaza o linie."""
+    import ai_track
+    linie = {"name": "poarta", "p1": [0.5, 0.0], "p2": [0.5, 1.0]}
+    with banc.Izolare({9: [linie]}) as iz:
+        ct = ai_track.CamTrack(9, lambda tip, c, d: iz.evenimente.append((tip, c, d)))
+        ct._wh = (640, 480)
+        now = 1_000_000.0
+        for i in range(10):
+            x = 100 + i * 50
+            ct.update([(1, "person", x, 240, (x / 640 - 0.05, 0.3, 0.1, 0.4))], now + i * 0.4)
+        for obj in ct.expire(now + 20):
+            ct._emit(obj)
+        r = banc.rezultat(iz.evenimente)
+    assert r["obiecte"] == {"person": 1}
+    assert sum(r["treceri"]["poarta"].values()) == 1
+
+
+def test_detectii_din_randuri_bytetrack():
+    import ai_track
+    rows = [[64, 48, 128, 144, 7, 0.9, 0, 0], [0, 0, 1, 1, 8, 0.9, 99, 1], [1, 2, 3]]
+    d = ai_track.detectii(rows, (480, 640, 3), {0: "person"})
+    assert d == [(7, "person", 96.0, 96.0, (0.1, 0.1, 0.1, 0.2))]
+
+
+def test_verificari_scor_si_comparatie():
+    asteptat = {"obiecte": {"person": 2, "car": None}, "treceri": {"poarta": {"intra": 1, "iese": None}},
+                "episoade": 1}
+    obtinut = {"obiecte": {"person": 2, "car": 5}, "treceri": {"poarta": {"intra": 0}}, "episoade": 1}
+    v = banc.verificari(asteptat, obtinut)
+    assert v == [("obiecte.person", 2, 2), ("treceri.poarta.intra", 1, 0), ("episoade", 1, 1)]
+    s = banc.scor({"a": {"verificari": v}, "b": {"verificari": [("episoade", 1, 1)]}})
+    assert s == {"verificari": 4, "exacte": 3, "eroare_abs": 1, "clipuri": 2, "clipuri_exacte": 1}
+    vechi = {"clipuri": {"a": {"verificari": v}}}
+    nou = {"clipuri": {"a": {"verificari": [("obiecte.person", 2, 2), ("treceri.poarta.intra", 1, 1), ("episoade", 1, 1)]}}}
+    assert banc.compara(vechi, nou) == [("a", "treceri.poarta.intra", 1, 0, 1)]
+
+
+def test_segmente_intre():
+    f = [(0, "a", "a"), (300, "b", "b"), (600, "c", "c")]
+    assert [x[1] for x in banc.segmente_intre(f, 290, 350, 300)] == ["a", "b"]
+    assert banc.segmente_intre(f, 1000, 1100, 300) == []

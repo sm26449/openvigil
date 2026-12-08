@@ -257,6 +257,25 @@ FARA_CADRE_S = 30.0       # camera urmarita fara niciun cadru nou de atata timp
 TURA_LUNGA_S = 1.0       # o tura peste atat se scrie in jurnal, cu timpii pe etape
 
 
+def detectii(tracked, forma_cadru, clase):
+    """Randurile ByteTracker-ului (x1,y1,x2,y2,id,conf,cls,idx) -> [(id, eticheta, cx, cy, box_normalizat)]
+    pentru CamTrack.update. Folosita de bucla si de bancul de proba (banc.py): acelasi cod."""
+    dets = []
+    fw, fh = float(forma_cadru[1]), float(forma_cadru[0])
+    for row in tracked:
+        if len(row) < 7:
+            continue
+        lbl = clase.get(int(row[6]))
+        if not lbl:
+            continue
+        # float() -> Python (numpy float32 nu e serializabil in JSON la emit)
+        # + box normalizat pentru registrul de stationare (episoade E1)
+        nbox = (float(row[0]) / fw, float(row[1]) / fh,
+                float(row[2] - row[0]) / fw, float(row[3] - row[1]) / fh)
+        dets.append((int(row[4]), lbl, float(row[0] + row[2]) / 2, float(row[1] + row[3]) / 2, nbox))
+    return dets
+
+
 class FrameReader(threading.Thread):
     """Citeste continuu stream-ul RTSP al unei camere si tine DOAR ultimul cadru.
     Decode ~1ms; decupleaza rata camerei (25 fps) de rata de procesare (4 fps)."""
@@ -514,20 +533,7 @@ class BatchLoop(threading.Thread):
                 except Exception as e:
                     logare.info(f"[ai-track] cam{c} track: {str(e)[:70]}")
                     continue
-                dets = []
-                fw, fh = float(frame.shape[1]), float(frame.shape[0])
-                for row in tracked:
-                    if len(row) < 7:
-                        continue
-                    lbl = _clase.get(int(row[6]))   # x1,y1,x2,y2,id,conf,cls,idx
-                    if not lbl:
-                        continue
-                    # float() -> Python (numpy float32 nu e serializabil in JSON la emit)
-                    # + box normalizat pentru registrul de stationare (episoade E1)
-                    nbox = (float(row[0]) / fw, float(row[1]) / fh,
-                            float(row[2] - row[0]) / fw, float(row[3] - row[1]) / fh)
-                    dets.append((int(row[4]), lbl, float(row[0] + row[2]) / 2,
-                                 float(row[1] + row[3]) / 2, nbox))
+                dets = detectii(tracked, frame.shape, _clase)
                 # o eroare pe o camera nu are voie sa omoare urmarirea TUTUROR:
                 # exact asta s-a intamplat pe 2026-09-09 (un unpack gresit a ucis
                 # tacut firul ai-batch pentru o zi intreaga, cu /health verde)

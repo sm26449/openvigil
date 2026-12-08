@@ -41,7 +41,7 @@ DOMENII = [
      "incidents routes_incidents cases absenta episoade stationar",
      ""),
     ("AI: serviciul nvr-ai și percepția",
-     "ai_main ai_client ai_track ai_analytics ai_scene detect verify track faces plates reid reid_arhiva "
+     "ai_main ai_client ai_track banc ai_analytics ai_scene detect verify track faces plates reid reid_arhiva "
      "describe cadere cadere_pose scorer_fp recomandari vreme llm routes_analytics mcp_server",
      "46-reid 70-ai"),
     ("„Învață scena”",
