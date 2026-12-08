@@ -14,6 +14,14 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   uz la creștere (cel mult o dată pe zi), temperaturi peste prag 15 minute, fiecare înrăutățire
   SMART. O copie de siguranță reușită mai veche de 36 de ore deschide și ea o alertă. Un modul de
   memorie defect strânsese miliarde de erori corectate înainte să-l observe cineva.
+- **Metrici pentru Prometheus.** `GET /metrics` dă istoricul pe care Centrul de sănătate nu-l are:
+  camere, tura de urmărire, cititoare, modele AI, memoria plăcii video, hardware-ul gazdei și copia
+  de siguranță. Oprit până se generează un jeton dedicat în Setări → Integrări (nu permite nimic
+  altceva). Panou Grafana gata făcut în `docs/grafana/openvigil.json`.
+
+### Schimbat
+- Memoria plăcii video din Centrul de sănătate se citește cu `nvidia-smi`, nu prin `torch`:
+  serviciul `web` nu mai ține deschis un context CUDA (~90 MiB de VRAM) doar ca s-o afișeze.
 
 ## [2.2.1] — 2026-11-30
 

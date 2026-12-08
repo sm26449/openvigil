@@ -80,6 +80,7 @@ DEFAULTS = {
     "webhook_events": ["detectie", "alarma_camera", "zgomot", "camera_offline",
                        "camera_online", "gol_inregistrare", "sirena"],
     "api_token": "",             # jeton pentru comenzile venite din afara
+    "metrics_token": "",         # jeton doar pentru GET /metrics (Prometheus); gol = endpoint oprit
     "incident_gap_sec": 300,     # cat de departe pot fi doua cadre si tot o intamplare
     # Recunoastere persoane (Face ID). Pragul e similaritate cosinus ArcFace:
     # aceeasi persoana da de regula 0.5-0.8, persoane diferite sub 0.3.

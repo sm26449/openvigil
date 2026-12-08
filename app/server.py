@@ -197,6 +197,8 @@ def guard():
         return None          # canalul nvr-ai (localhost + token, verificat in endpoint)
     if p in ("/login", "/login/2fa", "/setup", "/logout", "/healthz", "/api/auth/forward", "/verifica"):
         return None          # forward-ul isi verifica singur sesiunea (401 fara redirect)
+    if p == "/metrics":
+        return None          # Prometheus: jetonul lui (metrics_token), verificat in endpoint
     if request.method == "GET" and request.headers.get("Sec-Fetch-Site") == "cross-site" \
             and any(p == x or p.startswith(x + "/") for x in GET_CU_EFECT):
         return jsonify({"error": "cerere din alt site"}), 403

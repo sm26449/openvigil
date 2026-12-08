@@ -39,6 +39,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/i18n.py` | Interfata multilingva (i18n): romana e limba sursa, restul sunt dictionare JSON. |
 | `app/health.py` | Verificari de sanatate: fluxul video al unei camere si starea serverului. |
 | `app/metrici.py` | Metrici per model (faza 6): cat de des si cat de repede lucreaza fiecare. |
+| `app/metrici_prom.py` | Metricile OpenVigil in formatul text Prometheus (`GET /metrics`), pentru un Prometheus/Grafana extern: camere (online, inregistreaza, varst… |
 | `app/jobs.py` | Coada de joburi: lucrul lung (export MP4, fisa probatorie, clip, chenare, dosar ZIP, adaugarea unei camere) ruleaza pe fire de lucru propri… |
 | `app/routes_jobs.py` | Blueprint: coada de joburi — stare, lista, descarcarea rezultatului, anulare. |
 | `app/routes_system.py` | Blueprint: stare & configurare sistem — monitorizare, spatiu, setari, unelte. |

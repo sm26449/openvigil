@@ -107,19 +107,22 @@ def temperaturi(sys_root="/sys"):
 
 
 def temperatura_gpu():
-    """[{senzor, fel, c, prag}] pentru placile NVIDIA (nvidia-smi), sau []."""
+    """[{senzor, fel, c, prag, mem_mb, mem_total_mb}] pentru placile NVIDIA (nvidia-smi), sau [].
+    Memoria vine tot de aici: `torch` in procesul web ar deschide un context CUDA doar ca s-o citeasca."""
     if not shutil.which("nvidia-smi"):
         return []
     try:
-        r = subprocess.run(["nvidia-smi", "--query-gpu=index,temperature.gpu", "--format=csv,noheader,nounits"],
+        r = subprocess.run(["nvidia-smi", "--query-gpu=index,temperature.gpu,memory.used,memory.total",
+                            "--format=csv,noheader,nounits"],
                            capture_output=True, text=True, timeout=8)
     except (OSError, subprocess.TimeoutExpired):
         return []
     out = []
     for ln in r.stdout.splitlines():
         try:
-            idx, c = (x.strip() for x in ln.split(","))
-            out.append({"senzor": f"gpu{idx}", "fel": "gpu", "c": float(c), "prag": PRAG_TEMP["gpu"]})
+            idx, c, mem, tot = (x.strip() for x in ln.split(","))
+            out.append({"senzor": f"gpu{idx}", "fel": "gpu", "c": float(c), "prag": PRAG_TEMP["gpu"],
+                        "mem_mb": int(mem), "mem_total_mb": int(tot)})
         except ValueError:
             continue
     return out
@@ -252,19 +255,23 @@ def stare_memorata(ttl=60):
     return _ultima["v"]
 
 
+def ultima_copie_la():
+    """Momentul celei mai noi copii locale (din lista de pe disc, ca interfata: starea copiei isi
+    pierde `ultima` dupa un esec, iar o alerta „copia e veche” tocmai atunci trebuie sa mearga)."""
+    try:
+        import backup_nocturn
+        copii = backup_nocturn.lista()
+        return time.mktime(time.strptime(copii[0]["creat"], "%Y%m%d-%H%M%S")) if copii else None
+    except Exception:
+        return None
+
+
 def verifica_si_anunta():
     """Din veghea `notify`: instantaneul, comparat cu starea de pe disc, apoi alertele."""
     import store
     s = stare_memorata(ttl=0)
     ant = store.load_json(STARE_FILE, {}) or {}
-    try:
-        import backup_nocturn
-        u = (backup_nocturn.stare() or {})
-        ok_la = None
-        if u.get("ultima", {}).get("creat"):
-            ok_la = time.mktime(time.strptime(u["ultima"]["creat"], "%Y%m%d-%H%M%S"))
-    except Exception:
-        ok_la = None
+    ok_la = ultima_copie_la()
     alerte = verifica(s, ant, time.time(), ok_la)
     store.atomic_write_json(STARE_FILE, ant)
     if not alerte:

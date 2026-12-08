@@ -604,6 +604,7 @@ function settingsBody() {
     webhook_secret: $('#wh-secret').value.trim(),
     webhook_events: [...$('#wh-events').querySelectorAll('input:checked')].map((c) => c.dataset.ev),
     api_token: $('#wh-token').value.trim(),
+    metrics_token: $('#met-token').value.trim(),
     noise_alarm_enabled: $('#noise-on').checked,
     noise_threshold_db: numSau('#noise-thr', -25),
     noise_sustain_sec: numSau('#noise-sustain', 5),
@@ -814,6 +815,7 @@ async function loadHooks() {
     $('#wh-urls').value = (s.webhook_urls || []).join('\n');
     $('#wh-secret').value = s.webhook_secret || '';
     $('#wh-token').value = s.api_token || '';
+    $('#met-token').value = s.metrics_token || '';
     const alese = new Set(s.webhook_events || Object.keys(w.evenimente));
     $('#wh-events').innerHTML = html`<b>${t('Ce evenimente trimitem')}</b>${
       Object.entries(w.evenimente).map(([k, txt]) =>
@@ -845,6 +847,15 @@ $('#wh-token-new').onclick = () => {
   $('#wh-token').value = btoa(String.fromCharCode(...b)).replace(/[+/=]/g, '').slice(0, 32);
   checkDirty();
 };
+
+$('#met-token-new').onclick = () => {
+  if ($('#met-token').value && !confirm(t('Prometheus-ul care folosește jetonul actual nu va mai putea citi metricile. Generezi altul?'))) return;
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  $('#met-token').value = btoa(String.fromCharCode(...b)).replace(/[+/=]/g, '').slice(0, 32);
+  checkDirty();
+};
+$('#met-token-off').onclick = () => { $('#met-token').value = ''; checkDirty(); };
 
 /* ---------- continuitatea inregistrarii ---------- */
 const nume2 = (d, cid) => (d.acum.find((c) => c.id === +cid) || {}).name || t('cam {id}', { id: cid });

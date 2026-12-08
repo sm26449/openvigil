@@ -872,6 +872,17 @@
         <code>/api/v1/stare</code> și <code>GET /api/v1/camera/&lt;id&gt;/poza</code>.
         Generând altul, fluxurile care îl foloseau pe cel vechi se opresc.</p>
 
+      <h3 class="wh-h3">Metrici pentru Prometheus</h3>
+      <div class="wh-tok">
+        <input id="met-token" type="text" readonly placeholder="oprit — niciun jeton generat">
+        <button class="btn sm" id="met-token-new">Generează</button>
+        <button class="btn sm" id="met-token-off">Oprește</button>
+      </div>
+      <p class="hint">Cu un jeton generat, <code>GET /metrics</code> dă starea camerelor, a urmăririi,
+        a modelelor AI, a hardware-ului și a copiei de siguranță, în formatul Prometheus. Jetonul se
+        trimite ca antet <code>Authorization: Bearer</code> (în Prometheus: <code>authorization:
+        credentials</code>) și nu permite nimic altceva.</p>
+
       <details class="wh-det"><summary>Ultimele livrări</summary>
         <div id="wh-log"></div></details>
     </div>

@@ -160,6 +160,27 @@ Scriptul găsește și discurile din spatele unui controler RAID (`/dev/sgN`), s
 scrie, pe disc, testul de sănătate, sectoarele realocate / în așteptare / necorectabile și
 temperatura. Fără el, cardul nu are rândul SMART, iar restul merge.
 
+## Metrici în timp (Prometheus + Grafana)
+
+`GET /metrics` dă, în formatul Prometheus, starea camerelor (online, înregistrează, vârsta ultimului
+segment), a urmăririi (tura, cititoare lente / fără cadre), a modelelor AI (apeluri, latență), memoria
+plăcii video, hardware-ul gazdei (procesor, memorie, disc, ECC, temperaturi, SMART) și copia de
+siguranță. E oprit (404) până generezi un jeton în Setări → Integrări → „Metrici pentru Prometheus”;
+jetonul permite doar citirea metricilor.
+
+```yaml
+# prometheus.yml
+  - job_name: openvigil
+    scrape_interval: 30s
+    authorization:
+      credentials: <jetonul din Setări>
+    static_configs:
+      - targets: ['<gazda>:8079']
+```
+
+O strângere durează sub o secundă; 30 s e un interval potrivit. Panoul Grafana gata făcut e în
+`docs/grafana/openvigil.json` (Import → alege sursa Prometheus).
+
 ## Porturi și acces
 
 | Port | Serviciu | Expus în LAN? |
