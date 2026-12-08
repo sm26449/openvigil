@@ -20,7 +20,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   altceva). Panou Grafana gata făcut în `docs/grafana/openvigil.json`.
 - **Bancul de probă al urmăririi** (`scripts/banc.py`, `docs/banc.md`): clipuri reale tăiate din
   înregistrări, cu ce ar trebui să iasă (obiecte, treceri, episoade), rulate izolat prin exact codul de
-  urmărire din producție; scor pe clipuri și comparație cu o rulare anterioară.
+  urmărire din producție; scor pe clipuri și comparație cu o rulare anterioară. Ecranul AI → „Banc de
+  probă”: clipul cu liniile și sensul „intră” desenate peste el, câmpurile pentru ce s-a întâmplat de
+  fapt, diferențele față de ultima rulare și butonul „Rulează bancul” (job).
 
 ### Schimbat
 - Memoria plăcii video din Centrul de sănătate se citește cu `nvidia-smi`, nu prin `torch`:

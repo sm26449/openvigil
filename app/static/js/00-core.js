@@ -261,7 +261,7 @@ S.cameras = [];
    job, noi intrebam /api/jobs/<id> pana e gata si descarcam fisierul. Tava din dreapta-jos
    arata progresul si lasa anularea. */
 const JOB_RO = { backup: 'Copie de siguranță', export: 'Export MP4', raport: 'Fișă probatorie', clip: 'Clip', chenare: 'Chenare pe clip',
-                 dosar: 'Dosar ZIP', camera_noua: 'Camera nouă' };
+                 dosar: 'Dosar ZIP', camera_noua: 'Camera nouă', banc: 'Banc de probă' };
 const JOB_STARE_RO = { asteapta: 'în coada', ruleaza: 'ruleaza', gata: 'gata', eroare: 'eroare', anulat: 'anulat' };
 const jobsSeen = new Map();   // id -> ultimul job vazut (pentru tava)
 function jobsTray() {

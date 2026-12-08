@@ -25,6 +25,11 @@ docker compose exec web venv/bin/python scripts/banc.py ruleaza --salveaza inain
 docker compose exec web venv/bin/python scripts/banc.py ruleaza --salveaza dupa --compara inainte
 ```
 
+**Din interfață:** AI → „Banc de probă” (doar administratorul): clipul cu liniile camerei desenate
+peste el și săgeata sensului „intră”, câmpurile pentru ce s-a întâmplat de fapt (Enter salvează și
+trece la următorul necompletat), diferențele față de ultima rulare și butonul „Rulează bancul”, care
+pornește rularea ca job, într-un proces separat (modelul nu se încarcă în procesul web).
+
 `taie` scrie `<nume>.mp4` (recodat la lățimea fluxului mic, tăiat exact) și `<nume>.json` cu liniile și
 zonele camerei de acum. Ce trebuie să iasă se completează de om, după ce vede clipul:
 

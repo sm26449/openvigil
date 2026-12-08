@@ -15,8 +15,10 @@ Clipurile si asteptarile stau in DATA_DIR/banc (nu in git: sunt imagini de la ca
 CLI: scripts/banc.py (taie / ruleaza / lista).
 """
 import collections
+import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +28,9 @@ import types
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BANC_DIR = os.environ.get("OPENVIGIL_BANC") or os.path.join(ROOT, "data", "banc")
 LATIME_IMPLICITA = 640
+NUME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")
+SENSURI = ("intra", "iese")
+NUMERE = ("episoade", "persoane_max", "parcari", "zone")
 
 
 # ---------------------------------------------------------------- taiere
@@ -277,3 +282,133 @@ def compara(vechi, nou):
             if inainte.get(k) != o:
                 out.append((clip, k, a, inainte.get(k), o))
     return out
+
+
+# ---------------------------------------------------------------- interfata (AI → Banc de proba)
+def cale(nume, ext):
+    """Calea unui fisier al clipului; numele vine din cerere, deci se valideaza (fara ../)."""
+    if not isinstance(nume, str) or not NUME_RE.match(nume) or ".." in nume:
+        raise ValueError("nume de clip invalid")
+    return os.path.join(BANC_DIR, nume + ext)
+
+
+def _numar(v):
+    if v is None or v == "":
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+        raise ValueError("valoare invalida")
+    n = int(float(v))
+    if n < 0 or n > 10000 or n != float(v):
+        raise ValueError("numerele sunt intregi intre 0 si 10000")
+    return n
+
+
+def valideaza_asteptat(a, meta):
+    """Ce trimite interfata -> forma curata din .json; doar etichete cunoscute, doar liniile clipului."""
+    import detect
+    a = a if isinstance(a, dict) else {}
+    out = {"obiecte": {}, "treceri": {}}
+    for lbl, v in (a.get("obiecte") or {}).items():
+        if lbl not in detect.INTERESTING:
+            raise ValueError(f"eticheta necunoscuta: {lbl}")
+        n = _numar(v)
+        if n is not None:
+            out["obiecte"][lbl] = n
+    linii = {ln.get("name", "linie") for ln in meta.get("linii") or []}
+    for linie, sensuri in (a.get("treceri") or {}).items():
+        if linie not in linii:
+            raise ValueError(f"linia {linie} nu e a clipului")
+        c = {s: _numar((sensuri or {}).get(s)) for s in SENSURI}
+        if any(v is not None for v in c.values()):
+            out["treceri"][linie] = {s: v for s, v in c.items() if v is not None}
+    for k in NUMERE:
+        out[k] = _numar(a.get(k))
+    return out
+
+
+def salveaza(nume, asteptat, nota=None):
+    import store
+    with open(cale(nume, ".json")) as f:
+        meta = json.load(f)
+    meta["asteptat"] = valideaza_asteptat(asteptat, meta)
+    if nota is not None:
+        meta["nota"] = str(nota)[:2000]
+    meta["completat_la"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    store.atomic_write_json(cale(nume, ".json"), meta, indent=1)
+    return meta
+
+
+def sterge(nume):
+    for ext in (".mp4", ".json"):
+        try:
+            os.unlink(cale(nume, ext))
+        except FileNotFoundError:
+            pass
+
+
+def completat(asteptat):
+    return bool(asteptat) and bool(verificari(asteptat, {}))
+
+
+def ultima_rulare(director=BANC_DIR):
+    """Cea mai noua rulare salvata (rezultate/*.json, dupa mtime), cu numele ei; None daca nu e."""
+    fisiere = glob.glob(os.path.join(director, "rezultate", "*.json"))
+    if not fisiere:
+        return None
+    f = max(fisiere, key=os.path.getmtime)
+    try:
+        with open(f) as h:
+            d = json.load(h)
+    except (OSError, ValueError):
+        return None
+    d["nume"] = os.path.basename(f)[:-5]
+    return d
+
+
+def pentru_interfata(director=BANC_DIR):
+    """Clipurile cu asteptarile lor si ce a dat ultima rulare, re-punctate pe asteptarile de ACUM
+    (omul poate completa dupa rulare: scorul vechi n-ar spune nimic)."""
+    rulare = ultima_rulare(director)
+    clipuri, rez = [], {}
+    for nume, meta in lista(director):
+        r = ((rulare or {}).get("clipuri") or {}).get(nume)
+        v = verificari(meta.get("asteptat"), r) if r else []
+        if r:
+            rez[nume] = {"verificari": v}
+        clipuri.append({"nume": nume, **{k: meta.get(k) for k in ("cam", "inceput", "durata", "latime", "linii",
+                                                                   "asteptat", "nota", "completat_la")},
+                        "completat": completat(meta.get("asteptat")),
+                        "rezultat": {k: r.get(k) for k in ("obiecte", "la_final", "treceri", "episoade",
+                                                           "persoane_max", "parcari")} if r else None,
+                        "diferente": [{"cheie": k, "asteptat": a, "obtinut": o} for k, a, o in v if a != o]})
+    return {"clipuri": clipuri, "director": director,
+            "rulare": {"nume": rulare["nume"], "la": rulare.get("la"), "model": rulare.get("model"),
+                       "scor": scor(rez)} if rulare else None}
+
+
+def ruleaza_job(progres, la_proces=None, anulat=lambda: False):
+    """Toata rularea, ca proces separat (scripts/banc.py, prioritate mica): modelul NU se incarca in
+    procesul web. Progresul = clipurile terminate. Intoarce {nume, scor}."""
+    n = len(lista())
+    if not n:
+        raise ValueError("niciun clip in banc")
+    nume = "ui-" + time.strftime("%Y%m%d-%H%M%S")
+    p = subprocess.Popen([sys.executable, os.path.join(ROOT, "scripts", "banc.py"), "ruleaza", "--salveaza", nume],
+                         cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                         env={**os.environ, "PYTHONPATH": f"{ROOT}:{os.path.join(ROOT, 'app')}", "YOLO_VERBOSE": "False"})
+    if la_proces:
+        la_proces(p)
+    gata, ultima = 0, ""
+    for ln in p.stdout:
+        if anulat():
+            p.kill()
+            break
+        ln = ln.strip()
+        if " cadre " in ln:
+            gata += 1
+            progres(min(99, int(gata * 100 / n)), ln.split()[0])
+        elif ln.startswith("scor:"):
+            ultima = ln
+    if p.wait() != 0 and not anulat():
+        raise RuntimeError("rularea bancului a esuat (vezi jurnalul serviciului web)")
+    return {"nume": nume, "scor": ultima}

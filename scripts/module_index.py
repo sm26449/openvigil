@@ -49,7 +49,7 @@ DOMENII = [
      ""),
     ("Antrenare și dataset",
      "antrenare adnotare nesigure routes_ai",
-     "75-adnotare"),
+     "75-adnotare 76-banc"),
     ("Căutare semantică și întrebări",
      "semantic semantic_store semantic_feedback semantic_pg ask search_journal search_time",
      "48-cauta 49-semantic-review"),

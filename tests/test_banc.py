@@ -81,3 +81,51 @@ def test_obiectele_inca_in_cadru_la_final_nu_se_puncteaza():
         la_final = banc.inchide_clip(ct, iz.evenimente, now + 14.0)
         r = banc.rezultat(iz.evenimente)
     assert r["obiecte"] == {"car": 1} and la_final == {"car": 1}
+
+
+def _banc_fals(tmp_path):
+    d = tmp_path / "banc"
+    (d / "rezultate").mkdir(parents=True)
+    meta = {"cam": 14, "inceput": "2026-12-08 08:00:00", "durata": 30, "latime": 640,
+            "linii": [{"name": "Strada", "p1": [0.05, 0.5], "p2": [0.95, 0.5]}], "asteptat": {}}
+    (d / "c1.json").write_text(__import__("json").dumps(meta))
+    (d / "c1.mp4").write_bytes(b"x")
+    return d
+
+
+def test_numele_clipului_nu_iese_din_banc():
+    import pytest
+    for rau in ("../settings", "a/b", "", ".ascuns", "a..b", None):
+        with pytest.raises(ValueError):
+            banc.cale(rau, ".json")
+    assert banc.cale("poarta-zi-1", ".mp4").endswith("poarta-zi-1.mp4")
+
+
+def test_validarea_asteptarilor():
+    import pytest
+    meta = {"linii": [{"name": "Strada"}]}
+    a = banc.valideaza_asteptat({"obiecte": {"car": "2", "person": None}, "treceri": {"Strada": {"intra": 1, "iese": ""}},
+                                 "episoade": 0}, meta)
+    assert a == {"obiecte": {"car": 2}, "treceri": {"Strada": {"intra": 1}}, "episoade": 0,
+                 "persoane_max": None, "parcari": None, "zone": None}
+    for rau in ({"obiecte": {"rachete": 1}}, {"treceri": {"Alta": {"intra": 1}}}, {"episoade": -1},
+                {"episoade": 1.5}, {"obiecte": {"car": [1]}}):
+        with pytest.raises(ValueError):
+            banc.valideaza_asteptat(rau, meta)
+
+
+def test_interfata_repuncteaza_pe_asteptarile_de_acum(tmp_path, monkeypatch):
+    import json
+    import store
+    d = _banc_fals(tmp_path)
+    monkeypatch.setattr(banc, "BANC_DIR", str(d))
+    monkeypatch.setattr(store, "atomic_write_json", lambda p, data, indent=None: open(p, "w").write(json.dumps(data)))
+    (d / "rezultate" / "r1.json").write_text(json.dumps({"la": "x", "clipuri": {"c1": {
+        "obiecte": {"car": 1}, "treceri": {"Strada": {"intra": 1, "iese": 0}}, "episoade": 0, "verificari": []}}}))
+    v = banc.pentru_interfata(str(d))
+    assert v["clipuri"][0]["completat"] is False and v["rulare"]["scor"]["verificari"] == 0
+    banc.salveaza("c1", {"obiecte": {"car": 2}, "treceri": {"Strada": {"intra": 1}}})
+    v = banc.pentru_interfata(str(d))
+    c = v["clipuri"][0]
+    assert c["completat"] and c["diferente"] == [{"cheie": "obiecte.car", "asteptat": 2, "obtinut": 1}]
+    assert v["rulare"]["scor"] == {"verificari": 2, "exacte": 1, "eroare_abs": 1, "clipuri": 1, "clipuri_exacte": 0}

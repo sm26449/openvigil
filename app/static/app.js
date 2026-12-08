@@ -21,6 +21,7 @@ import './js/60-setari.js';
 import './js/65-program.js';
 import './js/70-ai.js';
 import './js/75-adnotare.js';
+import './js/76-banc.js';
 import { loadCameras } from './js/10-live.js';
 import { routeHash } from './js/05-navigare.js';
 import { verificaAbsenta } from './js/40-evenimente.js';

@@ -182,6 +182,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/nesigure.py` | Coada cadrelor „nesigure”: cadrele din data/dataset pe care modelul ACTIV le vede cu incredere intre LO si HI (nici sigur, nici nimic). Ast… |
 | `app/routes_ai.py` | Blueprint: antrenare model (fine-tune local, data/finetune) + Face ID. |
 | `app/static/js/75-adnotare.js` | Adnotare: etichetele datasetului de antrenament (data/finetune), cadru cu cadru |
+| `app/static/js/76-banc.js` | Bancul de proba al urmaririi (AI → Banc de proba): omul vede fiecare clip si scrie ce s-a |
 
 ## Căutare semantică și întrebări
 

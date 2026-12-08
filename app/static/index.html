@@ -346,6 +346,7 @@
     <button class="ainav-item" data-pane="auto">Mașini <small>ce mașini vin?</small></button>
     <button class="ainav-item" data-pane="reguli">Reguli <small>ce se întâmplă și ce facem</small></button>
     <button class="ainav-item" data-pane="adnot">Adnotare <small>învață modelul</small></button>
+    <button class="ainav-item" data-pane="banc">Banc de probă <small>numără corect?</small></button>
     <button class="ainav-item" data-pane="config">Configurare <small>ce pornim, cât de strict</small></button>
   </nav>
   <div class="set-body">
@@ -464,6 +465,58 @@
       </div>
     </div>
     <span class="s-msg" id="ad-msg"></span>
+  </div>
+  <div class="ai-pane hidden" id="aipane-banc">
+    <header class="pane-head">
+      <h2>Banc de probă</h2>
+      <p>Clipuri reale cu ce trebuia să iasă: le vezi, scrii ce s-a întâmplat de fapt, iar bancul trece clipurile prin urmărirea din producție și spune cât de corect a numărat.</p>
+      <p class="hint ai-stare" id="ai-stare-banc"></p>
+    </header>
+    <div class="ad-bar">
+      <label class="inline"><input id="bc-nec" type="checkbox"> doar necompletate</label>
+      <span id="bc-scor" class="hint" aria-live="polite"></span>
+      <button id="bc-ruleaza" class="btn sm" title="Trece toate clipurile prin urmărirea din producție, pe procesor (cam cât durează clipurile)">Rulează bancul</button>
+      <span class="hint ad-keys">Spațiu redă/oprește · ← → 2 secunde · Enter salvează și trece la următorul</span>
+    </div>
+    <div class="ad-body">
+      <aside id="bc-list" class="ad-list" aria-label="Clipurile bancului"></aside>
+      <div class="ad-main">
+        <div class="bc-video">
+          <video id="bc-video" controls muted playsinline preload="metadata"></video>
+          <canvas id="bc-linii" aria-hidden="true"></canvas>
+        </div>
+        <div class="ad-foot">
+          <span id="bc-info" class="hint"></span>
+          <span class="bc-viteza" role="group" aria-label="Viteza de redare">
+            <button data-v="1" class="on">1×</button><button data-v="2">2×</button><button data-v="4">4×</button>
+          </span>
+        </div>
+        <form id="bc-form" class="bc-form" autocomplete="off">
+          <fieldset><legend>Obiecte care au trecut prin cadru</legend>
+            <p class="hint">Câte obiecte distincte au ieșit din cadru în timpul clipului. Nu pune ce stă pe loc tot clipul (o mașină parcată). Gol = nu se punctează.</p>
+            <div id="bc-obiecte" class="bc-grid"></div>
+          </fieldset>
+          <fieldset id="bc-treceri-fs"><legend>Treceri de linie</legend>
+            <p class="hint">Câte au trecut fiecare linie, pe sensuri; săgeata de pe imagine arată sensul „intră”.</p>
+            <div id="bc-treceri" class="bc-grid"></div>
+          </fieldset>
+          <fieldset><legend>Oameni</legend>
+            <div class="bc-grid">
+              <label>Episoade <input type="number" min="0" max="999" data-k="episoade"></label>
+              <label>Cel mult deodată <input type="number" min="0" max="99" data-k="persoane_max"></label>
+            </div>
+          </fieldset>
+          <label class="bc-nota">Notă <textarea id="bc-nota" rows="2" maxlength="2000" placeholder="ce e greu în clipul ăsta (ploaie, două mașini una după alta…)"></textarea></label>
+          <div class="ad-actions">
+            <button type="button" id="bc-sterge" class="link-btn">Șterge clipul</button>
+            <button type="button" id="bc-gol" title="Golește câmpurile: clipul nu se punctează">Golește</button>
+            <button type="submit" id="bc-salveaza" class="btn sm">Salvează și următorul</button>
+          </div>
+        </form>
+        <details class="bc-rez"><summary>Ce a găsit bancul la ultima rulare</summary><div id="bc-rezultat" class="hint"></div></details>
+      </div>
+    </div>
+    <span class="s-msg" id="bc-msg"></span>
   </div>
   <div class="ai-pane hidden" id="aipane-reguli">
     <header class="pane-head">

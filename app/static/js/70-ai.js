@@ -9,6 +9,7 @@ import { MOD_ICO, setHash } from './05-navigare.js';
 import { post } from './10-live.js';
 import { wireClips } from './40-evenimente.js';
 import { SET_LABELS, flash } from './60-setari.js';
+import { loadBanc } from './76-banc.js';
 /* ---------- recunoastere persoane (Face ID) ---------- */
 async function loadFaces() {
   try {
@@ -455,6 +456,7 @@ function incarcaAiPane(pane) {
   else if (pane === 'auto') { loadPlates(); loadTrack(); }
   else if (pane === 'reguli') loadRules();
   else if (pane === 'config') loadAiConfig();
+  else if (pane === 'banc') loadBanc();
   // 'adnot' isi incarca cadrele din controalele proprii (ad-split/ad-nev/ad-cam)
 }
 function aiPaneActiv() {

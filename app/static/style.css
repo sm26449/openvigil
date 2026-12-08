@@ -1238,6 +1238,21 @@ body.no-admin #ph-fix, body.no-admin #quick-links { display: none !important; }
 .ad-legend span.on { outline: 1px solid var(--text); border-radius: 3px; padding: 0 3px; }
 .ad-actions { margin-left: auto; display: flex; gap: 6px; }
 @media (max-width: 800px) { .ad-body { flex-direction: column; } .ad-list { width: auto; max-height: 160px; } }
+/* bancul de proba (AI → Banc de proba): clipul cu liniile desenate peste el + formularul asteptarilor */
+.bc-video { position: relative; background: #000; border-radius: var(--r2); overflow: hidden; }
+.bc-video video { display: block; width: 100%; max-height: 60vh; }
+.bc-video canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bc-viteza { margin-left: auto; display: inline-flex; gap: 2px; }
+.bc-viteza button { padding: 2px 8px; } .bc-viteza button.on { background: var(--accent); color: var(--on-accent); }
+.bc-form { display: flex; flex-direction: column; gap: var(--s2); }
+.bc-form fieldset { border: 1px solid var(--line); border-radius: var(--r2); padding: 6px 10px 10px; margin: 0; }
+.bc-form legend { font-weight: 600; padding: 0 4px; } .bc-form .hint { margin: 0 0 6px; }
+.bc-grid { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.bc-grid label { display: inline-flex; align-items: center; gap: 6px; }
+.bc-grid input { width: 64px; }
+.bc-nota textarea { width: 100%; }
+.ad-row .st-ok { color: var(--ok-hi); } .ad-row .st-rau { color: var(--alarm-text); }
+.bc-rez summary { cursor: pointer; }
 .fc-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 10px;
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r2); }
 .fc-group .fc-g-imgs { display: flex; gap: var(--s1); }
