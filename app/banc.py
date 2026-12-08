@@ -216,13 +216,27 @@ def ruleaza_clip(cale, meta, model, clase, device, pas=None):
             for obj in ct.expire(now):
                 ct._emit(obj)
             n += 1
-        # sfarsitul clipului: obiectele raman „pierdute” LOST_TTL, episodul se inchide dupa GAP
-        for dt in (track.LOST_TTL + 0.1, track.LOST_TTL + episoade.GAP + 1):
-            for obj in ct.expire(now + dt):
-                ct._emit(obj)
+        la_final = inchide_clip(ct, iz.evenimente, now)
         out = rezultat(iz.evenimente)
+        out["la_final"] = la_final
         out.update(cadre=n, secunde=round(time.time() - t_start, 1))
         return out
+
+
+def inchide_clip(ct, evenimente, now):
+    """Sfarsitul clipului: ce inca era in cadru se inchide fortat (episodul, dupa GAP). Obiectele
+    astea NU se puncteaza: clipul le-a taiat povestea — o masina parcata de ore, pe care productia o
+    stie parcata, aici ar parea un obiect nou in fiecare clip. Le scoate din `evenimente` si intoarce
+    {eticheta: n} pentru ele."""
+    import episoade
+    import track
+    inainte = len(evenimente)
+    for dt in (track.LOST_TTL + 0.1, track.LOST_TTL + episoade.GAP + 1):
+        for obj in ct.expire(now + dt):
+            ct._emit(obj)
+    la_final = [e for e in evenimente[inainte:] if e[0] == "obiect"]
+    evenimente[inainte:] = [e for e in evenimente[inainte:] if e[0] != "obiect"]
+    return dict(collections.Counter(d.get("eticheta") for _, _, d in la_final))
 
 
 # ---------------------------------------------------------------- scor

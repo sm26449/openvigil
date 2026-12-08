@@ -36,6 +36,10 @@ zonele camerei de acum. Ce trebuie să iasă se completează de om, după ce ved
 }
 ```
 
+`obiecte` = obiectele care au **ieșit** din cadru în timpul clipului. Ce mai era în cadru la final
+(o mașină parcată, cineva care încă stă) apare separat, la `la_final`, și nu se punctează: clipul i-a
+tăiat povestea, iar producția (care o urmărește de ore) o știe parcată.
+
 Se punctează doar ce e completat (`null` sau lipsă = nepunctat; se mai pot cere `persoane_max`,
 `parcari`, `zone`). `ruleaza` dă tabelul pe clipuri, scorul (verificări exacte, eroarea absolută,
 clipuri fără nicio diferență) și, cu `--compara`, doar ce s-a schimbat față de o rulare anterioară,

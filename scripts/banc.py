@@ -58,7 +58,7 @@ def cmd_ruleaza(a):
         r["verificari"] = banc.verificari(meta.get("asteptat"), r)
         rez[nume] = r
         rele = [f"{k} {o}≠{x}" for k, x, o in r["verificari"] if x != o]
-        print(f"{nume:28} {r['cadre']:4} cadre {r['secunde']:6.1f} s  obiecte {r['obiecte']}  treceri {r['treceri']}  "
+        print(f"{nume:28} {r['cadre']:4} cadre {r['secunde']:6.1f} s  obiecte {r['obiecte']}  la final {r.get('la_final') or {}}  treceri {r['treceri']}  "
               f"episoade {r['episoade']}  " + ("OK" if not rele else "DIFERA: " + "; ".join(rele)), flush=True)
     s = banc.scor(rez)
     print(f"\nscor: {s['exacte']}/{s['verificari']} verificari exacte, eroare absoluta {s['eroare_abs']}, "

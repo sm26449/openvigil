@@ -63,3 +63,21 @@ def test_segmente_intre():
     f = [(0, "a", "a"), (300, "b", "b"), (600, "c", "c")]
     assert [x[1] for x in banc.segmente_intre(f, 290, 350, 300)] == ["a", "b"]
     assert banc.segmente_intre(f, 1000, 1100, 300) == []
+
+
+def test_obiectele_inca_in_cadru_la_final_nu_se_puncteaza():
+    import ai_track
+    with banc.Izolare() as iz:
+        ct = ai_track.CamTrack(9, lambda tip, c, d: iz.evenimente.append((tip, c, d)))
+        ct._wh = (640, 480)
+        now = 1_000_000.0
+        for i in range(8):     # masina 1 iese din cadru la jumatate; masina 2 sta pana la final
+            dets = [(2, "car", 300, 200, (0.4, 0.3, 0.2, 0.2))]
+            if i < 4:
+                dets.append((1, "car", 50 + 40 * i, 400, (0.1, 0.7, 0.2, 0.2)))
+            ct.update(dets, now + i * 2.0)
+            for obj in ct.expire(now + i * 2.0):
+                ct._emit(obj)
+        la_final = banc.inchide_clip(ct, iz.evenimente, now + 14.0)
+        r = banc.rezultat(iz.evenimente)
+    assert r["obiecte"] == {"car": 1} and la_final == {"car": 1}
