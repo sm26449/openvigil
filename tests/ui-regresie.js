@@ -837,6 +837,57 @@ async function scenW(browser) {
 // ---- AX: accesibilitate automata (axe-core) pe ecranele principale, desktop si telefon ----
 const AXE_SRC = require('fs').readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AX_ECRANE = ['#live', '#ev/inc', '#ev/jurnal', '#ev/poze', '#pb', '#ai/pers', '#ai/reguli', '#cams', '#set/stare', '#set/notif', '#set/sistem', '#set/utilizatori'];
+// Bancul de proba (AI → Banc de proba): lista, campurile din liniile clipului, ce trimite salvarea
+// si trecerea la urmatorul necompletat; pe telefon, fara depasire pe orizontala
+const BANC = () => {
+  let salvat = null;
+  const clip = (nume, over = {}) => ({ nume, cam: 14, inceput: '2026-12-08 08:00:00', durata: 30, latime: 640,
+    linii: [{ name: 'Strada', p1: [0.05, 0.5], p2: [0.95, 0.5] }], asteptat: {}, nota: '', completat: false,
+    rezultat: null, diferente: [], ...over });
+  return {
+    '/api/banc': () => ({ director: '/x', rulare: { nume: 'r', la: '2026-12-08 18:00:00', scor: { verificari: 0, exacte: 0, eroare_abs: 0, clipuri: 0, clipuri_exacte: 0 } },
+      clipuri: [clip('a-completat', { completat: true, asteptat: { obiecte: { car: 1 } } }), clip('b-gol'), clip('c-gol')]
+        .map((c) => (salvat && c.nume === 'b-gol' ? { ...c, completat: true, asteptat: salvat } : c)) }),
+    '/api/banc/clip/b-gol': ({ body }) => { salvat = body.asteptat; return { ok: true, asteptat: body.asteptat, completat: true }; },
+  };
+};
+async function scenBC(browser) {
+  console.log('\n== BC. Bancul de proba: completarea asteptarilor ==');
+  for (const [nume, viewport, mobile] of [['desktop', null, false], ['telefon', { width: 390, height: 844 }, true]]) {
+    const app = await openApp(browser, { api: BANC(), viewport, mobile });
+    const { page, calls } = app;
+    try {
+      // pe telefon tabul AI sta in foaia de navigare: intram prin adresa, ca dintr-o legatura primita
+      if (mobile) await page.evaluate(() => { location.hash = '#ai/banc'; });
+      else { await page.click('#tab-ai'); await page.click('.ainav-item[data-pane="banc"]'); }
+      await page.waitForSelector('#bc-list .ad-row', { timeout: 5000 });
+      const randuri = await page.locator('#bc-list .ad-row').count();
+      randuri === 3 ? ok(`${nume}: lista are cele 3 clipuri`) : bad(`BC ${nume}`, `${randuri} randuri in lista`);
+      const activ = (await page.locator('#bc-list .ad-row.on').textContent() || '').trim();
+      activ.startsWith('b-gol') ? ok(`${nume}: porneste pe primul clip necompletat`) : bad(`BC ${nume}`, `clipul activ: ${activ}`);
+      const trec = await page.locator('#bc-treceri input').count();
+      trec === 2 ? ok(`${nume}: campuri intra/iese pentru linia clipului`) : bad(`BC ${nume}`, `${trec} campuri de trecere`);
+      if (mobile) {
+        const lat = await page.evaluate(() => document.documentElement.scrollWidth);
+        lat <= 392 ? ok(`telefon: fara depasire pe orizontala (${lat}px)`) : bad('BC telefon', `pagina are ${lat}px latime`);
+        continue;
+      }
+      await page.fill('#bc-obiecte input[data-k="obiecte.car"]', '2');
+      await page.fill('#bc-treceri input[data-k="treceri.Strada.intra"]', '1');
+      await page.fill('#bc-form input[data-k="episoade"]', '0');
+      await page.press('#bc-form input[data-k="episoade"]', 'Enter');
+      const c = await waitForCall(calls, '/api/banc/clip/b-gol', 'POST', 4000);
+      const a = c && c.body && c.body.asteptat;
+      a && a.obiecte.car === 2 && a.obiecte.person === null && a.treceri.Strada.intra === 1 && a.treceri.Strada.iese === null && a.episoade === 0
+        ? ok('salvarea trimite exact ce s-a completat (gol = null)')
+        : bad('BC', `corp trimis: ${JSON.stringify(c && c.body)}`);
+      await page.waitForFunction(() => (document.querySelector('#bc-list .ad-row.on') || {}).textContent?.trim().startsWith('c-gol'), null, { timeout: 4000 })
+        .then(() => ok('dupa salvare trece la urmatorul necompletat'), () => bad('BC', 'nu a trecut la c-gol'));
+      app.errors.length ? bad('BC', `erori de consola: ${app.errors.slice(0, 2).join(' | ')}`) : ok('fara erori de consola');
+    } finally { await app.close(); }
+  }
+}
+
 async function scenAX(browser) {
   console.log('\n== AX. Accesibilitate (axe-core, WCAG 2.1 AA) pe ecranele principale ==');
   for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }], ['culcat', { viewport: { width: 844, height: 390 }, mobile: true }]]) {
@@ -888,7 +939,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenW, scenNV, scenUG, scenPR, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenW, scenNV, scenUG, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }
