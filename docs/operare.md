@@ -143,6 +143,23 @@ Secretele instalației nu sunt în `.env`, ci în `DATA_DIR`: parolele camerelor
 (`settings.json`, `ai_token`), cheia copiilor (`backup_key`), cheile push. Pornirea:
 `sudo ./install.sh` (ia `.env`-ul existent), apoi verifici `/healthz` și că apar segmente noi.
 
+## Sănătatea hardware-ului (memorie, temperaturi, discuri)
+
+Centrul de sănătate (cardul „Hardware”) și alertele `nvr_gazda` citesc direct din container erorile
+de memorie ECC, memoria scoasă din uz de nucleu și temperaturile (procesor, NVMe, placă video).
+Starea SMART a discurilor cere root pe gazdă: un timer o scrie o dată pe oră în `DATA_DIR`:
+
+```bash
+sudo apt install smartmontools
+sudo cp scripts/gazda_smart.py /usr/local/sbin/openvigil-smart
+# unitate oneshot + timer orar (exemplu):
+#   ExecStart=/usr/bin/python3 /usr/local/sbin/openvigil-smart <DATA_DIR>/gazda_smart.json --uid <PUID>
+```
+
+Scriptul găsește și discurile din spatele unui controler RAID (`/dev/sgN`), sare volumele logice și
+scrie, pe disc, testul de sănătate, sectoarele realocate / în așteptare / necorectabile și
+temperatura. Fără el, cardul nu are rândul SMART, iar restul merge.
+
 ## Porturi și acces
 
 | Port | Serviciu | Expus în LAN? |

@@ -687,6 +687,10 @@ def _watchdog():
             # watchdog-ul care moare tacut = exact defectiunea pe care o pazeste
             logare.info(f"[notify] watchdog: {str(e)[:80]}")
         try:
+            _check_gazda()
+        except Exception as e:
+            logare.info(f"[notify] sanatatea gazdei: {str(e)[:80]}")
+        try:
             _watchdog_camere()
         except Exception as e:
             # o configurare ilizibila (drepturi, camera fara id) nu are voie sa opreasca firul:
@@ -695,6 +699,19 @@ def _watchdog():
         global WATCHDOG_ULTIMA
         WATCHDOG_ULTIMA = time.time()
         time.sleep(60)
+
+
+_gazda_la = 0.0
+
+
+def _check_gazda():
+    """Memoria ECC, temperaturile, SMART si varsta copiei (gazda.py), o data la 5 minute."""
+    global _gazda_la
+    if time.time() - _gazda_la < 300:
+        return
+    _gazda_la = time.time()
+    import gazda
+    gazda.verifica_si_anunta()
 
 
 WATCHDOG_ULTIMA = 0.0     # ultima iteratie incheiata a firului cam-watchdog (/healthz)

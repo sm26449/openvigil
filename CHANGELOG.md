@@ -5,6 +5,16 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 
 ## [Unreleased]
 
+### Adăugat
+- **Sănătatea hardware-ului gazdei.** OpenVigil citește acum din container erorile de memorie ECC,
+  memoria pe care nucleul a scos-o din uz și temperaturile (procesor, NVMe, placă video), iar un
+  timer pe gazdă scrie starea SMART a discurilor, inclusiv a celor din spatele unui controler RAID
+  (`scripts/gazda_smart.py`). Le arată în Centrul de sănătate (cardul „Hardware”) și le anunță
+  prin alerta nouă `nvr_gazda`: erori necorectabile imediat, erori corectate și memorie scoasă din
+  uz la creștere (cel mult o dată pe zi), temperaturi peste prag 15 minute, fiecare înrăutățire
+  SMART. O copie de siguranță reușită mai veche de 36 de ore deschide și ea o alertă. Un modul de
+  memorie defect strânsese miliarde de erori corectate înainte să-l observe cineva.
+
 ## [2.2.1] — 2026-11-30
 
 Pregătirea pentru mașini mai mici (6 nuclee, 32 GB): copia de noapte fără vârfuri de memorie,

@@ -1222,6 +1222,34 @@ function hcSistem(s) {
   return html`<section class="hc-card"><h3>${t('Server')}</h3>${bits}</section>`;
 }
 
+// Hardware-ul gazdei (gazda.py): memoria ECC, temperaturile, SMART. Un modul de memorie care cedeaza
+// da semne cu saptamani inainte; aici se vad fara sa le caute cineva in /sys.
+function hcGazda(g) {
+  if (!g) return '';
+  const bits = [];
+  const e = g.ecc, kb = g.memorie_scoasa_kb;
+  if (e || kb != null) {
+    const rau = (e && e.ue > 0) || kb > 0;
+    const parti = [];
+    if (e) parti.push(e.ue > 0 ? t('{n} erori NECORECTABILE', { n: e.ue }) : e.ce > 0 ? t('{n} erori corectate', { n: e.ce.toLocaleString(LIMBA) }) : t('fără erori'));
+    if (kb > 0) parti.push(t('{mb} MB scoși din uz', { mb: Math.round(kb / 1024) }));
+    if (e && rau && e.module.length) parti.push(e.module.map((m) => m.eticheta).join(', '));
+    bits.push(hcRand(t('Memorie (ECC)'), parti.join(' · '), rau));
+  }
+  for (const tmp of g.temperaturi || []) {
+    const nume = { cpu: t('Procesor'), nvme: t('Disc NVMe'), gpu: t('Placă video'), disc: t('Disc') }[tmp.fel] || tmp.senzor;
+    bits.push(hcRand(t('Temperatură: {n}', { n: nume }), Math.round(tmp.c) + ' °C', tmp.c >= tmp.prag));
+  }
+  const sm = g.smart;
+  if (sm) {
+    const rele = (sm.discuri || []).filter((d) => d.ok === false || d.realocate > 0 || d.in_asteptare > 0 || d.necorectabile > 0);
+    bits.push(hcRand(t('Discuri (SMART)'), sm.vechi ? t('raport vechi — verifică timer-ul de pe gazdă')
+      : rele.length ? rele.map((d) => d.disc).join(', ') : t('{n} discuri în regulă', { n: (sm.discuri || []).length }), sm.vechi || rele.length > 0));
+  }
+  if (!bits.length) return '';
+  return html`<section class="hc-card"><h3>${t('Hardware')}</h3>${bits}</section>`;
+}
+
 function hcCanale(n) {
   const canale = [];
   if (n.telegram) canale.push('Telegram');
@@ -1326,7 +1354,7 @@ async function renderSanatate() {
   body.replaceChildren();
   const wrap = document.createElement('div');
   wrap.className = 'hc-wrap';
-  wrap.innerHTML = html`${hcSistem(sis)}${hcCanale(sis.notificari || {})}${hcAi(sis.ai)}${hcNvr(sis.nvr)}${hcCamere(cont, sab, Array.isArray(pulse) ? pulse : [])}`;
+  wrap.innerHTML = html`${hcSistem(sis)}${hcGazda(sis.gazda)}${hcCanale(sis.notificari || {})}${hcAi(sis.ai)}${hcNvr(sis.nvr)}${hcCamere(cont, sab, Array.isArray(pulse) ? pulse : [])}`;
   body.appendChild(wrap);
   const fr = $('#health-fresh');
   if (fr) fr.textContent = t('actualizat {ora}', { ora: new Date().toLocaleTimeString(LIMBA) });

@@ -43,6 +43,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/routes_jobs.py` | Blueprint: coada de joburi — stare, lista, descarcarea rezultatului, anulare. |
 | `app/routes_system.py` | Blueprint: stare & configurare sistem — monitorizare, spatiu, setari, unelte. |
 | `app/prioritate.py` | Lucrul greu la cerere (export, clipuri, time-lapse, antrenare) cu prioritate scazuta si plafon de fire, ca sa nu fure procesorul de la urma… |
+| `app/gazda.py` | Sanatatea gazdei vazuta din container: erorile de memorie ECC si memoria scoasa din uz, temperaturile (procesor, discuri NVMe, placa video)… |
 | `app/static/js/00-core.js` | Nucleu: importuri, html``, toast, sesiunea (ME), coada de joburi |
 | `app/static/js/05-navigare.js` | Navigare: taburi, rutare pe hash, taste globale, modul acasa/plecat/noapte, pulsul si legaturile din antet |
 | `app/static/js/state.js` | Starea partajata intre ecrane: variabilele scrise din mai multe module (ES nu lasa un modul |

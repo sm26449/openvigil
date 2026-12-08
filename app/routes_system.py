@@ -412,6 +412,8 @@ def api_system():
     if caps:
         st["ai"]["metrici"] = ai_client.metrici()   # cine munceste si cat de repede
         st["ai"]["urmarire"] = urmarire_rezumat(ai_client.health())
+    import gazda
+    st["gazda"] = gazda.stare_memorata()     # memoria ECC, temperaturi, SMART (Centrul de sanatate)
     import server
     # codarea video pe placa: None = nicio placa NVIDIA vizibila (instalare fara GPU, nu o defectiune)
     st["ai"]["video_gpu"] = server.HW if server.GPU_PREZENT else None
