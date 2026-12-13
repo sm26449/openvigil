@@ -59,7 +59,7 @@ def cmd_ruleaza(a):
     rez = {}
     for nume, meta in clipuri:
         r = banc.ruleaza_clip(os.path.join(banc.BANC_DIR, nume + ".mp4"), meta, model, clase, device, a.pas,
-                              a.conf, bt)
+                              a.conf, bt, a.tampon)
         r["verificari"] = banc.verificari(meta.get("asteptat"), r)
         rez[nume] = r
         rele = [f"{k} {o}≠{x}" for k, x, o in r["verificari"] if x != o]
@@ -70,7 +70,8 @@ def cmd_ruleaza(a):
           f"{s['clipuri_exacte']}/{s['clipuri']} clipuri fara nicio diferenta")
     import detect
     rulare = {"la": time.strftime("%Y-%m-%d %H:%M:%S"), "model": detect.amprenta(), "pas": a.pas,
-              "varianta": {"conf": a.conf, "bytetrack": bt} if a.conf or bt else None,
+              "varianta": {"conf": a.conf, "bytetrack": bt, "tampon": a.tampon}
+              if a.conf or bt or a.tampon is not None else None,
               "device": device, "scor": s, "clipuri": rez}
     nume = a.salveaza or time.strftime("%Y%m%d-%H%M%S")
     with open(os.path.join(_rezultate_dir(), nume + ".json"), "w") as f:
@@ -102,6 +103,7 @@ def main():
     r.add_argument("--pas", type=float, default=None, help="secunde intre cadre (implicit cadenta buclei)")
     r.add_argument("--gpu", action="store_true", help="pe placa (doar daca are memorie libera)")
     r.add_argument("--conf", type=float, help="varianta: pragul detectorului (productia: track.CONF)")
+    r.add_argument("--tampon", type=float, help="varianta: chenare largite la potrivire (productia: setarea track_tampon)")
     r.add_argument("--bt", nargs="*", metavar="CHEIE=VALOARE", help="varianta: parametri ByteTrack (ex. match_thresh=0.9)")
     r.add_argument("--fire", type=int, default=4, help="fire de procesor pentru model")
     r.add_argument("--salveaza")

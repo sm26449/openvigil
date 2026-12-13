@@ -137,3 +137,38 @@ def test_tracker_varianta_respinge_parametri_necunoscuti():
     assert t.args.match_thresh == 0.95
     with pytest.raises(ValueError):
         banc.tracker({"nu_exista": 1})
+
+
+def test_tamponul_leaga_o_masina_rapida_pe_care_bytetrack_simplu_o_pierde():
+    """Chenarele unei masini care vine spre camera la ~2,5 cadre/s (masurate pe clipul real): suprapunere
+    0,28 → 0,07 intre cadre. Ca in clip, in cadru sta si o masina parcata (id 1, activata din primul
+    cadru). ByteTrack simplu nu da niciodata un id celei care trece; cu tamponul, ii da unul."""
+    import numpy as np
+    import ai_track
+    from ultralytics.utils import IterableSimpleNamespace
+
+    class Cutii:
+        def __init__(self, lista):
+            self.xyxy = np.array(lista, dtype=np.float32)
+            self.conf = np.full(len(lista), 0.9, dtype=np.float32)
+            self.cls = np.full(len(lista), 2.0, dtype=np.float32)
+            self.xywh = np.array([[(a + c) / 2, (b + d) / 2, c - a, d - b] for a, b, c, d in lista], dtype=np.float32)
+        def __len__(self):
+            return len(self.xyxy)
+        def __getitem__(self, i):
+            sub = Cutii.__new__(Cutii)
+            sub.xyxy, sub.conf, sub.cls, sub.xywh = self.xyxy[i], self.conf[i], self.cls[i], self.xywh[i]
+            return sub
+    parcata = [63, 144, 159, 221]
+    trece = [[352, 87, 377, 109], [358, 94, 387, 119], [364, 103, 399, 133], [373, 116, 418, 156],
+             [387, 134, 447, 188], [407, 164, 490, 251], [441, 220, 559, 354]]
+    args = IterableSimpleNamespace(**dict(vars(ai_track._tracker_args())))
+    for tampon, cu_masina in ((0.0, False), (0.5, True)):
+        t = ai_track.tracker_cu_tampon(args, tampon)
+        t.update(Cutii([parcata]), None)
+        ids = set()
+        for b in trece:
+            for row in t.update(Cutii([parcata, b]), None):
+                ids.add(int(row[4]))
+        assert (len(ids - {1}) == 1) == cu_masina, (tampon, ids)
+    assert ai_track.largeste([10, 10, 20, 30], 0.5) == [5.0, 0.0, 25.0, 40.0]

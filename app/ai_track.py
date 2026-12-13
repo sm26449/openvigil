@@ -166,9 +166,40 @@ def _tracker_args():
     return _bt_args
 
 
-def _fresh_tracker():
+def largeste(box, tampon):
+    """Pur: chenarul xyxy largit cu `tampon` din latime/inaltime pe fiecare parte (buffered IoU)."""
+    x1, y1, x2, y2 = (float(v) for v in box[:4])
+    w, h = x2 - x1, y2 - y1
+    return [x1 - tampon * w, y1 - tampon * h, x2 + tampon * w, y2 + tampon * h]
+
+
+def tracker_cu_tampon(args, tampon=0.0):
+    """ByteTracker care potriveste chenarele LARGITE (buffered IoU, ca trackerul C-BIoU). De ce: la
+    cadenta buclei (~2,5 cadre/s) o masina care vine spre camera se muta si creste mult intre doua
+    cadre; chenarele ei se suprapun 0,1-0,3, iar ByteTrack cere peste 0,3 (prag fix in ultralytics)
+    ca sa confirme un obiect nou -> masina nu primea niciodata un id (bancul, 13 dec 2026: 0 din 22).
+    tampon=0 = ByteTracker-ul neschimbat."""
+    import numpy as np
     from ultralytics.trackers.byte_tracker import BYTETracker
-    return BYTETracker(_tracker_args())
+    from ultralytics.trackers.utils import matching
+
+    class _BYTETrackerTampon(BYTETracker):
+        def get_dists(self, tracks, detections):
+            if not tampon:
+                return super().get_dists(tracks, detections)
+            # ndarray: iou_distance recunoaste chenarele brute doar asa (altfel le ia drept STrack)
+            a = [np.asarray(largeste(t.xyxy, tampon), dtype=np.float32) for t in tracks]
+            b = [np.asarray(largeste(d.xyxy, tampon), dtype=np.float32) for d in detections]
+            dists = matching.iou_distance(a, b)
+            if self.args.fuse_score:
+                dists = matching.fuse_score(dists, detections)
+            return dists
+
+    return _BYTETrackerTampon(args)
+
+
+def _fresh_tracker():
+    return tracker_cu_tampon(_tracker_args(), float(settings.get("track_tampon") or 0))
 
 
 class CamTrack(track.Tracker):

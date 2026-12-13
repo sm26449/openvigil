@@ -198,22 +198,24 @@ def incarca_model(gpu=False):
     return m, clase, ("cuda:0" if gpu else "cpu")
 
 
-def tracker(bt=None):
+def tracker(bt=None, tampon=None):
     """ByteTracker-ul productiei (ai_track._fresh_tracker), sau unul cu parametrii schimbati pentru o
-    varianta de proba (`bt` = {match_thresh: 0.9, ...}; cheile trebuie sa existe in bytetrack.yaml)."""
+    varianta de proba (`bt` = {match_thresh: 0.9, ...}, chei din bytetrack.yaml; `tampon` = chenare
+    largite, vezi ai_track.tracker_cu_tampon)."""
     import ai_track
-    if not bt:
+    if not bt and tampon is None:
         return ai_track._fresh_tracker()
-    from ultralytics.trackers.byte_tracker import BYTETracker
     from ultralytics.utils import IterableSimpleNamespace
     baza = dict(vars(ai_track._tracker_args()))
-    necunoscute = set(bt) - set(baza)
+    necunoscute = set(bt or {}) - set(baza)
     if necunoscute:
         raise ValueError(f"parametri ByteTrack necunoscuti: {sorted(necunoscute)}")
-    return BYTETracker(IterableSimpleNamespace(**{**baza, **bt}))
+    import settings
+    t = float(settings.get("track_tampon") or 0) if tampon is None else float(tampon)
+    return ai_track.tracker_cu_tampon(IterableSimpleNamespace(**{**baza, **(bt or {})}), t)
 
 
-def ruleaza_clip(cale, meta, model, clase, device, pas=None, conf=None, bt=None):
+def ruleaza_clip(cale, meta, model, clase, device, pas=None, conf=None, bt=None, tampon=None):
     """Un clip prin bucla de productie (fara fire): model -> ByteTrack -> CamTrack -> episoade.
     `conf` / `bt` = o varianta de proba (pragul detectorului / parametrii ByteTrack); implicit, productia."""
     import ai_track
@@ -223,7 +225,7 @@ def ruleaza_clip(cale, meta, model, clase, device, pas=None, conf=None, bt=None)
     cam = int(meta["cam"])
     t0 = float(meta.get("inceput_epoch") or time.time())
     with Izolare({cam: meta.get("linii") or []}, {cam: meta.get("zone") or []}) as iz:
-        bt = tracker(bt)
+        bt = tracker(bt, tampon)
         ct = ai_track.CamTrack(cam, lambda tip, c, date: iz.evenimente.append((tip, c, date)))
         now, n, t_start = t0, 0, time.time()
         for sec, frame in cadre(cale, meta.get("latime") or LATIME_IMPLICITA, pas):
