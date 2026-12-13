@@ -198,8 +198,24 @@ def incarca_model(gpu=False):
     return m, clase, ("cuda:0" if gpu else "cpu")
 
 
-def ruleaza_clip(cale, meta, model, clase, device, pas=None):
-    """Un clip prin bucla de productie (fara fire): model -> ByteTrack -> CamTrack -> episoade."""
+def tracker(bt=None):
+    """ByteTracker-ul productiei (ai_track._fresh_tracker), sau unul cu parametrii schimbati pentru o
+    varianta de proba (`bt` = {match_thresh: 0.9, ...}; cheile trebuie sa existe in bytetrack.yaml)."""
+    import ai_track
+    if not bt:
+        return ai_track._fresh_tracker()
+    from ultralytics.trackers.byte_tracker import BYTETracker
+    from ultralytics.utils import IterableSimpleNamespace
+    baza = dict(vars(ai_track._tracker_args()))
+    necunoscute = set(bt) - set(baza)
+    if necunoscute:
+        raise ValueError(f"parametri ByteTrack necunoscuti: {sorted(necunoscute)}")
+    return BYTETracker(IterableSimpleNamespace(**{**baza, **bt}))
+
+
+def ruleaza_clip(cale, meta, model, clase, device, pas=None, conf=None, bt=None):
+    """Un clip prin bucla de productie (fara fire): model -> ByteTrack -> CamTrack -> episoade.
+    `conf` / `bt` = o varianta de proba (pragul detectorului / parametrii ByteTrack); implicit, productia."""
     import ai_track
     import episoade
     import track
@@ -207,12 +223,12 @@ def ruleaza_clip(cale, meta, model, clase, device, pas=None):
     cam = int(meta["cam"])
     t0 = float(meta.get("inceput_epoch") or time.time())
     with Izolare({cam: meta.get("linii") or []}, {cam: meta.get("zone") or []}) as iz:
-        bt = ai_track._fresh_tracker()
+        bt = tracker(bt)
         ct = ai_track.CamTrack(cam, lambda tip, c, date: iz.evenimente.append((tip, c, date)))
         now, n, t_start = t0, 0, time.time()
         for sec, frame in cadre(cale, meta.get("latime") or LATIME_IMPLICITA, pas):
             now = t0 + sec
-            res = model.predict([frame], imgsz=640, conf=ai_track.CONF, classes=list(clase), verbose=False,
+            res = model.predict([frame], imgsz=640, conf=conf or ai_track.CONF, classes=list(clase), verbose=False,
                                 device=device, quantize=ai_track._fp16() if device != "cpu" else None)[0]
             ct._wh = (frame.shape[1], frame.shape[0])
             tracked = bt.update(res.boxes.cpu(), frame)

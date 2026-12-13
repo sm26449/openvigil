@@ -129,3 +129,11 @@ def test_interfata_repuncteaza_pe_asteptarile_de_acum(tmp_path, monkeypatch):
     c = v["clipuri"][0]
     assert c["completat"] and c["diferente"] == [{"cheie": "obiecte.car", "asteptat": 2, "obtinut": 1}]
     assert v["rulare"]["scor"] == {"verificari": 2, "exacte": 1, "eroare_abs": 1, "clipuri": 1, "clipuri_exacte": 0}
+
+
+def test_tracker_varianta_respinge_parametri_necunoscuti():
+    import pytest
+    t = banc.tracker({"match_thresh": 0.95})
+    assert t.args.match_thresh == 0.95
+    with pytest.raises(ValueError):
+        banc.tracker({"nu_exista": 1})
