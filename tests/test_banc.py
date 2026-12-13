@@ -172,3 +172,11 @@ def test_tamponul_leaga_o_masina_rapida_pe_care_bytetrack_simplu_o_pierde():
                 ids.add(int(row[4]))
         assert (len(ids - {1}) == 1) == cu_masina, (tampon, ids)
     assert ai_track.largeste([10, 10, 20, 30], 0.5) == [5.0, 0.0, 25.0, 40.0]
+
+
+def test_rularea_veche_se_repuncteaza_pe_asteptarile_de_acum():
+    vechi = {"clipuri": {"a": {"obiecte": {}, "treceri": {}, "verificari": []}}}
+    r = banc.repuncteaza(vechi, {"a": {"obiecte": {"car": 2}}})
+    assert r["clipuri"]["a"]["verificari"] == [("obiecte.car", 2, 0)] and r["scor"]["eroare_abs"] == 2
+    nou = {"clipuri": {"a": {"verificari": [("obiecte.car", 2, 2)]}}}
+    assert banc.compara(r, nou) == [("a", "obiecte.car", 2, 0, 2)]

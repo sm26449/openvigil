@@ -291,8 +291,16 @@ def scor(rezultate):
                                   and all(a == o for _, a, o in r["verificari"]))}
 
 
+def repuncteaza(rulare, asteptari):
+    """Pur: o rulare salvata, punctata pe asteptarile de ACUM ({clip: asteptat}) — o rulare veche putea
+    fi facuta inainte ca omul sa completeze clipurile (atunci nu avea nicio verificare)."""
+    clipuri = {c: {**r, "verificari": verificari(asteptari.get(c), r)} for c, r in (rulare.get("clipuri") or {}).items()}
+    return {**rulare, "clipuri": clipuri, "scor": scor(clipuri)}
+
+
 def compara(vechi, nou):
-    """Pur: doua rulari salvate -> [(clip, cheie, asteptat, obtinut_vechi, obtinut_nou)] doar ce s-a schimbat."""
+    """Pur: doua rulari (punctate pe aceleasi asteptari, vezi `repuncteaza`) -> [(clip, cheie, asteptat,
+    obtinut_vechi, obtinut_nou)], doar ce s-a schimbat."""
     out = []
     for clip, r in sorted(nou.get("clipuri", {}).items()):
         inainte = {k: o for k, _, o in (vechi.get("clipuri", {}).get(clip) or {}).get("verificari", [])}

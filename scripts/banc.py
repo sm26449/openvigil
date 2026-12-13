@@ -79,7 +79,7 @@ def cmd_ruleaza(a):
     print(f"rularea: rezultate/{nume}.json")
     if a.compara:
         with open(os.path.join(_rezultate_dir(), a.compara + ".json")) as f:
-            vechi = json.load(f)
+            vechi = banc.repuncteaza(json.load(f), {n: m.get("asteptat") for n, m in clipuri})
         dif = banc.compara(vechi, rulare)
         print(f"\nfata de {a.compara} (scor {vechi['scor']['exacte']}/{vechi['scor']['verificari']}): "
               + ("nimic schimbat" if not dif else f"{len(dif)} schimbari"))
