@@ -53,3 +53,10 @@ def test_codecul_se_reciteste_la_segment_nou(monkeypatch):
     assert record.video_codec(9) == "h264"
     _segmente(monkeypatch, 1000, 1300, 1600)
     assert record.video_codec(9) == "hevc"
+
+
+def test_segmentele_taiate_la_cadru_cheie_nu_sunt_goluri(monkeypatch):
+    # lungimi reale 295/309/291 s: continuu, fara nicio masurare cu ffprobe
+    _segmente(monkeypatch, 1000, 1295, 1604, 1895)
+    monkeypatch.setattr(record, "_durata", lambda p: (_ for _ in ()).throw(AssertionError("nu se masoara")))
+    assert record.harta_redare(1, 1100) == [(0.0, 1100)]

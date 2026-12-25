@@ -13,6 +13,7 @@ exacta in interiorul unui segment).
 """
 import calendar
 import collections
+import concurrent.futures
 import errno
 import os
 import re
@@ -514,7 +515,7 @@ def _durata(cale):
     return _durate[cale]
 
 
-SONDE_MAX = 20     # cate segmente scurte masuram la o pornire a redarii
+SONDE_MAX = 60     # cate segmente scurte masuram la o pornire a redarii
 
 
 def harta_redare(cam_id, start_ts, end_ts=None):
@@ -523,16 +524,23 @@ def harta_redare(cam_id, start_ts, end_ts=None):
     fisierele cap la cap, deci fara harta cursorul ramanea in urma cu durata golurilor sarite."""
     sel = [(t, p) for t, p, _ in _files(cam_id) if t + SEGMENT > start_ts
            and (end_ts is None or t < end_ts)]
-    out, material, sonde = [], 0.0, 0
+    # taierea se face la cadru-cheie, deci un segment continuu are 285–315 s, nu fix 300; se masoara
+    # doar cele dinaintea unui gol, mai multe odata: redarea asteapta raspunsul
+    pana = [(sel[i + 1][0] - t if i + 1 < len(sel) else SEGMENT) for i, (t, _) in enumerate(sel)]
+    taiate = [p for (_, p), d in zip(sel, pana) if abs(d - SEGMENT) > GOL_MIN][:SONDE_MAX]
+    masurate = {}
+    if taiate:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            masurate = dict(zip(taiate, ex.map(_durata, taiate)))
+    out, material = [], 0.0
     for i, (t, p) in enumerate(sel):
         inceput = max(t, start_ts) if i == 0 else t
         if not out or abs(out[-1][1] + (material - out[-1][0]) - inceput) > 1.5:
             out.append((round(material, 2), inceput))
-        pana = sel[i + 1][0] - t if i + 1 < len(sel) else SEGMENT
-        durata = min(pana, SEGMENT)
-        if i + 1 < len(sel) and abs(pana - SEGMENT) > 2 and sonde < SONDE_MAX:
-            sonde += 1
-            durata = min(_durata(p) or durata, SEGMENT + 5)
+        if abs(pana[i] - SEGMENT) <= GOL_MIN:
+            durata = pana[i]
+        else:
+            durata = min(masurate.get(p) or SEGMENT, pana[i])
         material += max(0.0, t + durata - inceput)
     return out
 
