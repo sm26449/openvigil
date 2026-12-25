@@ -515,6 +515,14 @@ def _durata(cale):
     return _durate[cale]
 
 
+def secunda_zilei(ts, start_ts):
+    """Ora locala a lui `ts` in secunde, numarata din ziua lui `start_ts`: redarea care trece de miezul
+    noptii continua peste 86400, nu o ia de la 0 sub data veche."""
+    a, b = time.localtime(start_ts), time.localtime(ts)
+    zile = (calendar.timegm(b[:3] + (0, 0, 0)) - calendar.timegm(a[:3] + (0, 0, 0))) // 86400
+    return zile * 86400 + b.tm_hour * 3600 + b.tm_min * 60 + b.tm_sec
+
+
 SONDE_MAX = 60     # cate segmente scurte masuram la o pornire a redarii
 
 

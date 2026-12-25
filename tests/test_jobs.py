@@ -32,7 +32,8 @@ def _lucratori(tmp_path, monkeypatch):
 def test_job_ruleaza_si_intoarce_rezultat():
     jobs.register("aduna", lambda j: {"suma": j.parametri["a"] + j.parametri["b"]})
     j = jobs.submit("aduna", {"a": 2, "b": 3}, who="admin")
-    assert j["stare"] == "asteapta" and j["creat_de"] == "admin" and j["parametri"] == {"a": 2, "b": 3}
+    # un lucrator liber poate porni jobul inainte ca submit sa-i citeasca randul
+    assert j["stare"] in ("asteapta", "ruleaza", "gata") and j["creat_de"] == "admin" and j["parametri"] == {"a": 2, "b": 3}
     j = jobs.asteapta(j["id"])
     assert j["stare"] == "gata" and j["progres"] == 100 and j["rezultat"] == {"suma": 5}
     assert j["pornit_t"] and j["terminat_t"]

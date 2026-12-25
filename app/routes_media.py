@@ -370,9 +370,8 @@ def api_play():
             register_stream(name, "#".join(parts))
             # viteza EFECTIVA (fara placa, 4x si 8x devin 2x) si ora reala a materialului: cursorul,
             # marcajele si legaturile se calculeaza din ele, nu din viteza ceruta
-            ora = lambda e: sum(x * y for x, y in zip(time.localtime(e)[3:6], (3600, 60, 1)))
             return jsonify({"stream": name, "viteza": {"05": 0.5}.get(speed) or int(speed or 1),
-                            "harta": [[m, ora(e)] for m, e in
+                            "harta": [[m, record.secunda_zilei(e, _ts(start))] for m, e in
                                       record.harta_redare(ch, _ts(start), _ts(end) if end else None)]})
         if not hist:
             return jsonify({"error": t("nu există înregistrări la acel moment")}), 404

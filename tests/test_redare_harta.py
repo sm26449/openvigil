@@ -60,3 +60,9 @@ def test_segmentele_taiate_la_cadru_cheie_nu_sunt_goluri(monkeypatch):
     _segmente(monkeypatch, 1000, 1295, 1604, 1895)
     monkeypatch.setattr(record, "_durata", lambda p: (_ for _ in ()).throw(AssertionError("nu se masoara")))
     assert record.harta_redare(1, 1100) == [(0.0, 1100)]
+
+
+def test_dupa_miezul_noptii_ora_continua():
+    seara = time.mktime((2026, 12, 25, 23, 50, 0, 0, 0, -1))
+    assert record.secunda_zilei(seara, seara) == 85800
+    assert record.secunda_zilei(seara + 1200, seara) == 86400 + 600
