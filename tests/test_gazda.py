@@ -101,3 +101,27 @@ def test_copia_veche_deschide_si_inchide_episodul():
     assert gazda.verifica({}, ant, 100_100.0, backup_ok_la=100_000.0 - gazda.BACKUP_VECHI_S - 60) == []
     a = gazda.verifica({}, ant, 100_200.0, backup_ok_la=100_150.0)
     assert a[0]["rezolvat"]
+
+
+def test_nicio_copie_dupa_termen_si_directorul_lipsa():
+    """O instalare fara nicio copie nu anunta din prima zi, dar nici nu tace la nesfarsit."""
+    ant = {}
+    assert gazda.verifica({}, ant, 1000.0, None, dir_ok=True) == []
+    tarziu = 1000.0 + gazda.BACKUP_VECHI_S + 60
+    a = gazda.verifica({}, ant, tarziu, None, dir_ok=True)
+    assert len(a) == 1 and a[0]["cheie"] == "backup-vechi"
+    assert gazda.verifica({}, ant, tarziu + 60, None, dir_ok=True) == []
+    a = gazda.verifica({}, ant, tarziu + 120, tarziu + 100, dir_ok=True)
+    assert a[0]["rezolvat"] and "fara_copie_de_la" not in ant
+    ant = {}
+    n = [len(gazda.verifica({}, ant, 1000.0 + i, 990.0, dir_ok=False)) for i in range(gazda.VERIFICARI_LA_RAND + 2)]
+    assert sum(n) == 1 and n[0] == 0
+
+
+def test_starile_copiei():
+    v = gazda.BACKUP_VECHI_S
+    assert gazda.stare_copie(v * 3, v * 3 - 10, True, None) == "ok"
+    assert gazda.stare_copie(v * 3, 10, True, None) == "veche"
+    assert gazda.stare_copie(v * 3, None, True, None) == "prima_neprogramata"
+    assert gazda.stare_copie(v * 3, None, True, 10) == "fara_copie"
+    assert gazda.stare_copie(v * 3, v * 3 - 10, False, None) == "director_indisponibil"

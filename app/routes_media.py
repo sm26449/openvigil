@@ -368,7 +368,12 @@ def api_play():
             if h and not mascata:
                 parts.append(f"height={h}")
             register_stream(name, "#".join(parts))
-            return jsonify({"stream": name})
+            # viteza EFECTIVA (fara placa, 4x si 8x devin 2x) si ora reala a materialului: cursorul,
+            # marcajele si legaturile se calculeaza din ele, nu din viteza ceruta
+            ora = lambda e: sum(x * y for x, y in zip(time.localtime(e)[3:6], (3600, 60, 1)))
+            return jsonify({"stream": name, "viteza": {"05": 0.5}.get(speed) or int(speed or 1),
+                            "harta": [[m, ora(e)] for m, e in
+                                      record.harta_redare(ch, _ts(start), _ts(end) if end else None)]})
         if not hist:
             return jsonify({"error": t("nu există înregistrări la acel moment")}), 404
         cam = hist  # istoricul dinainte de migrare: il luam de pe NVR
@@ -380,7 +385,7 @@ def api_play():
         rtsp = hik_rtsp(cam)  # live HD mereu direct de pe camera
     register_stream(name, go2rtc_src(rtsp, transcode=True, audio=has_mic, height=height,
                                      cam_id=ch))
-    return jsonify({"stream": name})
+    return jsonify({"stream": name, "viteza": 1})
 
 
 @bp.route("/api/export/report")

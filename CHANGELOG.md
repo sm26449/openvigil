@@ -24,7 +24,34 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   probă”: clipul cu liniile și sensul „intră” desenate peste el, câmpurile pentru ce s-a întâmplat de
   fapt, diferențele față de ultima rulare și butonul „Rulează bancul” (job).
 
+- **Starea copiei de siguranță** spune acum și „nicio copie după termen” sau „directorul nu e
+  disponibil”, nu doar „veche” (alertă și metrica `backup_state`).
+- **Căderi:** alerta spune dacă verificarea AI a confirmat, nu a fost disponibilă sau e dezactivată.
+
+### Corectat
+- **Înregistrări cu evenimente șterse înainte de termen** pe camerele „la mișcare”: curățarea compara
+  segmente vechi cu pozele din ultimele zile. Când evenimentele sau arhiva nu se pot citi, segmentele
+  se păstrează. Orele țin cont de trecerea la ora de vară.
+- **Dosare și probe:** intrarea din dosar și protecția materialului se scriu împreună sau deloc;
+  materialul protejat nu mai poate fi recodat, iar raportul arată amprenta originalului și a copiei
+  recodate. Dosarele cu material neprotejat sunt semnalate.
+- **Urmărirea** pierdea al doilea obiect din cadru (contorul de identități se reseta la fiecare cadru).
+- **Evenimente:** cele primite cât baza e oprită așteaptă pe disc și intră în jurnal o singură dată;
+  un duplicat nu mai pleacă a doua oară prin MQTT sau webhook; regulile judecă după ora și modul din
+  momentul producerii, iar sirena, releul și anunțul nu mai pornesc pentru evenimente vechi.
+- **Un job anulat** înainte de pornire nu mai rulează.
+- **Triaj:** severitatea recalculată intră în filtre, „Critice” arată toată coada, nu doar prima
+  pagină; butoanele de grup spun câte incidente ating, arată până la trei cadre și se pot anula.
+- **Redare:** la schimbarea camerei sau a zilei se golește tot ce ținea de cea veche; erorile apar ca
+  erori, cu „Reîncearcă”; ora ține cont de goluri și de viteza reală; segmentul care trece de miezul
+  nopții apare în ambele zile.
+- **Live:** punctul e neutru până la primul cadru, starea apare și ca text, iar filtrarea nu mai
+  repornește fluxurile. **Harta** fără plan se vede pe telefon și are „Creează primul plan”. Pe
+  telefon, Setări și AI au un selector cu toate secțiunile.
+- Codecul înregistrărilor se recitește după schimbarea lui din camera însăși.
+
 ### Schimbat
+- Webhook-urile și acțiunile regulilor trec prin cozi mărginite, nu printr-un fir per livrare.
 - Memoria plăcii video din Centrul de sănătate se citește cu `nvidia-smi`, nu prin `torch`:
   serviciul `web` nu mai ține deschis un context CUDA (~90 MiB de VRAM) doar ca s-o afișeze.
 

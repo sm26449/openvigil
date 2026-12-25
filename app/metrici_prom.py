@@ -57,6 +57,8 @@ DEFINITII = [
     ("backup_last_success_timestamp_seconds", "gauge", "Momentul ultimei copii de siguranta reusite."),
     ("backup_last_size_bytes", "gauge", "Marimea ultimei copii de siguranta."),
     ("backup_running", "gauge", "1 cat ruleaza o copie de siguranta."),
+    ("backup_state", "gauge", "1 pe starea copiei: ok, veche, fara_copie (dupa termen), prima_neprogramata, director_indisponibil."),
+    ("webhook_pending", "gauge", "Livrari webhook care asteapta in coada."),
     ("scrape_duration_seconds", "gauge", "Cat a durat strangerea metricilor."),
 ]
 
@@ -174,6 +176,9 @@ def din_stare(sistem, camere, urmarire, metrici_ai, video_gpu, gazda, backup, ve
     pune("backup_last_size_bytes", b.get("octeti"))
     if b:
         pune("backup_running", bool(b.get("in_curs")))
+    if b.get("stare"):          # fara copie, momentul de mai sus lipseste: starea spune de ce
+        pune("backup_state", 1, stare=b["stare"])
+    pune("webhook_pending", b.get("webhook_restante"))
     return p
 
 
@@ -182,6 +187,7 @@ def colecteaza():
     t0 = time.time()
     import ai_client
     import backup_nocturn
+    import hooks
     import config as C
     import gazda
     import health
@@ -208,7 +214,8 @@ def colecteaza():
         urm["urmarite"] = h.get("urmarite")
     copii = backup_nocturn.lista()
     backup = {"in_curs": backup_nocturn.stare().get("in_curs"), "ultima_la": gazda.ultima_copie_la(),
-              "octeti": copii[0]["octeti"] if copii else None}
+              "octeti": copii[0]["octeti"] if copii else None, "stare": gazda.stare_copie_acum(),
+              "webhook_restante": hooks.restante()}
     p = din_stare(sistem, camere, urm, ai_client.metrici() if remote and h else None,
                   server.HW if server.GPU_PREZENT else None, gazda.stare_memorata(), backup, C.VERSIUNE, t0)
     p["scrape_duration_seconds"] = [({}, round(time.time() - t0, 3))]

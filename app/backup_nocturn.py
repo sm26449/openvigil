@@ -650,7 +650,7 @@ def lista(dest_dir=None):
                 out.append({"fisier": fn, "octeti": os.path.getsize(p),
                             "creat": m.get("creat") or fn[len(PREFIX):-len(".tar.gz.enc")],
                             "continut": m.get("continut", []), "cheie": m.get("cheie")})
-    except FileNotFoundError:
+    except OSError:          # lipsa sau disc nemontat/inaccesibil: gazda.stare_copie spune care
         pass
     out.sort(key=lambda x: x["fisier"], reverse=True)
     return out

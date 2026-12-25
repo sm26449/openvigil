@@ -697,13 +697,85 @@ async function scenGR(browser) {
     m.ids === 'ep0,ep1,ep2,ep3' ? ok('grupul are toate cele 4 id-uri') : bad('GR', 'ids=' + m.ids);
     m.poza ? ok('grupul arata miniatura cadrului') : bad('GR', 'fara miniatura');
     /5 de tratat/.test(m.info) ? ok(`numarul de tratat vine din counts: „${m.info}”`) : bad('GR', 'info=' + m.info);
+    const txt = await page.textContent('#inc-list .inc-grup .inc-grup-ok');
+    /\(4\)/.test(txt) ? ok(`butonul grupului spune cate atinge: „${txt.trim()}”`) : bad('GR', 'buton: ' + txt);
     await page.click('#inc-list .inc-grup .inc-grup-ok');
+    await page.waitForSelector('#inc-anulare.show button', { timeout: 4000 })
+      .then(() => ok('dupa „confirmă toate” apare „Anulează”')).catch(() => bad('GR', 'fara anulare pentru grup'));
     const c = await waitForCall(calls, '/api/incidents/stare-bloc', 'POST');
     (c && c.body && c.body.stare === 'confirmat' && c.body.ids.length === 4) ? ok('„confirmă toate” trimite cele 4 id-uri intr-o cerere') : bad('GR', 'cerere: ' + JSON.stringify(c && c.body));
     await page.waitForSelector('#inc-list .inc-grup', { timeout: 6000 });
     await page.click('#inc-list .inc-grup .inc-grup-arata');
     const n = await page.evaluate(() => document.querySelectorAll('#inc-list .inc-grup-desfasurat .inc-card').length);
     n === 4 ? ok('„Arată toate” desface grupul in 4 carduri') : bad('GR', `desfasurat: ${n}`);
+  } finally { await app.close(); }
+}
+
+// ---- RD: redarea tine camera, ziua, playerul si listele ca o singura stare (audit 2026-12-25 V1–V3) ----
+async function scenRD(browser) {
+  console.log('\n== RD. Redare: camera noua goleste contextul; eroarea nu e „Nicio probă”; ora vine din harta ==');
+  let probe = 'ok', inreg = 'ok';
+  const app = await openApp(browser, { api: {
+    '/api/recordings': ({ url }) => (inreg !== 'ok' ? err500() : { segments: [{ start: url.searchParams.get('start').slice(0, 10) + 'T10:00:00Z',
+      end: url.searchParams.get('start').slice(0, 10) + 'T11:00:00Z', type: 'continuous' }] }),
+    '/api/probe': () => (probe === 'ok' ? { probe: [{ id: 1, cam: 1, start: 0, end: 1, motiv: 'P', nume: 'P' }] } : err500()),
+    '/api/marcaje': { marcaje: [] }, '/api/alarms': { _json: [] },
+    '/api/play': { stream: 'pb1', viteza: 2, harta: [[0, 36000], [10, 39600]] } } });
+  const { page, calls } = app;
+  try {
+    await page.evaluate(() => { location.hash = '#pb/1'; });
+    await page.waitForFunction(() => !document.querySelector('#pb-play').disabled, null, { timeout: 6000 });
+    const b0 = await page.textContent('#pb-play');
+    /Redă/.test(b0) ? ok(`inainte de primul cadru butonul e „${b0.trim()}”, nu „Pauză”`) : bad('RD', 'buton: ' + b0);
+    await page.click('#pb-play');
+    await page.waitForSelector('#player .pb-dala', { timeout: 6000 });
+    calls.some((c) => c.path === '/api/play') ? ok('butonul porneste primul interval') : bad('RD', 'fara /api/play');
+    const info = await page.textContent('#pb-info');
+    /2x/.test(info) ? ok('viteza reala diferita de cea ceruta e spusa') : bad('RD', 'info=' + info);
+    probe = 'rau'; inreg = 'rau';
+    await page.selectOption('#pb-cam', '2');
+    await page.waitForSelector('#pb-retry', { timeout: 6000 });
+    const m = await page.evaluate(() => ({ dale: document.querySelectorAll('#player .pb-dala').length, hash: location.hash,
+      probe: document.querySelector('#pb-probe').textContent, play: document.querySelector('#pb-play').disabled }));
+    (m.dale === 0 && m.hash.startsWith('#pb/2/') && !m.probe.trim() && m.play)
+      ? ok('camera noua + eroare: player gol, adresa noua, nicio proba a camerei vechi, redarea blocata') : bad('RD', JSON.stringify(m));
+    inreg = 'ok';
+    await page.click('#pb-retry');
+    await page.waitForSelector('#pb-probe .pb-err', { timeout: 6000 });
+    const p = await page.textContent('#pb-probe');
+    (!/Nicio probă/.test(p) && /nu s-au putut/.test(p)) ? ok('probe: eroarea e spusa ca eroare, cu Reîncearcă') : bad('RD', 'probe=' + p);
+  } finally { await app.close(); }
+}
+
+// ---- LV: Live si harta pe telefon, selectorul de subfile (audit 2026-12-25, sectiunea 6) ----
+async function scenLV(browser) {
+  console.log('\n== LV. Live fara reconstruire la filtrare; harta goala utilizabila; toate subfilele intr-un selector ==');
+  const app = await openApp(browser, { viewport: { width: 390, height: 844 }, mobile: true });
+  const { page } = app;
+  try {
+    await page.waitForSelector('#grid .tile');
+    const d = await page.evaluate(() => { const q = document.querySelector('#grid .dot');
+      return { c: q.classList.contains('conectare'), st: document.querySelector('#grid .label .st').textContent,
+        cauta: document.querySelector('#live-search').getBoundingClientRect() }; });
+    (d.c && d.st) ? ok('dala porneste neutru, cu starea si in text') : bad('LV', JSON.stringify(d));
+    (d.cauta.width >= 100 && d.cauta.right <= 391) ? ok(`cautarea din Live incape pe 390 px (${Math.round(d.cauta.width)} px)`) : bad('LV', JSON.stringify(d.cauta));
+    const f = await page.evaluate(async () => {
+      const dale = [...document.querySelectorAll('#grid .tile')], i = document.querySelector('#live-search');
+      const tasteaza = async (v) => { i.value = v; i.dispatchEvent(new Event('input')); await new Promise((r) => setTimeout(r, 300)); };
+      await tasteaza('zzzz'); const ascunse = dale.every((x) => x.classList.contains('hidden'));
+      await tasteaza(''); const acum = [...document.querySelectorAll('#grid .tile')];
+      return { ascunse, aceleasi: acum.length === dale.length && acum.every((x, k) => x === dale[k] && !x.classList.contains('hidden')) };
+    });
+    (f.ascunse && f.aceleasi) ? ok('filtrarea ascunde si readuce aceleasi dale (fluxurile raman)') : bad('LV', JSON.stringify(f));
+    await page.evaluate(() => { location.hash = '#harta'; });
+    await page.waitForSelector('#harta-primul', { timeout: 6000 });
+    const h = await page.evaluate(() => ({ w: document.querySelector('#harta-wrap').clientWidth, b: document.querySelector('#harta-primul').getBoundingClientRect() }));
+    (h.w > 300 && h.b.left >= 0 && h.b.right <= 390 && h.b.height >= 40) ? ok(`harta fara plan: ${h.w} px si „Creează primul plan”`) : bad('LV', JSON.stringify(h));
+    await page.evaluate(() => { location.hash = '#set'; });
+    await page.waitForSelector('#set-nav .nav-toate', { state: 'visible', timeout: 6000 });
+    await page.selectOption('#set-nav .nav-toate', 'unelte');
+    const s = await page.evaluate(() => ({ on: document.querySelector('.snav-item.on').dataset.pane, viz: !document.querySelector('#pane-unelte').classList.contains('hidden') }));
+    (s.on === 'unelte' && s.viz) ? ok('selectorul deschide orice sectiune din Setari') : bad('LV', JSON.stringify(s));
   } finally { await app.close(); }
 }
 
@@ -939,7 +1011,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenW, scenNV, scenUG, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenLV, scenTE, scenW, scenNV, scenUG, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

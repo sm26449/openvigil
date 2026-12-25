@@ -81,13 +81,7 @@ def test_rand_taiat_in_coada_nu_o_strica():
 def test_webhook_un_singur_id_fara_campuri_de_transport(monkeypatch):
     corpuri = []
 
-    class Fir:
-        def __init__(self, target, args, daemon=None):
-            corpuri.append(args[2])
-
-        def start(self):
-            pass
-    monkeypatch.setattr(hooks.threading, "Thread", Fir)
+    monkeypatch.setattr(hooks.lucratori.Coada, "pune", lambda self, fn, *a: corpuri.append(a[2]) or True)
     monkeypatch.setattr(settings, "load", lambda: {"webhook_urls": ["http://x"], "webhook_secret": ""})
     for _ in range(2):
         hooks.emit("zgomot", None, motiv="x", _eid="w1", _origine=1793000000.0, _mod="acasa")
@@ -103,13 +97,7 @@ def _regula(**over):
 def test_regula_judeca_dupa_ora_si_modul_producerii(monkeypatch):
     pornite = []
 
-    class Fir:
-        def __init__(self, target, args, daemon=None):
-            pornite.append(args[0]["nume"])
-
-        def start(self):
-            pass
-    monkeypatch.setattr(rules.threading, "Thread", Fir)
+    monkeypatch.setattr(rules._actiuni, "pune", lambda fn, r, *a: pornite.append(r["nume"]) or True)
     produs = time.mktime(time.strptime("2026-12-20 23:30:00", "%Y-%m-%d %H:%M:%S"))   # duminica
     rules.upsert(_regula(nume="noaptea plecat", interval=["23:00", "23:59"], zile=[6], moduri=["plecat"]))
     rules.upsert(_regula(nume="acasa", moduri=["acasa"]))

@@ -96,7 +96,7 @@ setInterval(() => {
   // doar cand Live e pe ecran: altfel reimprospatam poze degeaba pe trafic cat omul e in Setari etc. (audit L4)
   if (document.hidden || !previewMode || $('#live').classList.contains('hidden')) return;
   for (const p of previewImgs) {
-    if (p.el.isConnected) p.el.src = `/api/thumb/${p.id}?t=${Date.now()}`;
+    if (p.el.isConnected && !p.el.closest('.tile.hidden')) p.el.src = `/api/thumb/${p.id}?t=${Date.now()}`;
   }
 }, 5000);
 
@@ -127,79 +127,100 @@ function renderGroupChips(boxId, key, onChange) {
 }
 
 /* ---------- LIVE ---------- */
+const dale = new Map();   // id camera -> dala; filtrarea le ascunde, nu le reface
 function buildLive() {
-  const grid = $('#grid');
-  grid.innerHTML = '';
+  $('#grid').innerHTML = '';
   previewImgs = [];
-  renderGroupChips('#live-groups', 'live', buildLive);
+  dale.clear();
+  filtreazaLive();
+}
+// Filtrul doar ascunde/arata dalele: reconstruirea grilei la fiecare litera inchidea si redeschidea
+// toate fluxurile video. O dala apare prima oara cand e nevoie de ea.
+function filtreazaLive() {
+  const grid = $('#grid');
+  renderGroupChips('#live-groups', 'live', filtreazaLive);
   const shown = S.cameras.filter((c) => matches(c, filt.live));
   $('#status').textContent = shown.length === S.cameras.length
     ? t('{n} camere', { n: S.cameras.length }) : t('{n} din {total} camere', { n: shown.length, total: S.cameras.length });
   // putine camere: pe telefon, in mod „auto", le aratam pe o coloana (dale mari) in loc de
   // doua dale mici cu gol mare dedesubt. La multe camere, grila umple oricum ecranul.
   grid.classList.toggle('g-few', shown.length <= 2);
-  for (const c of shown) {
-    const tile = document.createElement('div');
-    tile.className = 'tile';
-    tile._cam = c.id;
-    // camerele cu microfon: modul care duce si audio (AAC -> MSE, G.711 -> WebRTC)
-    const f = c.features || {};
-    if (previewMode) {
-      const im = document.createElement('img');
-      im.className = 'tile-img';
-      im.loading = 'lazy';
-      im.alt = c.name;
-      im.src = `/api/thumb/${c.id}?t=${Date.now()}`;
-      tile.appendChild(im);
-      previewImgs.push({ el: im, id: c.id });
-    } else {
-      // Fortam WebRTC doar cand camera chiar are sunet pe care MSE nu-l poate reda (G.711).
-      // Cele 5 camere IZS raporteaza mic=true dar au intrare de linie fara microfon, deci
-      // fluxul n-are pista audio: negocierea WebRTC cadea cu "no codecs" si dadea 502.
-      const areSunet = f.mic && f.audio_ok;
-      const mode = (areSunet ? (f.aac ? 'mse' : 'webrtc') : 'mse,webrtc') + HLS_SUFFIX;
-      // grila: buffer de jitter ~1s (mod fluid). Netezimea conteaza cand privesti multe
-      // camere; +1s intarziere e neglijabil aici (nu comanzi PTZ din grila).
-      tile.appendChild(streamEl(`cam${c.id}`, mode, true, 1.0));
+  const vizibile = new Set(shown.map((c) => c.id));
+  let inainte = null;
+  for (const c of S.cameras) {
+    let tile = dale.get(c.id);
+    if (!tile && vizibile.has(c.id)) {
+      tile = dalaLive(c);
+      dale.set(c.id, tile);
+      grid.insertBefore(tile, inainte ? inainte.nextSibling : grid.firstChild);
     }
-    // un singur rand jos: numele la stanga, adresa la dreapta (nu mai concureaza cu restul)
-    const lbl = document.createElement('div');
-    lbl.className = 'label';
-    lbl.innerHTML = html`<span class="nm">${c.id}. ${c.name}</span>`;
-    // IP-ul nu mai sta pe imagine: se suprapunea peste textul OSD al camerei si il vedeau si
-    // conturile viewer. Adminul il are la hover (titlul dalei) si in Camere (audit UX-D).
-    tile.appendChild(lbl);
-    // punct de stare in coltul de sus (verde = live, rosu pulsand = alarma)
-    const dot = document.createElement('div');
-    dot.className = 'dot';
-    dot.setAttribute('role', 'img');   // are aria-label (Live / Se conectează): fara rol, eticheta nu are voie (audit UX A4)
-    dot.setAttribute('aria-label', t('Se conectează'));   // numele exista de la inceput, nu doar dupa primul cadru
-    tile.appendChild(dot);
-    tile.title = t('Clic pentru HD') + (ADMIN && c.ip && c.vendor !== 'demo' ? ' · ' + c.ip : '');
-    tile.tabIndex = 0;
-    tile.onclick = () => openHD(c);
-    // Doar cand DALA insasi are focus: Enter/Space pe un control copil (ascultat, sirena…) nu mai
-    // deschide si HD pe langa actiunea lui (audit L2).
-    tile.onkeydown = (e) => { if (e.target === tile && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openHD(c); } };
-    const al = document.createElement('div');
-    al.className = 'alert hidden';
-    tile.appendChild(al);
-    alertEls[c.id] = al;
-    if (c.source === 'ext' && c.id >= 101) {
-      const del = document.createElement('button');
-      del.className = 'del';
-      del.innerHTML = icon('trash', 14);
-      del.title = t('Șterge camera');
-      del.onclick = (e) => { e.stopPropagation(); deleteCamera(c); };
-      tile.appendChild(del);
-    }
-    tile.appendChild(buildCtrls(c, tile, false));  // toate camerele au macar 🐾
-    const det = document.createElement('div');
-    det.className = 'detect hidden';
-    tile.appendChild(det);
-    detectEls[c.id] = det;
-    grid.appendChild(tile);
+    if (!tile) continue;
+    tile.classList.toggle('hidden', !vizibile.has(c.id));
+    inainte = tile;
   }
+}
+function dalaLive(c) {
+  const tile = document.createElement('div');
+  tile.className = 'tile';
+  tile._cam = c.id;
+  // camerele cu microfon: modul care duce si audio (AAC -> MSE, G.711 -> WebRTC)
+  const f = c.features || {};
+  if (previewMode) {
+    const im = document.createElement('img');
+    im.className = 'tile-img';
+    im.loading = 'lazy';
+    im.alt = c.name;
+    im.onload = () => { tile._capturaLa = Date.now(); };
+    im.src = `/api/thumb/${c.id}?t=${Date.now()}`;
+    tile.appendChild(im);
+    previewImgs.push({ el: im, id: c.id });
+  } else {
+    // Fortam WebRTC doar cand camera chiar are sunet pe care MSE nu-l poate reda (G.711).
+    // Cele 5 camere IZS raporteaza mic=true dar au intrare de linie fara microfon, deci
+    // fluxul n-are pista audio: negocierea WebRTC cadea cu "no codecs" si dadea 502.
+    const areSunet = f.mic && f.audio_ok;
+    const mode = (areSunet ? (f.aac ? 'mse' : 'webrtc') : 'mse,webrtc') + HLS_SUFFIX;
+    // grila: buffer de jitter ~1s (mod fluid). Netezimea conteaza cand privesti multe
+    // camere; +1s intarziere e neglijabil aici (nu comanzi PTZ din grila).
+    tile.appendChild(streamEl(`cam${c.id}`, mode, true, 1.0));
+  }
+  // un singur rand jos: numele la stanga, adresa la dreapta (nu mai concureaza cu restul)
+  const lbl = document.createElement('div');
+  lbl.className = 'label';
+  lbl.innerHTML = html`<span class="nm">${c.id}. ${c.name}</span><span class="st" aria-hidden="true">${t('Se conectează')}</span>`;
+  // IP-ul nu mai sta pe imagine: se suprapunea peste textul OSD al camerei si il vedeau si
+  // conturile viewer. Adminul il are la hover (titlul dalei) si in Camere (audit UX-D).
+  tile.appendChild(lbl);
+  // punct de stare in coltul de sus (verde = live, rosu pulsand = alarma)
+  const dot = document.createElement('div');
+  dot.className = 'dot conectare';   // neutru pana la primul cadru: verdele inseamna imagine vazuta
+  dot.setAttribute('role', 'img');   // are aria-label (Live / Se conectează): fara rol, eticheta nu are voie (audit UX A4)
+  dot.setAttribute('aria-label', t('Se conectează'));   // numele exista de la inceput, nu doar dupa primul cadru
+  tile.appendChild(dot);
+  tile.title = t('Clic pentru HD') + (ADMIN && c.ip && c.vendor !== 'demo' ? ' · ' + c.ip : '');
+  tile.tabIndex = 0;
+  tile.onclick = () => openHD(c);
+  // Doar cand DALA insasi are focus: Enter/Space pe un control copil (ascultat, sirena…) nu mai
+  // deschide si HD pe langa actiunea lui (audit L2).
+  tile.onkeydown = (e) => { if (e.target === tile && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openHD(c); } };
+  const al = document.createElement('div');
+  al.className = 'alert hidden';
+  tile.appendChild(al);
+  alertEls[c.id] = al;
+  if (c.source === 'ext' && c.id >= 101) {
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.innerHTML = icon('trash', 14);
+    del.title = t('Șterge camera');
+    del.onclick = (e) => { e.stopPropagation(); deleteCamera(c); };
+    tile.appendChild(del);
+  }
+  tile.appendChild(buildCtrls(c, tile, false));  // toate camerele au macar 🐾
+  const det = document.createElement('div');
+  det.className = 'detect hidden';
+  tile.appendChild(det);
+  detectEls[c.id] = det;
+  return tile;
 }
 
 /* ---------- controale camera (mic, difuzor, sirena, stroboscop, releu) ---------- */
@@ -484,14 +505,25 @@ setInterval(() => {
   if (document.hidden || $('#live').classList.contains('hidden')) return;
   for (const tile of document.querySelectorAll('#grid .tile')) {
     const dot = tile.querySelector('.dot'), v = tile.querySelector('video');
-    if (!dot || !v) continue;   // mod previzualizare (imagini): nu evaluam fluxul aici
+    if (!dot || tile.classList.contains('hidden')) continue;
+    if (!v) {                   // previzualizare: poza, nu flux — spunem cat de veche e
+      const s = tile._capturaLa ? Math.round((Date.now() - tile._capturaLa) / 1000) : null;
+      dalaStare(tile, dot, s !== null && s < 20, s === null ? t('Fără imagine') : s < 20 ? t('Captură') : t('Captură de acum {s} s', { s }));
+      continue;
+    }
     const ct = v.videoWidth > 0 ? v.currentTime : -1;
     const live = ct > 0 && ct !== _dotCt.get(dot);
     _dotCt.set(dot, ct);
-    dot.classList.toggle('conectare', !live);
-    dot.setAttribute('aria-label', live ? t('Live') : t('Se conectează'));
+    dalaStare(tile, dot, live, live ? t('Live') : t('Se conectează'));
   }
 }, 2500);
+// starea si prin text, nu doar prin culoarea punctului; „Live” nu se scrie pe dala, ca sa nu o incarce
+function dalaStare(tile, dot, bine, text) {
+  dot.classList.toggle('conectare', !bine);
+  if (dot.getAttribute('aria-label') !== text) dot.setAttribute('aria-label', text);
+  const st = tile.querySelector('.label .st');
+  if (st) st.textContent = bine ? '' : text;
+}
 
 async function deleteCamera(c) {
   if (!confirm(t('Ștergi camera "{name}" ({ip})?', { name: c.name, ip: c.ip }))) return;
@@ -607,4 +639,4 @@ async function loadCameras() {
   if (!views.length) loadViews(true);
 }
 
-export { ZOOM_MAX_MS, buildCtrls, buildLive, deleteCamera, filt, loadCameras, matches, pollEvents, popupTile, post, ptzGata, ptzTine, renderGroupChips, renderViews, zoomBtns };
+export { ZOOM_MAX_MS, buildCtrls, buildLive, deleteCamera, filt, loadCameras, matches, pollEvents, popupTile, post, ptzGata, ptzTine, renderGroupChips, renderViews, zoomBtns, filtreazaLive };

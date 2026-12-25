@@ -6,7 +6,7 @@
 import { S } from './state.js';
 import { $, DET_RO, GO2RTC, JOB_STARE_RO, LIMBA, bindMore, html, icon, lista, numeCam, raw, runJob, t, toast } from './00-core.js';
 import { show } from './05-navigare.js';
-import { buildLive, deleteCamera, filt, loadCameras, matches, post, renderGroupChips, renderViews, zoomBtns } from './10-live.js';
+import { buildLive, deleteCamera, filt, filtreazaLive, loadCameras, matches, post, renderGroupChips, renderViews, zoomBtns } from './10-live.js';
 import { openHD } from './20-hd.js';
 import { buildPbCams } from './30-redare.js';
 import { storageData } from './40-evenimente.js';
@@ -443,7 +443,12 @@ function buildCamsTable() {
     th.loading = 'lazy';
     th.alt = '';
     th.src = `/api/thumb/${c.id}`;
-    th.onerror = () => th.classList.add('broken');
+    th.onerror = () => {   // miniatura rupta: o caseta care spune ce e, nu pictograma rupta a browserului
+      const gol = document.createElement('span');
+      gol.className = 'row-thumb row-thumb-gol';
+      gol.textContent = t('fără imagine');
+      th.replaceWith(gol);
+    };
 
     const nm = document.createElement('span');
     nm.className = 'row-name';
@@ -478,7 +483,8 @@ function buildCamsTable() {
 
     const rec = document.createElement('span');
     rec.className = 'row-rec r-' + (c.record || 'continuous');
-    rec.textContent = t(REC_RO[c.record || 'continuous']);
+    // configuratia („Mod …”), separata de ce se masoara in coloana Stare (ultima scriere)
+    rec.textContent = { continuous: t('Mod continuu'), motion: t('Mod la mișcare'), off: t('Oprit') }[c.record || 'continuous'];
 
     const ai = document.createElement('span');
     ai.className = 'row-ai' + (c.detect ? ' on' : '');
@@ -989,7 +995,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#cam-panel').classList.contains('hidden')) closeCamPanel();
 });
 $('#cams-search').oninput = (e) => { filt.cams.q = e.target.value; buildCamsTable(); };
-$('#live-search').oninput = (e) => { filt.live.q = e.target.value; S.currentView = ''; buildLive(); renderViews(); };
+let liveQT = 0;
+$('#live-search').oninput = (e) => { filt.live.q = e.target.value; S.currentView = ''; clearTimeout(liveQT); liveQT = setTimeout(() => { filtreazaLive(); renderViews(); }, 150); };
 $('#scan-open').onclick = () => {
   $('#scan-panel').classList.toggle('hidden');
   if (!$('#scan-cidr').value && S.cameras.length) {
@@ -1187,7 +1194,7 @@ async function camSanatate() {
     const id = +st.dataset.cam, a = acum[id], g = goluri[id] || [];
     const parti = [];
     if (a && a.mod === 'continuous') {
-      parti.push(a.scrie ? t('scrie, ultimul segment acum {varsta}', { varsta: a.varsta < 90 ? a.varsta + ' s' : Math.round(a.varsta / 60) + ' min' })
+      parti.push(a.scrie ? t('ultima scriere acum {varsta}', { varsta: a.varsta < 90 ? a.varsta + ' s' : Math.round(a.varsta / 60) + ' min' })
                          : t('nu scrie de {min} min', { min: Math.round((a.varsta || 0) / 60) }));
       if (a.reporniri) parti.push(t('{n} reporniri', { n: a.reporniri }));
     } else if (a) parti.push(a.mod === 'motion' ? t('la mișcare') : t('înregistrare oprită'));
@@ -1319,7 +1326,7 @@ function hcCamere(cont, sab, pulse) {
     const parti = [];
     let rau = false;
     if (a && a.mod === 'continuous') {
-      if (a.scrie) parti.push(t('scrie, ultimul segment acum {varsta}', { varsta: _varsta(a.varsta) }));
+      if (a.scrie) parti.push(t('ultima scriere acum {varsta}', { varsta: _varsta(a.varsta) }));
       else { parti.push(t('nu scrie de {min} min', { min: Math.round((a.varsta || 0) / 60) })); rau = true; }
       if (a.reporniri) parti.push(t('{n} reporniri', { n: a.reporniri }));
     } else if (a) parti.push(a.mod === 'motion' ? t('la mișcare') : t('înregistrare oprită'));

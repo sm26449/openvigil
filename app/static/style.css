@@ -174,6 +174,7 @@ main > .view { scroll-margin-top: 100vh; }
 .tile .label .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Punctul de stare: singurul element permanent din coltul de sus. Verde = inregistreaza,
    rosu pulsand = alarma activa. Se citeste de la distanta, fara sa acopere imaginea. */
+.tile .label .st { margin-left: auto; flex: none; font-size: var(--fs-xs); color: var(--text-2); }
 .tile .dot { position: absolute; left: var(--s2); top: var(--s2); width: 8px; height: 8px;
   border-radius: var(--r-pill); background: var(--ok-hi); box-shadow: 0 0 0 2px rgba(0,0,0,.45);
   pointer-events: none; z-index: 2; }
@@ -686,7 +687,7 @@ body.wall #wall-exit { display: block; }
   color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; padding: var(--s2) var(--s3); }
 .cam-row-head:hover { background: var(--bg); }
 .row-thumb { width: 64px; aspect-ratio: 16/9; object-fit: cover; border-radius: var(--r1); background: var(--video-bg); }
-.row-thumb.broken { opacity: .2; }
+.row-thumb-gol { display: flex; align-items: center; justify-content: center; color: var(--text-3); font-size: 10px; line-height: 1.1; text-align: center; }
 .row-name { display: flex; flex-direction: column; min-width: 0; }
 .row-name b { font-size: var(--fs-sm); color: var(--text); overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; }
@@ -930,7 +931,8 @@ body.panel-open #cams { margin-right: 420px; }
   .pb-unelte { display: none; flex: 1 1 100%; flex-direction: column; gap: var(--s2); }
   .pb-controls.unelte-open .pb-unelte { display: flex; }
   #pb-nav:not(.more-open) .pb-sec { display: none; }
-  #live:not(.live-more-open) .live-sec { display: none; }
+  #live:not(.live-more-open) .live-sec, #live:not(.live-more-open) #live-groups { display: none; }
+  #density .dens-mare { display: none; }   /* pe telefon grila are cel mult 2 coloane: 3/4/6 nu schimbau nimic */
   #live .views-bar { display: none; }   /* bara de vizualizari salvate = feature de desktop */
   #cams:not(.cams-more-open) .cams-sec { display: none; }
   .inc-bar:not(.inc-more-open) .inc-sec { display: none; }
@@ -1649,7 +1651,8 @@ body.viewer .act-only { display: none !important; }
 .harta-wrap.gol svg { display: none; }
 #harta-heat { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #harta-heat.hidden, .harta-wrap.gol #harta-heat, #harta-heat-ctl.hidden { display: none; }
-#harta-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: var(--s5); text-align: center; }
+#harta-empty { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--s3); align-items: center; justify-content: center; margin: 0; padding: var(--s5); text-align: center; }
+#harta-empty .btn-prim { background: var(--accent); color: var(--on-accent); border: 0; border-radius: var(--r1); padding: var(--s2) var(--s4); min-height: 44px; cursor: pointer; }
 #harta-empty.hidden { display: none; }   /* id-ul bate .hidden; altfel paragraful ascuns acopera SVG-ul si inghite clickurile */
 #harta-side { width: 240px; flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r2); padding: var(--s3); font-size: var(--fs-sm); }
 #harta-side h3 { margin: 0 0 var(--s2); font-size: var(--fs-sm); }
@@ -1732,7 +1735,7 @@ body.viewer .act-only { display: none !important; }
 .harta-wrap.edit .hm.drag { cursor: grabbing; }
 .hm .pct { transform-box: fill-box; transform-origin: center; }
 @keyframes hmpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.5); } }
-@media (max-width: 800px) { .harta-body { flex-direction: column; } #harta-side { width: auto; } .tile.popup { grid-column: auto; grid-row: auto; } }
+@media (max-width: 800px) { .harta-body { flex-direction: column; } .harta-wrap { align-self: stretch; width: 100%; box-sizing: border-box; } #harta-side { width: auto; } .tile.popup { grid-column: auto; grid-row: auto; } }
 
 /* ---------- Etapa 5: overlay-uri pe cadru (regiune, harta de caldura, masca) ---------- */
 .ov-full { position: fixed; inset: 0; z-index: 58; background: var(--scrim-full); display: flex; flex-direction: column; }
@@ -2011,7 +2014,7 @@ dialog#reid::backdrop { background: var(--scrim); }
   .live-bar::-webkit-scrollbar { display: none; }
   .live-bar > *, .live-bar .chips { flex: none; }
   .live-bar .chips { flex-wrap: nowrap; }
-  .live-bar .search { flex: 0 0 160px; min-width: 160px; }
+  .live-bar .search { flex: 1 0 124px; min-width: 0; }
   .live-bar .bar-label { display: none; }
   .views-bar #view-save { font-size: var(--fs-xs); }
   /* HD: bara de sus compacta; controalele intra sub titlu, derulabile.
@@ -2156,6 +2159,8 @@ select { max-width: 100%; }
 .inc-grup { border-left-style: double; border-left-width: 4px; }
 .inc-grup .inc-top b { white-space: nowrap; }
 .inc-grup-desfasurat { display: contents; }
+.inc-cadre { display: flex; gap: var(--s1); flex: none; }
+.inc-cadre .inc-poza + .inc-poza { opacity: .9; }
 @media (max-width: 760px) {
   .inc-poza { width: 72px; height: 40px; }
   .inc-grup .inc-acts { order: 6; flex: 1 1 100%; display: flex; gap: var(--s2); }
@@ -2217,15 +2222,23 @@ select.bife-sursa { display: none !important; }
 .bifa input { margin: 0; }
 .set-card .bifa input { display: inline-block; width: auto; margin: 0; }
 
+/* selectorul cu toate subfilele: doar sageata, langa randul derulabil; pe desktop filele se vad toate */
+.nav-toate { display: none; }
+@media (max-width: 800px) {
+  .nav-toate { display: block; flex: none; width: 44px; height: 44px; padding: 0; color: transparent; appearance: none;
+    background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 6h12M4 10h12M4 14h12' stroke='%23999' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/20px no-repeat;
+    border: 1px solid var(--line); border-radius: var(--r1); }
+  .nav-toate option { color: var(--text); background: var(--surface); }
+  #set-nav .snav-tabs, #ai-nav .snav-tabs { flex: 1 1 calc(100% - 60px); min-width: 0; width: 0; }
+}
 /* telefon: taburile din Setari si AI pe un singur rand derulabil, cu indiciu de continuare —
    inainte se rupeau pe 2-3 randuri (~180 px) inainte de continut, cu „Configurare” singur jos */
 @media (max-width: 800px) {
   .snav-tabs { display: flex; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; gap: var(--s1); scrollbar-width: none;
     -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
-  .snav-tabs::-webkit-scrollbar, #ai-nav::-webkit-scrollbar { display: none; }
+  .snav-tabs::-webkit-scrollbar { display: none; }
   .snav-tabs .snav-item { flex: none; }
-  #ai-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+  #ai-nav { flex-wrap: nowrap; }
   #ai-nav .ainav-item { flex: none; }
 }
 

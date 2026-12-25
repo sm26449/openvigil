@@ -108,7 +108,7 @@ def test_confirma_si_emite_cu_vlm(monkeypatch):
     monkeypatch.setattr(C, "_vlm_confirm", lambda f, b: True)
     ok = C.confirma_si_emite(6, None, (0, 0, 10, 10), {"scor": 0.7},
                              lambda tip, cam, date: emise.append((tip, cam, date)))
-    assert ok is True and emise == [("cadere", 6, {"scor": 0.7})]
+    assert ok is True and emise == [("cadere", 6, {"scor": 0.7, "confirmare": "confirmata"})]
     emise.clear()
     monkeypatch.setattr(C, "_vlm_confirm", lambda f, b: False)
     assert C.confirma_si_emite(6, None, (0, 0, 10, 10), {"scor": 0.7},
@@ -123,8 +123,8 @@ def test_confirma_vlm_esuat_lasa_sa_treaca(monkeypatch):
         raise RuntimeError("VLM jos")
     monkeypatch.setattr(C, "_vlm_confirm", boom)
     assert C.confirma_si_emite(6, None, (0, 0, 10, 10), {"scor": 0.7},
-                               lambda tip, cam, date: emise.append(1)) is True
-    assert emise == [1]
+                               lambda tip, cam, date: emise.append(date["confirmare"])) is True
+    assert emise == ["indisponibila"]
 
 
 def test_confirma_vlm_oprit_nu_cheama_vlm(monkeypatch):
@@ -133,8 +133,8 @@ def test_confirma_vlm_oprit_nu_cheama_vlm(monkeypatch):
     monkeypatch.setattr(C, "_vlm_confirm",
                         lambda f, b: (_ for _ in ()).throw(AssertionError("nu chema VLM")))
     assert C.confirma_si_emite(6, None, (0, 0, 10, 10), {"scor": 0.7},
-                               lambda tip, cam, date: emise.append(1)) is True
-    assert emise == [1]
+                               lambda tip, cam, date: emise.append(date["confirmare"])) is True
+    assert emise == ["dezactivata"]
 
 
 def test_vlm_confirm_parsing(monkeypatch):

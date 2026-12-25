@@ -121,7 +121,7 @@ function leagaInc(container) {
       if (stare === 'fals' && !confirm(t('Marchezi toate cele {n} incidente ca alarmă falsă?', { n: ids.length }))) return;
       b.disabled = true;
       const d = await post('/api/incidents/stare-bloc', { ids, stare });
-      if (d && !d.error) toast(t('{n} incidente marcate', { n: d.n }));
+      if (d && !d.error) anulareTriaj(ids, stare);
       loadIncidents(); refreshIncBadge();
     };
   }
@@ -243,8 +243,10 @@ async function loadIncidents(auto = false) {
       const det = e.text || e.nume || e.numar || (e.eticheta && t(DET_RO[e.eticheta] || e.eticheta))
         || (e.subtip && t(EV_RO[(e.subtip || '').toLowerCase()] || e.subtip)) || '';
       const cam = e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—';
+      // cadere: alerta pleaca si cand verificarea AI nu a mers — spunem care e cazul
+      const verif = { confirmata: t('confirmată de AI'), indisponibila: t('verificare AI indisponibilă'), dezactivata: t('verificare AI dezactivată') }[e.confirmare];
       const tratat = e.stare !== 'nou'
-        ? html`<span class="inc-done inc-${e.stare}">${e.stare === 'confirmat' ? t('✓ tratat') : t('✕ fals')}${e.tratat_de ? ' · ' + e.tratat_de : ''}</span>` : '';
+        ? html`<span class="inc-done inc-${e.stare}">${e.stare === 'confirmat' ? t('✓ verificat de operator') : t('✕ fals')}${e.tratat_de ? ' · ' + e.tratat_de : ''}</span>` : '';
       const propus = e.propunere ? html`<span class="inc-done">${t('așteaptă aprobarea adminului pentru filtru')}</span>` : '';
       const act = incFilter === 'propuse' ? html`
         <button class="inc-aproba" data-id="${e.id}" data-rev="${e.rev || ''}" title="${t('Verdictul intră în filtrul învățat')}">${t('✓ aprobă')}</button>
@@ -274,7 +276,7 @@ async function loadIncidents(auto = false) {
         <div class="inc-main">
           <div class="inc-top"><b>${t(EV_TIP_RO[e.tip] || e.tip)}</b>${det ? ' · ' + det : ''}
             <span class="inc-when">${cand(e.t)} · ${cam}</span></div>
-          ${tratat}${propus}
+          ${verif ? html`<span class="inc-done">${verif}</span>` : ''}${tratat}${propus}
         </div>
         ${traseu}
         ${e.cam ? html`<button class="clip-btn link-btn" data-cam="${e.cam}" data-t="${evClipT(e)}"
@@ -291,22 +293,24 @@ async function loadIncidents(auto = false) {
       const g = u.grup, e = g[0], ultim = g[g.length - 1];
       const det = e.text || e.nume || e.numar || (e.eticheta && t(DET_RO[e.eticheta] || e.eticheta)) || '';
       const cam = e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—';
-      const cuPoza = g.find((x) => x.poza);
+      const cuPoza = g.filter((x) => x.poza);
+      // primul, mijlocul si ultimul cadru: un singur cadru nu arata ca grupul amesteca doua situatii
+      const cadre = [...new Set([cuPoza[0], cuPoza[Math.floor(cuPoza.length / 2)], cuPoza[cuPoza.length - 1]])].filter(Boolean);
       // data-fisa-prim: fisa primului incident din grup, pentru „Următorul” din fisa (audit UX V07),
       // cu poza LUI (sau fara poza): nu a altui membru al grupului (W01)
       return html`<div class="inc-card inc-grup sev-${e.sev}" data-ids="${g.map((x) => x.id).join(',')}"
         data-fisa-prim="${JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip, sev: e.sev, id: e.id, det: e.eticheta || e.nume || e.numar || '', cine: e.nume || '', stare: e.stare, poza: e.poza || '' })}">
         <span class="sev-dot"></span>
         <span class="inc-ico">${EV_ICO[e.tip] || '•'}</span>
-        ${cuPoza ? html`<img class="inc-poza" src="${cuPoza.poza}" alt="${t('Cadrul incidentului')}" loading="lazy">` : ''}
+        ${cadre.length ? html`<span class="inc-cadre">${cadre.map((x) => html`<img class="inc-poza" src="${x.poza}" alt="${t('Cadrul incidentului')} ${cand(x.t)}" loading="lazy">`)}</span>` : ''}
         <div class="inc-main">
           <div class="inc-top"><b>${t('{n} × {tip}', { n: g.length, tip: t(EV_TIP_RO[e.tip] || e.tip) })}</b>${det ? ' · ' + t('ultimul: {det}', { det }) : ''}
             <span class="inc-when">${cand(ultim.t)} – ${cand(e.t)} · ${cam}</span></div>
         </div>
         <button class="inc-grup-arata link-btn" aria-label="${t('Arată toate cele {n} incidente din grup', { n: g.length })}">${t('Arată toate ({n})', { n: g.length })}</button>
         ${e.stare === 'nou' ? html`<div class="inc-acts">
-          <button class="inc-grup-ok" title="${t('Am tratat tot grupul')}">${t('✓ confirmă toate')}</button>
-          <button class="inc-grup-no" title="${t('Tot grupul e alarmă falsă')}">${t('✕ fals toate')}</button></div>` : ''}
+          <button class="inc-grup-ok" title="${t('Am tratat tot grupul')}">${t('✓ confirmă toate ({n})', { n: g.length })}</button>
+          <button class="inc-grup-no" title="${t('Tot grupul e alarmă falsă')}">${t('✕ fals toate ({n})', { n: g.length })}</button></div>` : ''}
       </div>`;
     };
     incToate = incFilter === 'propuse' ? inc : grupeazaInc(inc); incArat = 0;
@@ -1403,6 +1407,10 @@ async function glisatTratat(card, stare) {
   if (!d || d.error) { card.style.transform = ''; card.style.opacity = ''; return; }
   setTimeout(() => card.remove(), 200);
   refreshIncBadge();
+  anulareTriaj(ids, stare);
+}
+// aceeasi anulare pentru glisare si pentru butoanele grupului
+function anulareTriaj(ids, stare) {
   arataAnulare(stare === 'confirmat' ? t('{n} confirmate', { n: ids.length }) : t('{n} marcate ca alarmă falsă', { n: ids.length }), async () => {
     await post('/api/incidents/stare-bloc', { ids, stare: 'nou' });
     incSig = ''; loadIncidents(); refreshIncBadge();

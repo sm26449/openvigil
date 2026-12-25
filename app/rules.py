@@ -47,6 +47,7 @@ import jurnal
 import settings  # noqa: F401  (folosit indirect; pastrat pentru consecventa modulelor)
 import store
 import logare
+import lucratori
 from i18n import t
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -91,6 +92,8 @@ SABOTAJ = ("shelteralarm", "tamperdetection", "scenechangedetection", "defocusde
 ZILE = ["luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică"]
 
 _lock = threading.Lock()
+# actiunile (Telegram, sirena, releu, webhook) pot dura secunde: 8 fire comune, nu unul per declansare
+_actiuni = lucratori.Coada("rules", fire=8, maxim=300)
 # rule_id -> ultimul moment declansat. Persistat pe disc: la restart, un cooldown de
 # 2 minute nu se pierde, deci o regula nu mai da spam de sirene/notificari daca
 # evenimentele vin des imediat dupa repornire.
@@ -461,7 +464,7 @@ def _journal(tip, cam_id, date):
             nume = notify._cam_name(cam_id)
             legatura = notify.link(cam_id, now)
             notify.send(t("🆘 {cam}: posibilă cădere — o persoană pare căzută ({ora})",
-                          cam=nume, ora=ora) + legatura, key=(cam_id, "cadere"))
+                          cam=nume, ora=ora) + _verificare_cadere(date) + legatura, key=(cam_id, "cadere"))
             escaladare.escaladeaza({"nume_cam": nume, "cam": cam_id, "ora": ora,
                                     "link": (legatura or "").strip()})
         except Exception as e:
@@ -669,6 +672,14 @@ INTARZIERE_FIZIC = 300
 ACTIUNI_FIZICE = ("sirena", "strobo", "anunt", "releu", "mod")
 
 
+def _verificare_cadere(date):
+    """Cat de sigura e alerta de cadere, in cuvinte (gol pentru evenimentele vechi, fara camp)."""
+    return {"confirmata": "\n" + t("Confirmată de AI."),
+            "indisponibila": "\n" + t("Verificarea AI nu a fost disponibilă: uită-te pe cameră."),
+            "dezactivata": "\n" + t("Verificarea AI e dezactivată: uită-te pe cameră."),
+            }.get((date or {}).get("confirmare"), "")
+
+
 def on_event(tip, cam_id, date):
     """Punctul de intrare, chemat din hooks.emit pentru ORICE eveniment.
     Jurnalizeaza (cu exceptia VMD); evalueaza regulile doar pentru tipurile declansatoare.
@@ -699,8 +710,8 @@ def on_event(tip, cam_id, date):
                 store.atomic_write_json(LAST_FIRE_FILE, _last_fire, mode=0o600)
             except OSError as e:
                 logare.info(f"[rules] persist last_fire: {str(e)[:60]}")
-            threading.Thread(target=_run_actions, args=(rule, tip, cam_id, date),
-                             daemon=True).start()
+            if not _actiuni.pune(_run_actions, rule, tip, cam_id, date):
+                logare.error(f"[rules] coada de acțiuni e plină: regula '{rule.get('nume')}' nu s-a executat")
         except Exception as e:
             logare.info(f"[rules] regula '{rule.get('nume')}': {str(e)[:80]}")
     return True

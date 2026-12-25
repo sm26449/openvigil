@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, ADMIN, campInvalid, DET_RO, esc, fdia, html, LIMBA, lista, ME, numeCam, raw, runJob, t, toast } from './00-core.js';
+import { $, ADMIN, campInvalid, DET_RO, esc, fdia, html, LIMBA, lista, ME, numeCam, raw, runJob, selectorSubfile, t, toast } from './00-core.js';
 import { loadCameras, post } from './10-live.js';
 import { hdGoLive } from './20-hd.js';
 import { AL_ICO } from './40-evenimente.js';
@@ -1290,6 +1290,8 @@ for (const b of document.querySelectorAll('.snav-item')) {
     window.scrollTo({ top: 0 });
   };
 }
+
+selectorSubfile('#set-nav', '.snav-item', t('Toate secțiunile setărilor'));
 
 /* Un singur model de salvare: modificarile se aduna, bara de jos apare doar cand exista
    ceva nesalvat. Butoanele care FAC ceva (test, sincronizare, redare) raman separate. */

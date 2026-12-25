@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, campInvalid, DET_RO, EV_RO, html, lista, numeCam, raw, t, toast } from './00-core.js';
+import { $, campInvalid, DET_RO, EV_RO, html, lista, numeCam, raw, selectorSubfile, t, toast } from './00-core.js';
 import { MOD_ICO, setHash } from './05-navigare.js';
 import { post } from './10-live.js';
 import { wireClips } from './40-evenimente.js';
@@ -462,7 +462,7 @@ function incarcaAiPane(pane) {
 function aiPaneActiv() {
   return (document.querySelector('.ainav-item.on') || {}).dataset?.pane || 'pers';
 }
-$('#ai-nav')?.setAttribute('role', 'tablist');   // model de taburi ARIA (audit T2)
+// model de taburi ARIA (audit T2): rolul tablist sta pe .snav-tabs, langa selectorul cu toate sectiunile
 for (const p of document.querySelectorAll('.ai-pane')) p.setAttribute('role', 'tabpanel');
 for (const b of document.querySelectorAll('.ainav-item')) {
   b.setAttribute('role', 'tab');
@@ -482,6 +482,8 @@ for (const b of document.querySelectorAll('.ainav-item')) {
     window.scrollTo({ top: 0 });
   };
 }
+
+selectorSubfile('#ai-nav', '.ainav-item', t('Toate secțiunile AI'));
 
 /* ---------- motorul de reguli ---------- */
 let ruMeta = { triggers: {}, actions: {}, capabilities: {}, persons: [], plates: [] };

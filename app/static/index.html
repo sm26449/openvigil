@@ -92,8 +92,8 @@
   </div>
   <div class="live-bar">
     <div class="seg" id="density" role="group" aria-label="Camere pe rând">
-      <button data-cols="2">2</button><button data-cols="3">3</button>
-      <button data-cols="4">4</button><button data-cols="6">6</button>
+      <button data-cols="2">2</button><button data-cols="3" class="dens-mare">3</button>
+      <button data-cols="4" class="dens-mare">4</button><button data-cols="6" class="dens-mare">6</button>
       <button data-cols="auto" class="on">Auto</button>
     </div>
     <button id="preview" class="live-sec" title="Imagini reîmprospătate la 5s în loc de video — mult mai ușor la multe camere">Previzualizare</button>
@@ -224,7 +224,7 @@
            iar secundarele (.pb-sec: cadru, ±1min, Eveniment prev/next, Captura, Marcaj, Link,
            calitate) se pliaza sub butonul „⋯". Pe desktop .pb-sec sunt mereu vizibile. -->
       <div id="pb-nav">
-        <button id="pb-play" title="Pauză / redă (Space sau K)">⏸ Pauză</button>
+        <button id="pb-play" class="paused" disabled title="Pauză / redă (Space sau K)">▶ Redă primul interval</button>
         <button id="pb-ev-prev" class="pb-sec" title="Evenimentul anterior">Eveniment anterior</button>
         <button data-seek="-60" class="pb-sec" title="Un minut înapoi (Shift+←)">-1min</button>
         <button data-seek="-10" title="10 secunde înapoi (J sau ←)">-10s</button>
@@ -341,13 +341,15 @@
 
 <!-- AI: persoane, masini, reguli, jurnal de evenimente -->
 <section id="ai" class="view hidden">
-  <nav class="set-nav" id="ai-nav">
+  <nav class="set-nav" id="ai-nav" aria-label="AI">
+    <div class="snav-tabs" role="tablist" aria-label="Secțiunile AI">
     <button class="ainav-item on" data-pane="pers">Persoane <small>cine intră?</small></button>
     <button class="ainav-item" data-pane="auto">Mașini <small>ce mașini vin?</small></button>
     <button class="ainav-item" data-pane="reguli">Reguli <small>ce se întâmplă și ce facem</small></button>
     <button class="ainav-item" data-pane="adnot">Adnotare <small>învață modelul</small></button>
     <button class="ainav-item" data-pane="banc">Banc de probă <small>numără corect?</small></button>
     <button class="ainav-item" data-pane="config">Configurare <small>ce pornim, cât de strict</small></button>
+    </div>
   </nav>
   <div class="set-body">
   <div class="ai-pane" id="aipane-pers">

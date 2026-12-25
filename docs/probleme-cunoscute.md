@@ -14,7 +14,10 @@ Cuprins:
 [paznicul gazdei oprit](#7-paznicul-gazdei-a-murit-după-o-oprire-a-docker) ·
 [fluxurile cad toate deodată](#8-toate-fluxurile-cad-deodată-periodic-deschis) ·
 [LPR nu citește numere](#9-lpr-rulează-dar-nu-citește-numere-deschis) ·
-[lipsa de resurse pe o mașină mică](#10-o-mașină-mai-mică-ce-cedează-primul)
+[lipsa de resurse pe o mașină mică](#10-o-mașină-mai-mică-ce-cedează-primul) ·
+[înregistrări cu evenimente dispărute](#11-înregistrarea-unui-eveniment-a-dispărut-înainte-de-termen) ·
+[a doua persoană nu e numărată](#12-a-doua-persoană-din-cadru-nu-e-numărată) ·
+[ora din redare nu se potrivește](#13-ora-din-redare-nu-se-potrivește-cu-imaginea)
 
 ---
 
@@ -152,8 +155,10 @@ a murit filtrul care îi maschează jurnalul (go2rtc moare cu el, ca să nu scri
 
 **Simptom.** Stare → AI arată apeluri LPR, dar nu apar numere citite.
 
-**Ce știm.** LPR se declanșează din detecția pe substream; vehiculele sunt găsite tot mai des prin
-regiunile HD (tiling), iar acolo citirea nu pornește. **De verificat** pe o cameră de intrare, ziua.
+**Ce știm.** Citirea pornește și pentru vehiculele proaspete găsite prin regiunile HD (tiling), nu
+doar pentru cele de pe substream, deci explicația veche („regiunile ocolesc LPR”) nu mai e valabilă.
+Rămâne deschisă rata de reușită. **De măsurat** pe o cameră de intrare, ziua, unde se pierd: vehicule
+eligibile → încercări de citire → decupaje cu plăcuță → numere acceptate.
 
 ## 10. O mașină mai mică: ce cedează primul
 
@@ -184,3 +189,41 @@ strică mai mult decât apără: numără și cache-ul de fișiere, deci baza î
 de cadență e mică indiferent de procesor. Mai multe camere cer fie un model mai rapid (TensorRT FP16),
 fie substream-uri cu mai puține cadre pe secundă. Semn: tura medie peste 0,4 s și alerta de mai sus.
 
+## 11. Înregistrarea unui eveniment a dispărut înainte de termen
+
+**Simptom.** Incidentul și poza există, dar redarea momentului spune că nu e nicio înregistrare, deși
+retenția pentru evenimente e de săptămâni.
+
+**Cum se vede.** Doar pe camerele „la mișcare”, pentru evenimente mai vechi de 2–4 zile; camerele
+continue au materialul.
+
+**Cauză (până la 2.2.2).** Curățarea la mișcare citea pozele din ultimele 3 zile, dar judeca toate
+segmentele: ce era mai vechi părea fără evenimente și se ștergea. Materialul șters nu se recuperează.
+
+**Ce face acum.** Curățarea la mișcare atinge doar ultimele 2 zile, iar retenția zilnică citește
+evenimentele până la cel mai vechi segment. O zi necitibilă sau cu pozele expirate înseamnă
+„necunoscut” și se păstrează ca eveniment. Dacă arhiva nu răspunde, segmentul rămâne pe discul
+principal și pleacă o alertă.
+
+## 12. A doua persoană din cadru nu e numărată
+
+**Simptom.** Doi oameni intră la câteva secunde distanță, dar apare o singură trecere sau un singur
+episod, mai ales cu multe camere urmărite.
+
+**Cauză (până la 2.2.2).** La fiecare cadru se construia un tracker nou de rezervă, iar constructorul
+reseta contorul comun de identități: al doilea obiect primea identitatea primului. Bancul de probă nu
+arăta nimic, pentru că acolo trackerul se construia o singură dată.
+
+**Ce face acum.** Un tracker pe cameră, construit o dată, cu identități care doar cresc; bancul
+folosește aceeași fabrică. Numărătorile dinainte și de după corecție nu sunt comparabile.
+
+## 13. Ora din redare nu se potrivește cu imaginea
+
+**Simptom.** După un gol de înregistrare sau la 4×/8×, ora de sub player diferă de ceasul din imagine.
+
+**Cauză (până la 2.2.2).** Fișierele se redau lipite, deci golul era sărit fără ca ora să țină cont,
+iar fără accelerare video serverul reda la 2× în timp ce interfața socotea viteza cerută.
+
+**Ce face acum.** `/api/play` întoarce viteza reală și corespondența dintre material și oră, iar
+interfața le folosește la cursor, marcaje și legături. Dacă momentul cerut e într-un gol, spune de
+unde începe redarea.

@@ -100,10 +100,20 @@ reluarea modelului sau reindexare. Contractul și limitele memoriei sunt în
 
 ## Degradare & fallback
 
-- Comutatorul e `settings.ai_service` **și** health-ul viu (`ai_client.remote()`,
-  cache 5s). Orice eșec de transport → `None` → apelantul cade pe implementarea
-  **locală** (modelul se încarcă lazy în web doar atunci). nvr-ai căzut nu
-  omoară nicio funcție, doar mută costul înapoi în web.
+Comutatorul e `settings.ai_service`, plus health-ul viu (`ai_client.remote()`, cache 5 s). Cu
+`ai_service` pornit, web-ul **nu** încarcă niciodată modele (`ai_client.local_permis` refuză): un al
+doilea set, încărcat cât timp serviciul repornește, umplea memoria plăcii și le dobora pe amândouă.
+
+| Stare | Detecție, urmărire, Face ID, LPR automate | Cereri din interfață (descrie, caută, recunoaște) |
+|---|---|---|
+| `ai_service` oprit | rulează în web, cu modele locale | rulează local |
+| pornit, serviciul răspunde | rulează în `ai` | trec prin `ai` |
+| pornit, serviciul **nu** răspunde | se opresc până revine; evenimentele deja produse așteaptă în spool-ul lui `ai` | eroare: de regulă 503 cu mesaj; unele rute întorc rezultat gol sau parțial, cu `error` |
+| pornit, serviciul se încălzește | pornesc după încărcarea modelelor | primul apel durează mai mult; peste termen se comportă ca „nu răspunde” |
+
+Înregistrarea, Live, redarea, triajul și alertele camerelor nu depind de `ai` în nicio stare. Nu
+există un cod HTTP unic pentru toate rutele: clientul verifică și `error` din corp.
+
 - Răspunsurile de eroare: `{error: ...}` + cod HTTP (400 cerere, 401 jeton,
   403 non-local, 404 inexistent, 500 inferență).
 

@@ -111,20 +111,24 @@ def pas_pe_cadru(cam_id, frame, persoane, now, emit_fn):
 
 def confirma_si_emite(cam_id, frame, bbox, ev, emit_fn):
     """Confirmă căderea cu VLM (dacă `cadere_vlm`), apoi emite evenimentul `cadere`. Sincron —
-    apelat într-un fir din pas_pe_cadru. La eșec VLM lasă să treacă (nu pierdem o cădere reală)."""
+    apelat într-un fir din pas_pe_cadru. La eșec VLM lasă să treacă (nu pierdem o cădere reală), dar
+    evenimentul spune ce s-a întâmplat: `confirmare` = confirmata / indisponibila / dezactivata."""
+    confirmare = "dezactivata"
     if settings.get("cadere_vlm"):
         try:
             if not _vlm_confirm(frame, bbox):
                 logare.info(f"[cadere] cam{cam_id}: VLM a infirmat, nu escaladez")
                 return False
+            confirmare = "confirmata"
         except Exception as e:
+            confirmare = "indisponibila"
             logare.info(f"[cadere] cam{cam_id}: VLM eșuat, las să treacă: {str(e)[:60]}")
     try:
-        emit_fn("cadere", cam_id, {"scor": ev.get("scor")})
+        emit_fn("cadere", cam_id, {"scor": ev.get("scor"), "confirmare": confirmare})
     except Exception as e:
         logare.info(f"[cadere] cam{cam_id}: emit eșuat: {str(e)[:60]}")
         return False
-    logare.info(f"[cadere] cam{cam_id}: CĂDERE confirmată, emis")
+    logare.info(f"[cadere] cam{cam_id}: CĂDERE emisă (verificare {confirmare})")
     return True
 
 

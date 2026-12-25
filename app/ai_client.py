@@ -5,9 +5,9 @@ De la #9 pas 1, pe langa starea de urmarire, aici trec si joburile de modele
 (Face ID, LPR, descriere VLM) — web-ul trimite cadrul de fallback (JPEG) si
 parametrii, nvr-ai isi trage singur cadrul HD si intoarce rezultatul.
 
-Orice esec -> None, ca apelantul sa cada elegant pe implementarea LOCALA
-(modelele se incarca lazy in web doar atunci). `remote()` e comutatorul:
-setarea ai_service + serviciul chiar raspunde (health cache-uit 5s).
+Orice esec -> None. Implementarea LOCALA ruleaza doar cu `ai_service` oprit: cu el pornit,
+`local_permis` refuza incarcarea modelelor in web, iar functia raspunde cu eroare pana revine
+serviciul. `remote()` = setarea ai_service + serviciul chiar raspunde (health cache-uit 5s).
 Contractul complet: docs/ai-contract.md.
 """
 import json

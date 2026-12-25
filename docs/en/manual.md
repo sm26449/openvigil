@@ -804,9 +804,13 @@ All from the Recordings tab (`app/analiza.py`, `app/routes_analiza.py`), on the 
   `arhiva_min_free_gb`. The main disk's space guard also moves the segments with
   events to the archive instead of deleting them. `record._files()` sees both tiers, so
   playback, export, coverage and the time-lapse do not know the difference. Off when the directory
-  is empty. Note: the 7.3 TB disk at /srv/nfs/disc2_8tb is NTFS mounted read-only and holds
-  other data — to be used, it must be remounted rw (or another disk), a decision to make
-  separately; Settings shows whether the directory exists and is writable.
+  is empty. "With events" means there are saved snapshots for that segment; a day that cannot be read,
+  or whose snapshots have already expired, counts as "unknown" and is kept as an event. If the archive
+  does not respond or the copy check fails, the segment stays on the primary disk and an alert is sent.
+  Under space pressure, segments without events go first, then those with events that do not fit in the
+  archive, and the shortened retention is announced. Protected intervals (evidence holds, case files)
+  are never deleted or re-encoded. Example: mount the second disk at `/srv/arhiva`, put the path in
+  `ARHIVA_DIR` in `.env`, then check in Settings that the directory exists and is writable.
 - **Encrypted nightly copy** (Settings → Tools; `app/backup_nocturn.py`): daily at
   `backup_ora`, a tar.gz encrypted in 8 MB chunks (Fernet, key from `data/backup_key`, 0600; built as a stream, without holding the backup in memory) with everything that
   cannot be rebuilt: the configuration, accounts, rules, incidents, case files, the mode, the map,

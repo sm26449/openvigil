@@ -148,7 +148,17 @@ def stare(sys_root="/sys", proc_root="/proc", smart_cale=SMART_FILE, cu_gpu=True
             "smart": smart(smart_cale), "la": time.time()}
 
 
-def verifica(s, ant, acum, backup_ok_la=None):
+def stare_copie(acum, ok_la, dir_ok, fara_de_la):
+    """Pur: ok | veche | fara_copie | prima_neprogramata | director_indisponibil. `fara_de_la` = de
+    cand stim ca nu exista nicio copie (o instalare noua are timp pana la prima ei noapte)."""
+    if not dir_ok:
+        return "director_indisponibil"
+    if ok_la:
+        return "veche" if acum - ok_la > BACKUP_VECHI_S else "ok"
+    return "fara_copie" if fara_de_la and acum - fara_de_la > BACKUP_VECHI_S else "prima_neprogramata"
+
+
+def verifica(s, ant, acum, backup_ok_la=None, dir_ok=None):
     """Pur: din instantaneul `s` si starea anterioara `ant` (dict, se modifica) -> lista de alerte
     [{cheie, text, critic, episod?, rezolvat?}]. Hardware-ul nu se „repara singur”: memoria si SMART
     se anunta la fiecare inrautatire (cel mult o data pe zi cat continua), temperaturile au episod."""
@@ -216,13 +226,25 @@ def verifica(s, ant, acum, backup_ok_la=None):
                 "💽 Discul {disc} dă semne de defecțiune: {ce}. Verifică copiile de siguranță și pregătește înlocuirea.",
                 disc=disc + (f" ({d['model']})" if d.get("model") else ""), ce="; ".join(rau))})
         vazut[disc] = {k: d.get(k) for k in ("ok", "realocate", "in_asteptare", "necorectabile")}
-    # --- copia de noapte ---
-    if backup_ok_la:
-        vechi = acum - backup_ok_la > BACKUP_VECHI_S
+    # --- copia de noapte --- (dir_ok None = apelantul nu a verificat directorul)
+    if backup_ok_la or dir_ok is not None:
+        if backup_ok_la:
+            ant.pop("fara_copie_de_la", None)
+        elif dir_ok:
+            ant.setdefault("fara_copie_de_la", acum)
+        # un disc care se monteaza greu dupa pornire nu e inca o problema: a doua verificare la rand
+        ant["dir_copii_lipsa"] = 0 if dir_ok is not False else ant.get("dir_copii_lipsa", 0) + 1
+        stare = stare_copie(acum, backup_ok_la, dir_ok is not False, ant.get("fara_copie_de_la"))
+        if stare == "director_indisponibil" and ant["dir_copii_lipsa"] < VERIFICARI_LA_RAND:
+            return alerte
+        vechi = stare in ("veche", "fara_copie", "director_indisponibil")
         if vechi and not ant.get("backup_vechi"):
-            alerte.append({"cheie": "backup-vechi", "episod": "backup-vechi", "critic": False, "text": t(
-                "⚠️ Ultima copie de siguranță reușită e de acum {h} ore: copia de noapte nu mai merge. Vezi Setări → Unelte.",
-                h=round((acum - backup_ok_la) / 3600))})
+            alerte.append({"cheie": "backup-vechi", "episod": "backup-vechi", "critic": False, "text":
+                t("⚠️ Ultima copie de siguranță reușită e de acum {h} ore: copia de noapte nu mai merge. Vezi Setări → Unelte.",
+                  h=round((acum - backup_ok_la) / 3600)) if stare == "veche" else
+                t("⚠️ Directorul copiilor de siguranță nu e disponibil: copia de noapte nu are unde scrie. Verifică discul și Setări → Unelte.")
+                if stare == "director_indisponibil" else
+                t("⚠️ Nu există nicio copie de siguranță, deși termenul primei copii a trecut. Vezi Setări → Unelte.")})
         elif not vechi and ant.get("backup_vechi"):
             alerte.append({"cheie": "backup-vechi", "episod": "backup-vechi", "rezolvat": True, "critic": False,
                            "text": t("✅ Copia de siguranță merge din nou.")})
@@ -266,13 +288,31 @@ def ultima_copie_la():
         return None
 
 
+def director_copii_ok():
+    """Directorul configurat al copiilor exista si se poate scrie? Cel implicit (gol in setari) se
+    creeaza la prima copie, deci lipsa lui nu e o problema."""
+    import backup_nocturn
+    import settings
+    d = backup_nocturn.backup_dir()
+    if not os.path.isdir(d):
+        return not (settings.get("backup_dir") or "").strip()
+    return os.access(d, os.W_OK)
+
+
+def stare_copie_acum():
+    """Starea copiei pentru /metrics, cu acelasi termen ca alertele."""
+    import store
+    ant = store.load_json(STARE_FILE, {}) or {}
+    return stare_copie(time.time(), ultima_copie_la(), director_copii_ok(), ant.get("fara_copie_de_la"))
+
+
 def verifica_si_anunta():
     """Din veghea `notify`: instantaneul, comparat cu starea de pe disc, apoi alertele."""
     import store
     s = stare_memorata(ttl=0)
     ant = store.load_json(STARE_FILE, {}) or {}
     ok_la = ultima_copie_la()
-    alerte = verifica(s, ant, time.time(), ok_la)
+    alerte = verifica(s, ant, time.time(), ok_la, dir_ok=director_copii_ok())
     store.atomic_write_json(STARE_FILE, ant)
     if not alerte:
         return alerte

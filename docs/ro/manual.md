@@ -799,9 +799,13 @@ Toate din tabul Inregistrari (`app/analiza.py`, `app/routes_analiza.py`), pe cam
   `arhiva_min_free_gb`. Garda de spatiu a discului principal muta si ea segmentele cu
   evenimente in arhiva in loc sa le stearga. `record._files()` vede ambele niveluri, deci
   redarea, exportul, acoperirea si time-lapse-ul nu stiu diferenta. Oprit cand directorul
-  e gol. Nota: discul de 7,3 TB de pe /srv/nfs/disc2_8tb e NTFS montat read-only si tine
-  alte date — ca sa fie folosit, trebuie remontat rw (sau alt disc), decizie de luat
-  separat; Setarile arata daca directorul exista si se poate scrie.
+  e gol. „Cu evenimente” inseamna ca exista poze salvate in dreptul segmentului; o zi necitibila
+  sau cu pozele deja expirate e tratata ca „necunoscut” si se pastreaza ca eveniment. Daca arhiva nu
+  raspunde sau verificarea copiei pica, segmentul ramane pe discul principal si pleaca o alerta.
+  Sub presiune de spatiu se sterg intai segmentele fara evenimente, apoi cele cu evenimente care nu
+  incap in arhiva, iar scurtarea retentiei se anunta. Intervalele protejate (probe, dosare) nu se
+  sterg si nu se recodeaza niciodata. Exemplu: montezi al doilea disc la `/srv/arhiva`, pui calea in
+  `ARHIVA_DIR` din `.env`, apoi verifici in Setari ca directorul exista si se poate scrie.
 - **Copia nocturna criptata** (Setari → Unelte; `app/backup_nocturn.py`): zilnic la
   `backup_ora`, un tar.gz criptat pe bucăți de 8 MB (Fernet, cheia din `data/backup_key`, 0600; construit în flux, fără să țină copia în memorie) cu tot ce nu
   se poate reface: configuratia, conturile, regulile, incidentele, dosarele, modul, harta,

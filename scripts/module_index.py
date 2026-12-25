@@ -34,7 +34,7 @@ DOMENII = [
      "routes_media routes_date backup backup_nocturn",
      "30-redare 45-fisa"),
     ("Evenimente, reguli, notificări",
-     "hooks rules reguli jurnal snaps routes_automation mqtt notify push routes_push telegram_bot digest "
+     "hooks lucratori rules reguli jurnal snaps routes_automation mqtt notify push routes_push telegram_bot digest "
      "escaladare mod detectie_feedback fata_feedback numar_feedback",
      "40-evenimente 65-program"),
     ("Incidente și triaj",

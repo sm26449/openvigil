@@ -29,6 +29,7 @@ import requests
 
 import settings
 import logare
+import lucratori
 from i18n import t
 
 # Evenimentele pe care le putem trimite. Cheia e ce apare in payload si in setari;
@@ -65,6 +66,19 @@ INCERCARI = 3
 
 _jurnal = []          # ultimele livrari, pentru interfata
 _lock = threading.Lock()
+_cozi = {}            # adresa -> coada ei: o destinatie lenta nu le intarzie pe celelalte
+
+
+def _coada(url):
+    with _lock:
+        return _cozi.setdefault(url, lucratori.Coada("webhook", fire=2, maxim=200))
+
+
+def restante():
+    """Livrari care asteapta, pe toate adresele (pentru /metrics)."""
+    with _lock:
+        cozi = list(_cozi.values())
+    return sum(c.restante() for c in cozi)
 
 
 def _cam_info(cam_id):
@@ -165,7 +179,8 @@ def _emit(eveniment, cam_id, date):
     corp.update({k: v for k, v in date.items() if k not in ("_eid", "_origine", "_mod")})
     secret = cfg.get("webhook_secret") or ""
     for u in urls:
-        threading.Thread(target=_trimite, args=(u, secret, corp), daemon=True).start()
+        if not _coada(u).pune(_trimite, u, secret, corp):
+            _note(u, False, t("coada adresei e plină: evenimentul nu a mai fost trimis"))
 
 
 def test(url=None):

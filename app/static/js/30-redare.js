@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, bindMore, campInvalid, DET_RO, GO2RTC, HD_MODE, html, icon, JOB_STARE_RO, LIMBA, lista, runJob, streamEl, t, toast } from './00-core.js';
+import { $, bindMore, campInvalid, citesteJson, DET_RO, GO2RTC, HD_MODE, html, icon, JOB_STARE_RO, LIMBA, lista, runJob, streamEl, t, toast } from './00-core.js';
 import { pbHash, setHash } from './05-navigare.js';
 import { loadCameras, post } from './10-live.js';
 import { hdCam } from './20-hd.js';
@@ -42,6 +42,38 @@ function compact(date, sec) {
 }
 
 let curSegments = [];
+// Camera, ziua, playerul, cursorul si selectia de export sunt O SINGURA stare: la schimbarea camerei
+// sau a zilei tot ce tinea de contextul vechi dispare pe loc. Inainte, imaginea si probele camerei
+// vechi ramaneau sub numele celei noi (audit 2026-12-25, V1).
+let pbCtx = '';
+function pbGoleste(ch, date) {
+  pbGen++;                                  // o redare inca in pornire nu mai scrie in player
+  clearInterval(curTimer);
+  pbPos = pbDate = pbStart = null;
+  curSegments = []; pbEvents = [];
+  const wrap = $('#player');
+  wrap.innerHTML = ''; wrap.classList.remove('grid');
+  $('#pb-pos').textContent = '';
+  $('#exp-a').value = ''; $('#exp-b').value = '';
+  for (const id of ['#pb-marks', '#pb-probe', '#pb-evlist']) $(id).innerHTML = '';
+  renderTimeline(date);
+  pbButon('gol');
+  if (!$('#pb').classList.contains('hidden')) setHash(`#pb/${ch}/${date}`);
+}
+// starea butonului principal: „Pauză” apare abia dupa primul cadru
+function pbButon(stare) {
+  const b = $('#pb-play');
+  b.textContent = { gol: t('▶ Redă primul interval'), porneste: t('Se pornește…'), reda: t('⏸ Pauză'), pauza: t('▶ Redă') }[stare];
+  b.disabled = stare === 'porneste' || (stare === 'gol' && !curSegments.length);
+  b.classList.toggle('paused', stare === 'pauza' || stare === 'gol');
+  for (const id of ['#pb-shot', '#pb-f-prev', '#pb-f-next']) $(id).disabled = stare === 'gol' || stare === 'porneste';
+}
+// eroare de incarcare intr-o lista laterala: spusa ca eroare, cu reincercare — nu „Nicio probă”
+function pbEroareLista(list, text, reia) {
+  list.querySelector('.pb-err')?.remove();
+  list.insertAdjacentHTML('afterbegin', html`<p class="hint pb-err" role="alert"><span class="inc-eroare">${text}</span> <button type="button" class="link-btn">${t('Reîncearcă')}</button></p>`);
+  list.querySelector('.pb-err button').onclick = reia;
+}
 async function searchRecordings() {
   // Jeton de context camera/zi: intreg timeline-ul (segmente, evenimente, marcaje) il verifica,
   // ca un raspuns venit tarziu de la camera selectata ANTERIOR sa nu scrie peste cea curenta
@@ -49,13 +81,22 @@ async function searchRecordings() {
   const gen = ++pbCtxGen;
   const ch = +$('#pb-cam').value;
   const date = $('#pb-date').value;
+  const ctx = `${ch}|${date}`;
+  if (ctx !== pbCtx) { pbCtx = ctx; pbGoleste(ch, date); }
   $('#pb-info').textContent = t('Caut...');
   const url = `/api/recordings?channel=${ch}&start=${date}T00:00:00Z&end=${date}T23:59:59Z`;
-  const r = await fetch(url);
-  const d = await r.json();
+  let d;
+  try { d = await citesteJson(url, (x) => Array.isArray(x.segments), 60000); } catch {
+    if (gen !== pbCtxGen) return;
+    // ce e pe ecran apartine aceleiasi camere si zile (altfel s-a golit mai sus): ramane, dar spus
+    $('#pb-info').innerHTML = html`<span class="inc-eroare" role="alert">${curSegments.length
+      ? t('Înregistrările nu s-au putut reîncărca: vezi datele anterioare.')
+      : t('Înregistrările nu s-au putut încărca.')}</span> <button type="button" class="link-btn" id="pb-retry">${t('Reîncearcă')}</button>`;
+    $('#pb-retry').onclick = searchRecordings;
+    return;
+  }
   if (gen !== pbCtxGen) return;   // alta camera/zi aleasa cat am asteptat
-  if (d.error) { $('#pb-info').textContent = t('Eroare: {err}', { err: d.error }); return; }
-  curSegments = d.segments || [];
+  curSegments = d.segments;
   // serverul uneste fisierele consecutive in intervale continue: „1 segment” insemna de fapt
   // „inregistrat continuu toata ziua” — aratam durata si intreruperile (audit UX-D)
   const sec = curSegments.reduce((a, g) => a + Math.max(0, (Date.parse(g.end) - Date.parse(g.start)) / 1000), 0);
@@ -64,6 +105,7 @@ async function searchRecordings() {
     : curSegments.length === 1 ? t('Înregistrat {durata}, fără întreruperi', { durata })
       : t('Înregistrat {durata}, în {n} intervale', { durata, n: curSegments.length });
   renderTimeline(date);
+  if (pbPos === null) pbButon('gol'); else placeCursor(pbPos);
   drawEventDots(ch, date, gen);
   drawPbMarks(ch, date, gen);
   drawPbProbe(ch, date, gen);
@@ -76,7 +118,7 @@ async function drawEventDots(ch, date, gen) {
   list.innerHTML = '';
   pbEvents = [];
   try {
-    const items = (await (await fetch(`/api/alarms?date=${date}`)).json())
+    const items = (await citesteJson(`/api/alarms?date=${date}`, Array.isArray))
       .filter((i) => i.cam === ch);
     if (gen !== undefined && gen !== pbCtxGen) return;   // alta camera/zi cat am asteptat (audit R1)
     pbEvents = items.map((it) => {
@@ -106,7 +148,10 @@ async function drawEventDots(ch, date, gen) {
       list.appendChild(row);
     }
     if (!pbEvents.length) list.innerHTML = html`<p class="hint">${t('Niciun eveniment în ziua asta.')}</p>`;
-  } catch {}
+  } catch {
+    if (gen !== undefined && gen !== pbCtxGen) return;
+    pbEroareLista(list, t('Evenimentele nu s-au putut încărca.'), () => drawEventDots(ch, date, pbCtxGen));
+  }
   relayoutTimeline();
 }
 
@@ -123,15 +168,37 @@ function pbSeek(sec) {
   sec = Math.max(0, Math.min(86399, sec));
   const vs = pbVideos();
   if (vs.length && pbStart !== null) {
-    const off = (sec - pbStart) / pbSpeed;
-    const inBuf = (v) => { const b = v.buffered; return b.length && off >= b.start(0) && off <= b.end(b.length - 1) - 0.2; };
-    if (vs.every(inBuf)) { for (const v of vs) v.currentTime = off; return; }
+    const tinte = vs.map((v) => pbLaVideo(pbRed(v), pbStart, sec));
+    const inBuf = (v, off) => { const b = v.buffered; return off !== null && b.length && off >= b.start(0) && off <= b.end(b.length - 1) - 0.2; };
+    if (vs.every((v, i) => inBuf(v, tinte[i]))) { vs.forEach((v, i) => { v.currentTime = tinte[i]; }); return; }
   }
   playFrom(pbDate, sec);
 }
+// Timpul din player ↔ ora reala. Serverul spune viteza EFECTIVA si harta [[secunda din material, ora]]:
+// lista de fisiere sare golurile, deci „start + redat × viteza ceruta” arata alta ora (audit V3).
+const pbRed = (v) => v.closest('.pb-dala')?._red || { viteza: pbSpeed, harta: [] };
+function pbLaSec(red, sec0, redat) {
+  const m = redat * red.viteza;
+  if (!red.harta.length) return sec0 + m;
+  let p = red.harta[0];
+  for (const q of red.harta) if (q[0] <= m) p = q;
+  return p[1] + m - p[0];
+}
+function pbLaVideo(red, sec0, sec) {      // null = ora ceruta e intr-un gol sau inaintea fluxului
+  if (!red.harta.length) return (sec - sec0) / red.viteza;
+  const i = red.harta.findLastIndex((q) => q[1] <= sec);
+  if (i < 0) return null;
+  const m = red.harta[i][0] + sec - red.harta[i][1], urm = red.harta[i + 1];
+  return urm && m > urm[0] ? null : m / red.viteza;
+}
 function pbTogglePause(force) {
   const vs = pbVideos();
-  if (!vs.length) return;
+  if (!vs.length) {
+    if (force !== undefined) return;
+    if (pbDate !== null) playFrom(pbDate, pbPos);
+    else if (curSegments.length) playFrom($('#pb-date').value, secOfDay(curSegments[0].start));
+    return;
+  }
   pbPaused = force ?? !pbPaused;
   for (const v of vs) {
     // pauza lipicioasa: elementul video-stream cheama play() singur la reconectare;
@@ -139,8 +206,7 @@ function pbTogglePause(force) {
     if (!v._pbHook) { v._pbHook = true; v.addEventListener('play', () => { if (pbPaused) v.pause(); }); }
     if (pbPaused) v.pause(); else v.play().catch(() => {});
   }
-  $('#pb-play').textContent = pbPaused ? t('▶ Redă') : t('⏸ Pauză');
-  $('#pb-play').classList.toggle('paused', pbPaused);
+  pbButon(pbPaused ? 'pauza' : 'reda');
 }
 // cadru cu cadru: pauza + un pas de 1/25 s in buffer (camerele inregistreaza la 25 fps)
 function pbFrame(dir) {
@@ -179,9 +245,9 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (k === '+' || k === '=') { tlSetView(tlView.span / 2, pbPos ?? undefined); return; }
   if (k === '-' || k === '_') { tlSetView(tlView.span * 2, pbPos ?? undefined); return; }
+  if (k === ' ' || k === 'k' || k === 'K') { e.preventDefault(); if (!$('#pb-play').disabled) pbTogglePause(); return; }
   if (pbDate === null) return;
-  if (k === ' ' || k === 'k' || k === 'K') { e.preventDefault(); pbTogglePause(); }
-  else if (k === 'j' || k === 'J') pbSeek(pbPos - 10);
+  if (k === 'j' || k === 'J') pbSeek(pbPos - 10);
   else if (k === 'l' || k === 'L') pbSeek(pbPos + 10);
   else if (k === 'ArrowLeft') { e.preventDefault(); pbSeek(pbPos - (e.shiftKey ? 60 : 10)); }
   else if (k === 'ArrowRight') { e.preventDefault(); pbSeek(pbPos + (e.shiftKey ? 60 : 10)); }
@@ -215,10 +281,13 @@ function tSec(t, date, capat = 0) {
   return h * 3600 + m * 60 + s || capat;
 }
 async function loadMarks(cam, date, tl, list, onPlay, valid) {
-  let marks = [];
+  let marks;
   try {
-    marks = (await (await fetch(`/api/marcaje?cam=${cam}&day=${date}`)).json()).marcaje || [];
-  } catch {}
+    marks = (await citesteJson(`/api/marcaje?cam=${cam}&day=${date}`, (d) => Array.isArray(d.marcaje))).marcaje;
+  } catch {
+    if (list && !(valid && !valid())) pbEroareLista(list, t('Marcajele nu s-au putut încărca.'), () => loadMarks(cam, date, tl, list, onPlay, valid));
+    return;
+  }
   if (valid && !valid()) return;   // contextul camera/zi s-a schimbat cat am asteptat (audit R1)
   for (const el of tl.querySelectorAll('.marcaj')) el.remove();
   for (const m of marks) {
@@ -289,10 +358,14 @@ $('#pb-mark').onclick = () => {
 // O probă nu se șterge niciodată automat (nici de vârstă, nici de garda de spațiu). Se vede
 // ca o bandă 🔒 pe timeline și în panoul din dreapta; footage-ul dintr-un dosar apare și el aici.
 async function loadProbe(cam, date, valid) {
-  let probe = [];
+  let probe;
   try {
-    probe = (await (await fetch(`/api/probe?cam=${cam}&day=${date}`)).json()).probe || [];
-  } catch {}
+    probe = (await citesteJson(`/api/probe?cam=${cam}&day=${date}`, (d) => Array.isArray(d.probe))).probe;
+  } catch {
+    // „Nicio probă” la o eroare ar spune ca materialul nu e protejat
+    if (!(valid && !valid()) && $('#pb-probe')) pbEroareLista($('#pb-probe'), t('Probele nu s-au putut încărca: starea de protecție e necunoscută.'), () => loadProbe(cam, date, valid));
+    return;
+  }
   if (valid && !valid()) return;   // contextul camera/zi s-a schimbat cât am așteptat
   const tl = $('#timeline');
   for (const el of tl.querySelectorAll('.proba')) el.remove();
@@ -701,6 +774,7 @@ bindMore('#pb-unelte-tgl', '#pb .pb-controls', 'unelte-open');
 bindMore('#pb-nav-more', '#pb-nav', 'more-open');
 
 async function playFrom(date, sec) {
+  if (date !== $('#pb-date').value) return;   // ceruta pentru alta zi, schimbata intre timp
   const gen = ++pbGen;   // ultima cerere castiga: un raspuns vechi nu mai scrie in player (audit #1)
   const primar = +$('#pb-cam').value;
   // clic dupa ultimul material al zilei: spunem imediat, fara sa pornim fluxuri goale
@@ -721,8 +795,7 @@ async function playFrom(date, sec) {
     + (toate.length > 1 ? ' ' + t('pe {n} camere', { n: toate.length }) : '')
     + (pbSpeed !== 1 ? ' ' + t('cu viteza {viteza}x (fără sunet)', { viteza: pbSpeed }) : '') + '...';
   pbPaused = false;
-  $('#pb-play').textContent = t('⏸ Pauză');
-  $('#pb-play').classList.remove('paused');
+  pbButon('porneste');
 
   const wrap = $('#player');
   // nu golim: ce era ramane „vechi” pana cand noul flux da primul cadru (sau 4 s)
@@ -747,11 +820,15 @@ async function playFrom(date, sec) {
   const rele = raspunsuri.filter((x) => x.d.error);
   if (rele.length === raspunsuri.length) {
     $('#pb-info').textContent = t('Eroare: {err}', { err: raspunsuri[0].d.error });
+    curataVechi(); clearInterval(curTimer);
+    pbPos = pbDate = pbStart = null;          // imaginea si ora veche nu raman sub mesajul de eroare
+    pbButon('gol');
     return;
   }
   for (const { ch, d } of raspunsuri) {
     const dala = document.createElement('div');
     dala.className = 'pb-dala';
+    dala._red = { viteza: d.viteza || pbSpeed, harta: Array.isArray(d.harta) ? d.harta : [] };
     if (d.error) {
       dala.innerHTML = html`<div class="pb-gol">${nume[ch] || t('cam {id}', { id: ch })}<small>${d.error}</small></div>`;
       wrap.appendChild(dala);
@@ -772,6 +849,7 @@ async function playFrom(date, sec) {
         if (toate.length === 1) wrap.style.setProperty('--pb-ar', pbAspect[ch]);
       }
       curataVechi();
+      if (gen === pbGen && !pbPaused) pbButon('reda');
     }, true);
     // mic delay ca go2rtc sa porneasca ffmpeg-ul; MSE (native 6MP, WebRTC ar refuza)
     setTimeout(() => dala.appendChild(streamEl(d.stream, HD_MODE, false, hdBufferTarget())), 400);
@@ -780,11 +858,20 @@ async function playFrom(date, sec) {
   if (rele.length) {
     $('#pb-info').textContent += ' ' + t('({n} fără material la ora asta)', { n: rele.length });
   }
+  const prim = (raspunsuri.find((x) => !x.d.error) || {}).d || {};
+  if (prim.viteza && prim.viteza !== pbSpeed) {
+    $('#pb-info').textContent += ' ' + t('Viteza reală e {v}x: serverul nu poate reda mai repede acum.', { v: prim.viteza });
+  }
+  // momentul ales e intr-un gol: materialul incepe mai tarziu, spunem de unde
+  const primaOra = prim.harta && prim.harta.length ? prim.harta[0][1] : sec;
+  if (primaOra - sec > 2) {
+    $('#pb-info').textContent = t('Nu există material la {ora}: redau de la {prima}.', { ora: hms(sec), prima: hms(primaOra) });
+  }
   if (toate.length === 1) {
     attachDigitalZoom(wrap);
     if (wrap._dzoomReset) wrap._dzoomReset();  // porneste de la 1x pe fiecare redare noua
   }
-  startCursor(date, sec);
+  startCursor(date, Math.max(sec, primaOra));
 }
 
 /* cursorul avanseaza in timpul redarii, urmarind timpul din player */
@@ -804,8 +891,7 @@ function startCursor(date, sec0) {
     // Fara video valid (flux cazut / inca se incarca) cursorul STA pe sec0 — nu mai aluneca
     // dupa ceasul de perete peste o imagine inghetata sau lipsa (audit #4).
     const played = v ? v.currentTime : 0;
-    // la viteza marita, o secunda redata inseamna pbSpeed secunde de material
-    pbPos = sec0 + played * pbSpeed;
+    pbPos = Math.min(86399, v ? pbLaSec(pbRed(v), sec0, played) : sec0);
     placeCursor(pbPos);
     // bara marita urmareste cursorul: cand IESE din fereastra (era inauntru la tic-ul trecut),
     // fereastra se muta dupa el — dar nu in primele secunde dupa ce utilizatorul a ales singur

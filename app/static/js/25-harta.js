@@ -69,8 +69,14 @@ function renderHarta() {
       empty.innerHTML = html`${t('Harta nu s-a putut încărca.')} <button id="harta-retry" class="link-btn">${t('Reîncearcă')}</button>`;
       const rb = $('#harta-retry'); if (rb) rb.onclick = loadHarta;
     } else {
-      empty.textContent = ADMIN ? t('Niciun plan încă. Apasă „Editează” → „Plan nou”, apoi încarcă o imagine (schiță curții, o captură din satelit) și așază camerele.')
-                                : t('Administratorul nu a configurat încă harta proprietății.');
+      empty.innerHTML = ADMIN
+        ? html`<span>${t('Niciun plan încă. Creează unul, încarcă o imagine (schița curții, o captură din satelit) și așază camerele.')}</span> <button type="button" id="harta-primul" class="btn-prim">${t('Creează primul plan')}</button>`
+        : html`${t('Administratorul nu a configurat încă harta proprietății.')}`;
+      const pb = $('#harta-primul');
+      if (pb) pb.onclick = () => {
+        if (!hartaEdit) { hartaEdit = true; $('#harta-edit').textContent = t('Gata'); $('#harta-tools').classList.remove('hidden'); }
+        $('#harta-new').click();
+      };
     }
     empty.classList.remove('hidden');
     $('#harta-info').textContent = '';

@@ -12,6 +12,7 @@ Playback-ul/exportul folosesc concat demuxer (lista de fisiere + inpoint pentru 
 exacta in interiorul unui segment).
 """
 import calendar
+import collections
 import errno
 import os
 import re
@@ -429,32 +430,43 @@ def reset_codec(cam_id):
 
 def video_codec(cam_id):
     """Codecul video al inregistrarilor camerei ("h264"/"hevc"), din ultimul segment."""
-    if cam_id in _codec_cache:
-        return _codec_cache[cam_id]
     files = _files(cam_id)
     if not files:
         return None
-    try:
-        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
-                            "-show_entries", "stream=codec_name", "-of", "csv=p=0",
-                            files[-1][1]], capture_output=True, text=True, timeout=20)
-        codec = r.stdout.strip() or None
-    except subprocess.TimeoutExpired:
-        codec = None
-    if codec:
-        _codec_cache[cam_id] = codec
-    return codec
+    # tinut minte pe SEGMENT, nu pe camera: codecul se poate schimba si din interfata camerei, iar
+    # atunci redarea cerea alt decodor pana la repornire
+    # (cel mai nou poate fi in curs de scriere, inca necitibil: atunci cel dinaintea lui)
+    for _, cale, _ in files[-1:-3:-1]:
+        if _codec_cache.get(cam_id, (None, None))[0] == cale:
+            return _codec_cache[cam_id][1]
+        try:
+            r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                                "-show_entries", "stream=codec_name", "-of", "csv=p=0",
+                                cale], capture_output=True, text=True, timeout=20)
+        except subprocess.TimeoutExpired:
+            continue
+        codec = r.stdout.strip()
+        if codec:
+            _codec_cache[cam_id] = (cale, codec)
+            return codec
+    return None
 
 
 def list_segments(cam_id, day):
     """Segmentele unei zile (YYYY-MM-DD), unite in intervale continue, format ca ISAPI:
     [{"start": iso, "end": iso, "type": "continuous"}]."""
-    local_day = lambda ts: time.strftime("%Y-%m-%d", time.localtime(ts))
-    files = [(t, p, fn) for t, p, fn in _files(cam_id) if local_day(t) == day]
+    try:
+        zi_a, zi_b = limite_zi(day)
+    except (ValueError, OverflowError):
+        return []
     now = time.time()
     runs = []
-    for t, p, fn in files:
-        end = min(t + SEGMENT, now)
+    for t0, _, _ in _files(cam_id):
+        # orice segment care ATINGE ziua, taiat la marginile ei: cel inceput la 23:58 are material
+        # si in ziua urmatoare (altfel primele minute pareau neinregistrate)
+        t, end = max(t0, zi_a), min(t0 + SEGMENT, now, zi_b - 1)
+        if end <= t:
+            continue
         if runs and t - runs[-1][1] < 15:  # lipite (tolereaza restarturi scurte)
             runs[-1][1] = end
         else:
@@ -481,6 +493,48 @@ def build_playlist(cam_id, start_ts, end_ts=None):
             if end_ts and i == len(sel) - 1 and end_ts < t + SEGMENT:
                 f.write(f"outpoint {end_ts - t:.2f}\n")
     return path
+
+
+_durate = {}       # cale -> durata reala (s) a unui segment inchis
+
+
+def _durata(cale):
+    """Durata reala a unui segment (ffprobe, tinuta minte), sau None. Doar pentru cele taiate de o
+    oprire; restul au durata nominala."""
+    if cale not in _durate:
+        try:
+            r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                "-of", "csv=p=0", cale], capture_output=True, text=True, timeout=5)
+            d = float(r.stdout.strip())
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            return None
+        if len(_durate) > 5000:
+            _durate.clear()
+        _durate[cale] = d
+    return _durate[cale]
+
+
+SONDE_MAX = 20     # cate segmente scurte masuram la o pornire a redarii
+
+
+def harta_redare(cam_id, start_ts, end_ts=None):
+    """Corespondenta dintre timpul MATERIALULUI din lista concat (build_playlist) si ora reala:
+    [(secunda in material, epoch)], cate o pereche la inceput si dupa fiecare gol. Lista lipeste
+    fisierele cap la cap, deci fara harta cursorul ramanea in urma cu durata golurilor sarite."""
+    sel = [(t, p) for t, p, _ in _files(cam_id) if t + SEGMENT > start_ts
+           and (end_ts is None or t < end_ts)]
+    out, material, sonde = [], 0.0, 0
+    for i, (t, p) in enumerate(sel):
+        inceput = max(t, start_ts) if i == 0 else t
+        if not out or abs(out[-1][1] + (material - out[-1][0]) - inceput) > 1.5:
+            out.append((round(material, 2), inceput))
+        pana = sel[i + 1][0] - t if i + 1 < len(sel) else SEGMENT
+        durata = min(pana, SEGMENT)
+        if i + 1 < len(sel) and abs(pana - SEGMENT) > 2 and sonde < SONDE_MAX:
+            sonde += 1
+            durata = min(_durata(p) or durata, SEGMENT + 5)
+        material += max(0.0, t + durata - inceput)
+    return out
 
 
 GOL_MIN = 15   # sub atat intre doua segmente e doar granita dintre fisiere, nu un gol
@@ -586,12 +640,12 @@ def _prune_arhiva(now=None, prot=None):
                     pass
             else:
                 toate.append((t, p))
-    toate.sort()
+    toate = collections.deque(sorted(toate))
     try:
         v = settings.get("arhiva_min_free_gb")            # 0 inseamna „fara garda”, nu „implicit”
         min_free = (20.0 if v is None else float(v)) * 2**30
         while toate and shutil.disk_usage(ad).free < min_free:
-            os.remove(toate.pop(0)[1])
+            os.remove(toate.popleft()[1])
             sterse += 1
     except OSError:
         pass
@@ -884,15 +938,14 @@ def _prune_body():
             pass
     _prune_arhiva(now, prot)
     # garda de spatiu: intai cele fara evenimente, cele mai vechi
-    keep_plain.sort()
-    keep_ev.sort()
+    keep_plain, keep_ev = collections.deque(sorted(keep_plain)), collections.deque(sorted(keep_ev))
     fortat = 0     # cate segmente am sters DESI erau mai tinere decat retentia promisa
     try:
         min_free = settings.get("retention_min_free_gb") * 2**30
         for bucket in (keep_plain, keep_ev):
             while bucket and shutil.disk_usage(REC_DIR).free < min_free:
                 try:
-                    ts, p = bucket.pop(0)
+                    ts, p = bucket.popleft()
                     # un segment cu evenimente scos de garda de spatiu merge in arhiva, nu la gunoi
                     if bucket is keep_ev and _arhiveaza(int(os.path.basename(os.path.dirname(p))[3:]),
                                                         ts, p, os.path.basename(p)):

@@ -96,7 +96,13 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
   Scriptul verifică toată copia (fiecare bucată, ordinea, finalul, SHA-256 din manifest), o
   despachetează în `data/.refacere-<ora>`, creează schema bazei, încarcă tabelele într-o singură
   tranzacție și compară rândurile cu manifestul **înainte** de commit, apoi mută fișierele la loc.
-  O eroare înainte de mutare lasă `data/` și baza neatinse. La sfârșit listează rândurile pe tabel.
+  O eroare înainte de commit lasă `data/` și baza neatinse. **După commit** urmează mutarea
+  fișierelor: dacă pică aici (disc plin, drepturi), baza e deja refăcută, iar fișierele sunt doar
+  parțial la loc. Mesajul spune directorul `data/.refacere-<ora>` în care a rămas restul. Reluarea:
+  (1) lasă `web`, `ai` și `record` oprite; (2) rezolvă cauza din mesaj; (3) rulează din nou
+  aceeași comandă, cu aceeași copie: încărcarea bazei și mutarea sunt repetabile, iar directorul vechi
+  se șterge singur la început; (4) pornește serviciile abia după „fișiere puse la loc”. Fă o refacere
+  de probă de câteva ori pe an, pe alt `DATA_DIR` și altă bază, nu peste instalarea vie. La sfârșit listează rândurile pe tabel.
   Copiile în formatul vechi (dinainte de 2.2.1) cer ~2,5 × mărimea lor în memorie; dacă nu încap sub
   plafonul lui `web`, scriptul spune, iar comanda se rulează cu `WEB_MEM=0 docker compose run …`.
   Formatul copiei (pentru o refacere fără aplicație): `OVBK2\n`, 16 octeți id, apoi pe fiecare

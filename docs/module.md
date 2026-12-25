@@ -104,6 +104,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | Fișier | Rol |
 |---|---|
 | `app/hooks.py` | Iesirea catre automatizari: fiecare eveniment pleaca ca POST JSON catre Node-RED. |
+| `app/lucratori.py` | Coada de lucrari de retea lente (webhook-uri, actiuni de reguli): fire putine, coada marginita. |
 | `app/rules.py` | Motorul de reguli + jurnalul permanent de evenimente. |
 | `app/reguli.py` | Reguli de analiză: stratul subțire „ce înseamnă și pe cine anunț" peste percepție (YOLO / track / scenă / VLM). Vezi docs/reguli-analiza.md. |
 | `app/jurnal.py` | Jurnalul permanent de evenimente — PostgreSQL (tabelul `events`, vezi app/db.py). |
