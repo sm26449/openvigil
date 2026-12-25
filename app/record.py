@@ -395,7 +395,9 @@ def _files(cam_id, arhiva=True):
     out = _listeaza(REC_DIR, cam_id)
     ad = archive_dir() if arhiva else None
     if ad:
-        out += _listeaza(ad, cam_id)
+        # acelasi segment pe ambele niveluri (oprire intre copiere si stergere): o singura data
+        primare = {fn for _, _, fn in out}
+        out += [f for f in _listeaza(ad, cam_id) if f[2] not in primare]
     out.sort()
     return out
 
@@ -599,38 +601,86 @@ def _prune_arhiva(now=None, prot=None):
 
 
 MOTION_PAD = 30  # secunde pastrate inainte/dupa un eveniment, in modul "la miscare"
+# Curatarea „la miscare” judeca doar segmentele recente: ce are eveniment ramane apoi in seama
+# retentiei. Fara limita, un segment mai vechi decat fereastra de evenimente citita parea gol si
+# se stergea la ~4 zile, cu poza evenimentului inca pe disc (2026-12-25).
+MOTION_FEREASTRA = 2 * 86400
 SNAP_DIR = os.path.join(ROOT, "data", "snapshots")
 SNAP_RE = re.compile(r"^(\d{6})_cam(\d+)_")
 
 
-def event_times(cam_id, days=3):
-    """Momentele evenimentelor unei camere (epoch), citite din numele snapshot-urilor —
-    marcaje persistente, vizibile si din serviciul de inregistrare."""
-    out = []
+def limite_zi(day):
+    """(inceput, sfarsit) epoch pentru ziua LOCALA 'YYYY-MM-DD': 23 sau 25 de ore la schimbarea
+    orei. ValueError daca nu e o data."""
+    z = time.strptime(day, "%Y-%m-%d")
+    return (time.mktime((z.tm_year, z.tm_mon, z.tm_mday, 0, 0, 0, 0, 0, -1)),
+            time.mktime((z.tm_year, z.tm_mon, z.tm_mday + 1, 0, 0, 0, 0, 0, -1)))
+
+
+def _momente(day, hms, a, b):
+    """Epoch-urile posibile ale orei locale 'HHMMSS' din ziua [a, b): unul, sau doua in ora
+    repetata din octombrie (numele pozei nu spune care e, deci le luam pe amandoua)."""
+    hh, mm, ss = int(hms[:2]), int(hms[2:4]), int(hms[4:])
+    if b - a == 86400:
+        return (a + hh * 3600 + mm * 60 + ss,)
+    z = time.strptime(day, "%Y-%m-%d")
+    out = set()
+    for vara in (0, 1):
+        e = time.mktime((z.tm_year, z.tm_mon, z.tm_mday, hh, mm, ss, 0, 0, vara))
+        if time.strftime("%H%M%S", time.localtime(e)) == hms:
+            out.add(e)
+    return tuple(sorted(out)) or (time.mktime((z.tm_year, z.tm_mon, z.tm_mday, hh, mm, ss, 0, 0, -1)),)
+
+
+def event_times_toate(days=3):
+    """{cam_id: [epoch]} — momentele evenimentelor tuturor camerelor, dintr-o singura parcurgere
+    a numelor de poze (marcaje persistente, vizibile si din serviciul de inregistrare). Un
+    director care nu se poate citi ARUNCA: apelantul amana stergerea, nu crede ca nu a fost nimic."""
+    out = {}
     cutoff = time.time() - days * 86400
     try:
-        for day in os.listdir(SNAP_DIR):
-            try:
-                base = time.mktime(time.strptime(day, "%Y-%m-%d"))
-            except ValueError:
-                continue
-            if base < cutoff - 86400:
-                continue
-            for fn in os.listdir(os.path.join(SNAP_DIR, day)):
-                m = SNAP_RE.match(fn)
-                if m and int(m[2]) == cam_id:
-                    hh, mm, ss = int(m[1][:2]), int(m[1][2:4]), int(m[1][4:])
-                    out.append(base + hh * 3600 + mm * 60 + ss)
+        zile = os.listdir(SNAP_DIR)
     except FileNotFoundError:
-        pass
+        return out
+    for day in zile:
+        try:
+            a, b = limite_zi(day)
+        except (ValueError, OverflowError):
+            continue
+        if b < cutoff:
+            continue
+        try:
+            nume = os.listdir(os.path.join(SNAP_DIR, day))
+        except FileNotFoundError:
+            continue                     # ziua tocmai a expirat; celelalte se citesc in continuare
+        for fn in nume:
+            m = SNAP_RE.match(fn)
+            if m:
+                out.setdefault(int(m[2]), []).extend(_momente(day, m[1], a, b))
     return out
+
+
+def event_times(cam_id, days=3):
+    """Momentele evenimentelor unei camere (epoch). Pentru mai multe camere: event_times_toate."""
+    return event_times_toate(days).get(cam_id, [])
+
+
+def _zile_poze():
+    """Cate zile traiesc pozele evenimentelor (None = fara limita): dincolo de ele nu mai putem
+    sti daca un segment a avut eveniment."""
+    import settings
+    try:
+        return int(settings.get("retention_snapshots_days") or 0) or None
+    except (TypeError, ValueError):
+        return None
 
 
 def prune_motion(cam_id, event_times, protejat=None):
     """Modul 'la miscare': pastreaza doar segmentele care ating un eveniment (+/- padding).
     Inregistram continuu si stergem dupa — asa nu pierdem nimic dintr-un eveniment
     (pre-roll gratuit) si evitam pornirea/oprirea repetata a ffmpeg-ului.
-    event_times = epoch-uri ale evenimentelor camerei. Segmentul in curs nu se atinge.
+    event_times = epoch-uri ale evenimentelor camerei, citite pe cel putin MOTION_FEREASTRA.
+    Segmentul in curs si cele mai vechi decat fereastra nu se ating.
     `protejat` = intervale (ts, ts_end) marcate ca proba: segmentele care le ating raman."""
     import probe
     files = _files(cam_id, arhiva=False)
@@ -648,7 +698,11 @@ def prune_motion(cam_id, event_times, protejat=None):
         return 0
     removed = 0
     import bisect
+    zp = _zile_poze()
+    fereastra = min(MOTION_FEREASTRA, zp * 86400) if zp else MOTION_FEREASTRA
     for t, p, _ in files[:-1]:  # ultimul = segmentul care se scrie acum
+        if now - t > fereastra:
+            continue  # judecat deja cand era recent; de aici decide retentia
         if now - t < SEGMENT * 2:
             continue  # prea proaspat: evenimentele pot inca sa apara
         if probe.acopera(protejat, t, t + SEGMENT):
@@ -726,7 +780,7 @@ def _arhiveaza(cid, t, p, fn):
     """Muta un segment cu evenimente pe nivelul de arhiva (copie + verificare hash +
     stergere). Intoarce True daca a ajuns acolo; la orice problema fisierul ramane unde e."""
     ad = archive_dir()
-    if not ad:
+    if not ad or not os.path.isdir(ad):      # disc nemontat: nu cream arhiva in alt loc
         return False
     try:
         import lant
@@ -769,16 +823,22 @@ def _prune_body():
         logare.error(f"[record] nu pot citi probele — amân curățarea o oră: {e}")
         return
     keep_ev, keep_plain = [], []
-    arhivate = 0
+    arhivate = nearhivate = 0
     try:
         cams = [int(n[3:]) for n in os.listdir(REC_DIR) if n.startswith("cam")]
     except FileNotFoundError:
         cams = []
+    pe_cam = {cid: _files(cid, arhiva=False) for cid in cams}
+    # evenimentele se citesc de la cel mai vechi segment incoace, nu doar pe retentia configurata:
+    # un segment ramas in urma (serviciu oprit, arhiva picata) nu are voie sa para gol
+    vechi = min((f[0][0] for f in pe_cam.values() if f), default=now)
+    toate_ev = event_times_toate(days=(now - vechi) / 86400 + 1)
+    zp = _zile_poze()
     for cid in cams:
         days, ev_days = _cam_retention(cid)
-        ev = sorted(event_times(cid, days=ev_days + 1))
+        ev = sorted(toate_ev.get(cid, []))
         pr = prot.get(cid)
-        for ts, p, fn in _files(cid, arhiva=False):
+        for ts, p, fn in pe_cam[cid]:
             # proba: niciodata stearsa, niciodata data garzii de spatiu. Daca exista arhiva
             # si a depasit retentia primara, o mutam acolo (ramane accesibila + verificata la
             # hash, elibereaza primarul); altfel ramane pe primar, in afara buchetelor keep_*.
@@ -790,13 +850,18 @@ def _prune_body():
             a, b = ts - MOTION_PAD, ts + SEGMENT + MOTION_PAD
             i = bisect.bisect_left(ev, a)
             has_event = i < len(ev) and ev[i] <= b
+            if zp and now - ts > zp * 86400:
+                has_event = True         # pozele au expirat: nu stim, deci nu il socotim gol
             # cu nivel de arhiva, segmentele cu evenimente parasesc primarul dupa
             # `retention_days` (ca cele goale) — dar se MUTA, nu se sterg; traiesc acolo
             # `arhiva_zile`. Fara arhiva: ca inainte, ev_days pe primar.
             if has_event and archive_dir() and now - ts > days * 86400:
                 if _arhiveaza(cid, ts, p, fn):
                     arhivate += 1
-                    continue
+                else:                    # ramane pe primar pana merge arhiva (sau garda de spatiu)
+                    nearhivate += 1
+                    keep_ev.append((ts, p))
+                continue
             limit = (ev_days if has_event else days) * 86400
             if now - ts > limit:
                 try:
@@ -807,6 +872,16 @@ def _prune_body():
                 (keep_ev if has_event else keep_plain).append((ts, p))
     if arhivate:
         logare.info(f"[record] {arhivate} segmente mutate in arhiva")
+    if nearhivate:
+        logare.error(f"[record] {nearhivate} segmente cu evenimente nu s-au putut muta in arhiva — "
+                     f"raman pe discul principal")
+        try:
+            import escaladare
+            escaladare.alerta("nvr_curatare_esuata",
+                              t("⚠️ {n} segmente cu evenimente nu s-au putut muta în arhivă — rămân pe discul principal", n=nearhivate),
+                              key="arhiva-esuata")
+        except Exception:
+            pass
     _prune_arhiva(now, prot)
     # garda de spatiu: intai cele fara evenimente, cele mai vechi
     keep_plain.sort()

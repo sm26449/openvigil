@@ -80,8 +80,7 @@ def _save(data):
 
 
 def _day_bounds(day):
-    start = time.mktime(time.strptime(day, "%Y-%m-%d"))
-    return start, start + 86400
+    return record.limite_zi(day)
 
 
 def intervals(cam_id, day):
@@ -112,7 +111,7 @@ def _gaps(cam_id, day):
     b = min(b, time.time())
     files = record._files(cam_id)
     if files:
-        a = max(a, min(a + 86400, files[0][0]))
+        a = max(a, min(_day_bounds(day)[1], files[0][0]))
     runs = intervals(cam_id, day)
     if not runs:
         return [{"start": a, "end": b, "sec": b - a}] if b > a else []
@@ -137,7 +136,7 @@ def day_stats(cam_id, day, mod="continuous"):
     b = min(b, time.time())
     files = record._files(cam_id)
     if files:
-        a = max(a, min(a + 86400, files[0][0]))
+        a = max(a, min(_day_bounds(day)[1], files[0][0]))
     asteptat = max(0, b - a)
     acoperit = sum(e - s for s, e in intervals(cam_id, day))
     g = gaps(cam_id, day)
@@ -211,12 +210,13 @@ def event_fraction():
     if time.time() - _frac_cache["t"] < 600:
         return _frac_cache["v"]
     out = {}
+    toate_ev = record.event_times_toate(days=3)
     for cam in _cams():
         cid = cam["id"]
         files = record._files(cid)
         if not files:
             continue
-        ev = sorted(record.event_times(cid, days=3))
+        ev = sorted(toate_ev.get(cid, []))
         tot = cu = 0
         for t, _, _ in files[-500:]:            # ultimele ~40h sunt destul de reprezentative
             tot += 1

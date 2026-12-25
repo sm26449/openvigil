@@ -2341,6 +2341,7 @@
   "⚠️ Camerele {lista} nu au flux video configurat — nu se văd în interfață": "⚠️ Cameras {lista} have no video stream configured — they are not visible in the interface",
   "⚠️ Copia de siguranță a EȘUAT: {e}": "⚠️ The backup FAILED: {e}",
   "⚠️ Copia de siguranță s-a scris local, dar NU a plecat în afara: {motiv}": "⚠️ The backup was written locally but did NOT leave the premises: {motiv}",
+  "⚠️ {n} segmente cu evenimente nu s-au putut muta în arhivă — rămân pe discul principal": "⚠️ {n} segments with events could not be moved to the archive — they stay on the main disk",
   "⚠️ Curățarea înregistrărilor a eșuat ({e}) — reîncerc peste o oră": "⚠️ Recording cleanup failed ({e}) — retrying in an hour",
   "⚠️ NVR OFFLINE (de la pornirea serverului): {ip}": "⚠️ NVR OFFLINE (since the server started): {ip}",
   "⚠️ NVR OFFLINE: {ip}": "⚠️ NVR OFFLINE: {ip}",
