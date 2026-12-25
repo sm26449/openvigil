@@ -72,6 +72,7 @@ _active = {}             # id -> Job (ruleaza acum; pentru anulare)
 _threads = []
 _stop = threading.Event()
 _lock = threading.Lock()  # serializeaza verificarea-de-duplicat + insert din submit
+_lock_final = threading.Lock()   # anulare vs. incheierea unui job care ruleaza
 _gata = False
 
 
@@ -130,6 +131,7 @@ class Job:
         self.creat_de = creat_de
         self.secret = secret or {}
         self.anulat = False
+        self.incheiat = False
         self.proc = None          # subprocesul curent (ffmpeg) — omorat la anulare
         self._ultim = 0.0
         self._p = 0
@@ -230,37 +232,55 @@ def cale_fisier(jid):
 def cancel(jid):
     """Anuleaza: un job in asteptare nu mai porneste; unul care ruleaza e oprit (ffmpeg-ul
     lui primeste kill). Intoarce False daca jobul nu exista sau s-a terminat deja."""
-    j = get(jid)
-    if not j or j["stare"] in FINALE:
-        return False
-    job = _active.get(jid)
-    if job is not None:
+    if _trece(jid, "asteapta", stare="anulat", terminat=int(time.time()), mesaj=t("anulat")):
+        return True                      # nu mai poate porni: lucratorul il revendica din 'asteapta'
+    with _lock_final:
+        job = _active.get(jid)
+        if job is None or job.incheiat:
+            return False
         job.anulat = True
-        if job.proc is not None:
-            try:
-                job.proc.kill()
-            except OSError:
-                pass
-    else:
-        _set(jid, stare="anulat", terminat=int(time.time()), mesaj=t("anulat"))
+    if job.proc is not None:
+        try:
+            job.proc.kill()
+        except OSError:
+            pass
     return True
 
 
+def _trece(jid, din, **campuri):
+    """Schimba starea DOAR daca jobul e inca in starea `din` (atomic, in baza). True daca a trecut:
+    anularea si pornirea nu se mai pot suprapune, iar o stare finala nu se rescrie."""
+    _init()
+    sets = ", ".join(f"{k} = %s" for k in campuri)
+    with db.conn() as c:
+        return c.execute(f"UPDATE jobs SET {sets} WHERE id = %s AND stare = %s",
+                         (*campuri.values(), jid, din)).rowcount > 0
+
+
 def _ruleaza(job):
-    _set(job.id, stare="ruleaza", pornit=int(time.time()), mesaj="")
-    _active[job.id] = job
+    _active[job.id] = job                # inainte de revendicare: o anulare il gaseste oricand
+    try:
+        pornit = _trece(job.id, "asteapta", stare="ruleaza", pornit=int(time.time()), mesaj="")
+    except Exception:
+        _active.pop(job.id, None)
+        raise
+    if not pornit:
+        _active.pop(job.id, None)        # anulat intre timp
+        return
     try:
         rez = _handlers[job.tip](job)
-        if job.anulat:
-            raise JobError(t("anulat"))
-        _set(job.id, stare="gata", progres=100, terminat=int(time.time()),
+        with _lock_final:
+            if job.anulat:
+                raise JobError(t("anulat"))
+            job.incheiat = True          # de aici, anularea raspunde „s-a terminat deja”
+        _trece(job.id, "ruleaza", stare="gata", progres=100, terminat=int(time.time()),
              rezultat=json.dumps(rez or {}, ensure_ascii=False), mesaj=job.mesaj)
     except JobError as e:
         stare = "anulat" if job.anulat else "eroare"
-        _set(job.id, stare=stare, terminat=int(time.time()), mesaj=str(e)[:200])
+        _trece(job.id, "ruleaza", stare=stare, terminat=int(time.time()), mesaj=str(e)[:200])
     except Exception as e:                      # bug in handler: nu doboara lucratorul
         traceback.print_exc()
-        _set(job.id, stare="anulat" if job.anulat else "eroare", terminat=int(time.time()),
+        _trece(job.id, "ruleaza", stare="anulat" if job.anulat else "eroare", terminat=int(time.time()),
              mesaj=t("eroare interna: {e}", e=str(e)[:160]))
     finally:
         _active.pop(job.id, None)
@@ -272,9 +292,10 @@ def _lucrator():
             job = _q.get(timeout=0.5)
         except queue.Empty:
             continue
-        j = get(job.id)
-        if j and j["stare"] == "asteapta":   # anulat intre timp -> nu mai ruleaza
-            _ruleaza(job)
+        try:
+            _ruleaza(job)                # nu face nimic daca a fost anulat intre timp
+        except Exception as e:           # baza indisponibila: lucratorul ramane in viata
+            logare.error(f"[jobs] {job.tip} {job.id}: {str(e)[:80]}")
         _q.task_done()
 
 

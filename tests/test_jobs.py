@@ -131,6 +131,31 @@ def test_anulare_in_asteptare_si_in_rulare():
     assert jobs.cancel("nuexista") is False
 
 
+def test_anularea_intre_citire_si_pornire_castiga():
+    """J1: jobul anulat dupa ce lucratorul l-a scos din coada nu mai porneste."""
+    jobs.stop()
+    rulat = []
+    jobs.register("x", lambda j: rulat.append(1) or {})
+    a = jobs.submit("x")
+    job = jobs._q.get_nowait()
+    assert jobs.cancel(a["id"]) is True
+    jobs._ruleaza(job)
+    assert not rulat and jobs.get(a["id"])["stare"] == "anulat" and not jobs._active
+
+
+def test_anulare_si_pornire_simultane_au_un_singur_rezultat():
+    jobs.stop()
+    jobs.register("x", lambda j: {})
+    for i in range(20):
+        a = jobs.submit("x", {"i": i})
+        job = jobs._q.get_nowait()
+        bariera, rez = threading.Barrier(2), []
+        f1 = threading.Thread(target=lambda: (bariera.wait(), jobs._ruleaza(job)))
+        f2 = threading.Thread(target=lambda: (bariera.wait(), rez.append(jobs.cancel(a["id"]))))
+        f1.start(); f2.start(); f1.join(); f2.join()
+        assert jobs.get(a["id"])["stare"] == ("anulat" if rez[0] else "gata")
+
+
 def test_lista_pe_utilizator_si_active():
     jobs.register("ok", lambda j: {})
     jobs.asteapta(jobs.submit("ok", {"a": 1}, who="ana")["id"])

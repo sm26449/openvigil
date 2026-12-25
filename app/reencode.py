@@ -17,6 +17,8 @@ import subprocess
 import threading
 import time
 
+import db
+import probe
 import record
 import lant
 import settings
@@ -51,15 +53,19 @@ def available_encoder():
 
 
 def _candidates():
-    """Fisierele destul de vechi, care nu au fost deja re-encodate (marcate cu .re.mp4)."""
+    """Fisierele destul de vechi, care nu au fost deja re-encodate (marcate cu .re.mp4) si nu fac
+    parte dintr-o proba. Daca protectiile nu se pot citi, ARUNCA: fara ele nu recodam nimic."""
     out = []
+    prot = probe.active_ranges()
     cutoff = time.time() - MIN_AGE_H * 3600
     try:
         for name in os.listdir(record.REC_DIR):
             if not name.startswith("cam"):
                 continue
-            for t, p, fn in record._files(int(name[3:]), arhiva=False):
-                if t < cutoff and not fn.endswith(".re.mp4"):
+            cid = int(name[3:])
+            for t, p, fn in record._files(cid, arhiva=False):
+                if t < cutoff and not fn.endswith(".re.mp4") \
+                        and not probe.acopera(prot.get(cid), t, t + record.SEGMENT):
                     out.append(p)
     except (FileNotFoundError, ValueError):
         pass
@@ -68,14 +74,20 @@ def _candidates():
 
 def _reencode_one(path, enc):
     """Recomprima un fisier; il inlocuieste doar daca scade semnificativ. Bytes economisiti."""
+    cam_dir = os.path.basename(os.path.dirname(path))     # "camN"
+    fn = os.path.basename(path)
+    # fara amprenta originalului in lant, copia derivata n-ar mai putea fi legata de el
+    if not lant.get(int(cam_dir[3:]), fn):
+        return 0
     tmp = path[:-4] + ".re.mp4"
     before = os.path.getsize(path)
     # enc e mereu NVENC aici (altfel _worker nu porneste), deci si decodarea merge pe GPU
     cmd = ["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-hwaccel", "cuda", "-i", path,
            "-c:v", enc, "-preset", "p5", "-rc", "vbr", "-cq", "30", "-b:v", "0",
-           "-c:a", "copy", "-movflags", "+faststart", tmp]
+           "-c:a", "copy", "-movflags", "+faststart"]
     if enc == "hevc_nvenc":
-        cmd += ["-tag:v", "hvc1"]
+        cmd += ["-tag:v", "hvc1"]        # inaintea fisierului: dupa el, ffmpeg o ignora
+    cmd.append(tmp)
     try:
         r = subprocess.run(cmd, capture_output=True, timeout=900)
         if r.returncode != 0 or not os.path.exists(tmp):
@@ -84,20 +96,33 @@ def _reencode_one(path, enc):
         if after < before * (1 - MIN_GAIN) and after > 10000:
             # copia recomprimata merge in nivelul de arhiva (acelasi nume: redarea o vede
             # prin record._files), originalul pleaca de pe discul principal
-            cam_dir = os.path.basename(os.path.dirname(path))     # "camN"
-            fn = os.path.basename(path)
             dest_dir = os.path.join(record.archive_dir(), cam_dir)
             os.makedirs(dest_dir, exist_ok=True)
             dest = os.path.join(dest_dir, fn)
             import shutil
-            shutil.move(tmp, dest)
+            part = dest + ".part"
+            shutil.move(tmp, part)
+            tmp = part
             # lantul de custodie INAINTE de a sterge originalul: continutul s-a schimbat (alt
             # codec), deci reinregistram hash-ul nou si pastram amprenta originalului. Daca
             # lantul nu poate fi actualizat (ex. PG jos), exceptia opreste stergerea
             # originalului — tura urmatoare reia (reconciliere idempotenta).
-            if cam_dir.startswith("cam"):
-                lant.recodat(int(cam_dir[3:]), fn, dest)
-            os.remove(path)
+            # Tot sub lacatul probelor: o protectie ceruta cat a lucrat encoderul e vazuta AICI.
+            cid, epoch = int(cam_dir[3:]), record.fn_epoch(fn)
+            with db.tx() as c:
+                probe.blocheaza(c)
+                if not os.path.exists(path) or probe.acopera(
+                        probe.active_ranges().get(cid), epoch, epoch + record.SEGMENT):
+                    os.remove(tmp)
+                    return 0
+                os.replace(tmp, dest)
+                try:
+                    if not lant.recodat(cid, fn, dest):
+                        raise RuntimeError("fara amprenta")
+                except Exception:
+                    os.remove(dest)      # originalul ramane, deci copia nu are voie sa-l umbreasca
+                    raise
+                os.remove(path)
             return before - after
         os.remove(tmp)
         return 0
@@ -115,7 +140,12 @@ def _worker():
     if not record.archive_dir() or not os.path.isdir(record.archive_dir()):
         state.update(running=False, last=t("recodarea cere un nivel de arhivă configurat (Setări → Înregistrare)"))
         return
-    for path in _candidates():
+    try:
+        candidati = _candidates()
+    except Exception as e:
+        state.update(running=False, last=f"{t('nu pot citi probele')}: {str(e)[:60]}")
+        return
+    for path in candidati:
         if not settings.get("reencode_enabled"):
             break
         # nu concuram cu inregistrarea live

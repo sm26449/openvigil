@@ -155,6 +155,8 @@ def main():
     # minute fara inregistrare pe un disc lent (audit de performanta P-11). Se reprogrameaza singura.
     threading.Thread(target=record.prune, daemon=True, name="record-retentie").start()
     motion_cleanup()
+    import jurnal
+    jurnal.porneste_restante()           # evenimentele „gol de inregistrare” ramase dintr-o pana a bazei
     continuity.start(_problema, on_rezolvat=_rezolvat)
     # lantul de custodie: SHA-256 pe fiecare segment inchis (PostgreSQL, tabelul `segmente`, lant.py)
     lant.start(lambda cam: [(t, p, fn) for t, p, fn in record._files(cam)],

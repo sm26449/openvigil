@@ -165,12 +165,12 @@ def test_tamponul_leaga_o_masina_rapida_pe_care_bytetrack_simplu_o_pierde():
     args = IterableSimpleNamespace(**dict(vars(ai_track._tracker_args())))
     for tampon, cu_masina in ((0.0, False), (0.5, True)):
         t = ai_track.tracker_cu_tampon(args, tampon)
-        t.update(Cutii([parcata]), None)
+        prima = {int(r[4]) for r in t.update(Cutii([parcata]), None)}
         ids = set()
         for b in trece:
             for row in t.update(Cutii([parcata, b]), None):
                 ids.add(int(row[4]))
-        assert (len(ids - {1}) == 1) == cu_masina, (tampon, ids)
+        assert (len(ids - prima) == 1) == cu_masina, (tampon, ids)
     assert ai_track.largeste([10, 10, 20, 30], 0.5) == [5.0, 0.0, 25.0, 40.0]
 
 

@@ -425,9 +425,17 @@ def _job_raport(job):
     surse = []
     for sg in lant.lista(ch, since=t0, until=t1):
         v = lant.verifica(ch, sg["nume"])
-        surse.append({"segment": sg["nume"], "octeti": sg["octeti"], "sha256_la_inchidere": sg["sha256"],
-                      "calculat_la": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(sg["calculat"])),
-                      "neatins_acum": v.get("ok")})
+        sursa_seg = {"segment": sg["nume"], "octeti": sg["octeti"],
+                     "sha256_la_inchidere": sg["sha256_orig"] or sg["sha256"],
+                     "calculat_la": lt(sg["calculat"]), "recodat": bool(sg["recodat"]),
+                     "neatins_acum": v.get("ok")}
+        if sg["recodat"]:
+            # materialul de pe disc e o copie recomprimata: originalul nu mai exista
+            sursa_seg.update(recodat_la=lt(sg["recodat"]), sha256_copie_recodata=sg["sha256"])
+        surse.append(sursa_seg)
+    cu_amprenta = {s["segment"] for s in surse}
+    fara_amprenta = [fn for ts, _, fn in record._files(ch)
+                     if ts + record.SEGMENT > t0 and ts < t1 and fn not in cu_amprenta]
     raport = {
         "sistem": C.NUME,
         "camera": {"id": ch, "nume": cam.get("name"), "model": cam.get("model")},
@@ -438,9 +446,10 @@ def _job_raport(job):
                    "sha256": h.hexdigest(), "sursa_hash": sursa},
         "goluri_inregistrare": goluri,
         "segmente_sursa": surse,
+        "segmente_fara_amprenta": fara_amprenta,
         "generat": time.strftime("%Y-%m-%d %H:%M:%S"),
         "generat_de": job.creat_de,
-        "nota": t("Hash-ul SHA-256 dovedește că fișierul MP4 nu a fost modificat după export. Verificare: sha256sum <fișier>. `segmente_sursa` sunt fișierele brute din care s-a tăiat clipul, cu amprenta calculată de serviciul de înregistrare la închiderea fiecăruia și re-verificată la generarea fișei. `goluri_inregistrare` sunt intervalele fără material: clipul le sare (timpul din clip NU e continuu acolo)."),
+        "nota": t("Hash-ul SHA-256 dovedește că fișierul MP4 nu a fost modificat după export. Verificare: sha256sum <fișier>. `segmente_sursa` sunt fișierele brute din care s-a tăiat clipul, cu amprenta calculată de serviciul de înregistrare la închiderea fiecăruia și re-verificată la generarea fișei. `recodat` = segmentul a fost recomprimat după închidere: `sha256_la_inchidere` e amprenta originalului, `sha256_copie_recodata` a copiei existente. `segmente_fara_amprenta` nu au amprentă la închidere. `goluri_inregistrare` sunt intervalele fără material: clipul le sare (timpul din clip NU e continuu acolo)."),
     }
     audit.log("raport probatoriu", f"cam{ch} {start}-{end}",
               {"sha256": h.hexdigest()[:16]}, job.creat_de)

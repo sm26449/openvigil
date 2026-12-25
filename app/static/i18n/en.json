@@ -1,4 +1,9 @@
 {
+  "⚠ neprotejat": "⚠ not protected",
+  "Retenția poate șterge acest material: adaugă din nou intervalul la dosar ca să-l protejezi.": "Retention may delete this footage: add the interval to the case again to protect it.",
+  "nu pot citi probele": "cannot read the evidence holds",
+  "omisă: evenimentul a ajuns cu {n} min întârziere": "skipped: the event arrived {n} min late",
+  "{n} incidente (sunt afișate primele {k})": "{n} incidents (showing the first {k})",
   "Ce flux vezi: Auto pornește pe fluxul mic al camerei și trece pe HD când e gata; Flux mic = doar fluxul 2 al camerei (rapid, puține date); HD = doar fluxul mare": "Which stream you see: Auto starts on the camera's small stream and switches to HD when ready; Small stream = only the camera's second stream (fast, little data); HD = only the main stream",
   "Calitatea imaginii": "Picture quality",
   "Flux mic (camera)": "Small stream (camera)",
@@ -971,7 +976,7 @@
   "Harta de căldură — {cam}": "Heatmap — {cam}",
   "hash invalid": "invalid hash",
   "hash pe fișierul exportat": "hashing the exported file",
-  "Hash-ul SHA-256 dovedește că fișierul MP4 nu a fost modificat după export. Verificare: sha256sum <fișier>. `segmente_sursa` sunt fișierele brute din care s-a tăiat clipul, cu amprenta calculată de serviciul de înregistrare la închiderea fiecăruia și re-verificată la generarea fișei. `goluri_inregistrare` sunt intervalele fără material: clipul le sare (timpul din clip NU e continuu acolo).": "The SHA-256 hash proves the MP4 file was not modified after export. Verify with: sha256sum <file>. `segmente_sursa` are the raw files the clip was cut from, with the fingerprint computed by the recording service when each one was closed and re-verified when this report was generated. `goluri_inregistrare` are the intervals without footage: the clip skips them (time inside the clip is NOT continuous there).",
+  "Hash-ul SHA-256 dovedește că fișierul MP4 nu a fost modificat după export. Verificare: sha256sum <fișier>. `segmente_sursa` sunt fișierele brute din care s-a tăiat clipul, cu amprenta calculată de serviciul de înregistrare la închiderea fiecăruia și re-verificată la generarea fișei. `recodat` = segmentul a fost recomprimat după închidere: `sha256_la_inchidere` e amprenta originalului, `sha256_copie_recodata` a copiei existente. `segmente_fara_amprenta` nu au amprentă la închidere. `goluri_inregistrare` sunt intervalele fără material: clipul le sare (timpul din clip NU e continuu acolo).": "The SHA-256 hash proves the MP4 file was not modified after export. Verify with: sha256sum <file>. `segmente_sursa` are the raw files the clip was cut from, with the fingerprint computed by the recording service when each one was closed and re-verified when this report was generated. `recodat` = the segment was recompressed after closing: `sha256_la_inchidere` is the fingerprint of the original, `sha256_copie_recodata` that of the existing copy. `segmente_fara_amprenta` have no fingerprint from closing time. `goluri_inregistrare` are the intervals without footage: the clip skips them (time inside the clip is NOT continuous there).",
   "HD 1080p": "HD 1080p",
   "HD 720p": "HD 720p",
   "Hikvision (ISAPI: sirena, difuzor, stroboscop, evenimente)": "Hikvision (ISAPI: siren, speaker, strobe, events)",

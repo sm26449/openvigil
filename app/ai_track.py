@@ -15,6 +15,7 @@ Asa cei ~475ms/ciclu (2.1 fps) devin ~batch-predict (63ms/5) -> tinta de 4 fps a
 curat. Bookkeeping-ul (numarare, directie) e din track.py; peste el, analitica (linii,
 zone, viteza). Evenimentele pleaca prin callback la nvr-web.
 """
+import itertools
 import os
 import queue
 import threading
@@ -173,6 +174,22 @@ def largeste(box, tampon):
     return [x1 - tampon * w, y1 - tampon * h, x2 + tampon * w, y2 + tampon * h]
 
 
+_id_urmatoare = itertools.count(1)
+
+
+def _iduri_monotone():
+    """ID-urile de urmarire vin dintr-un singur contor al procesului, care nu se reseteaza niciodata.
+    In ultralytics contorul e comun tuturor trackerelor, iar CONSTRUCTORUL unui tracker il pune la
+    zero: orice tracker nou (camera adaugata, clip de proba) dadea obiectelor de pe celelalte camere
+    ID-uri deja folosite, iar al doilea obiect disparea sub ID-ul primului (2026-12-25)."""
+    from ultralytics.trackers.basetrack import BaseTrack
+    if getattr(BaseTrack, "_ov_monoton", False):
+        return
+    BaseTrack.next_id = staticmethod(lambda: next(_id_urmatoare))
+    BaseTrack.reset_id = staticmethod(lambda: None)
+    BaseTrack._ov_monoton = True
+
+
 def tracker_cu_tampon(args, tampon=0.0):
     """ByteTracker care potriveste chenarele LARGITE (buffered IoU, ca trackerul C-BIoU). De ce: la
     cadenta buclei (~2,5 cadre/s) o masina care vine spre camera se muta si creste mult intre doua
@@ -182,6 +199,7 @@ def tracker_cu_tampon(args, tampon=0.0):
     import numpy as np
     from ultralytics.trackers.byte_tracker import BYTETracker
     from ultralytics.trackers.utils import matching
+    _iduri_monotone()
 
     class _BYTETrackerTampon(BYTETracker):
         def get_dists(self, tracks, detections):
@@ -200,6 +218,14 @@ def tracker_cu_tampon(args, tampon=0.0):
 
 def _fresh_tracker():
     return tracker_cu_tampon(_tracker_args(), float(settings.get("track_tampon") or 0))
+
+
+def _tracker_cam(cam_id):
+    """Trackerul camerei, construit o singura data (setdefault il construia la FIECARE cadru)."""
+    bt = _cam_trackers.get(cam_id)
+    if bt is None:
+        bt = _cam_trackers[cam_id] = _fresh_tracker()
+    return bt
 
 
 class CamTrack(track.Tracker):
@@ -558,7 +584,7 @@ class BatchLoop(threading.Thread):
                 _rezultate[c] = (acum, frame, res, _model_gen)
                 ct = self.cams[c]
                 ct._wh = (frame.shape[1], frame.shape[0])
-                bt = _cam_trackers.setdefault(c, _fresh_tracker())
+                bt = _tracker_cam(c)
                 try:
                     tracked = bt.update(res.boxes.cpu(), frame)   # ByteTracker pe CPU
                 except Exception as e:

@@ -16,8 +16,10 @@ Ordinea in aceeasi secunda vine din coloana `seq` (IDENTITY), care inlocuieste `
 SQLite. Cautarea de text foloseste `ILIKE` (in PostgreSQL `LIKE` e sensibil la litere mari),
 cu potrivirea reala, fara diacritice, facuta apoi in Python.
 """
+import collections
 import json
 import os
+import sys
 import threading
 import time
 import uuid
@@ -77,9 +79,13 @@ def deschide():
 
 def reset():
     """Pentru teste: uita ca schema a fost verificata (si contorul de curatare)."""
-    global _gata, _last_trim
+    global _gata, _last_trim, _jos_pana, _restante_citite
     _gata = False
-    _last_trim = 0.0
+    _last_trim = _jos_pana = 0.0
+    with _rlock:
+        _restante.clear()
+        _recente.clear()
+        _restante_citite = False
 
 
 def _row(entry, ts=None):
@@ -114,6 +120,144 @@ def insert(entry, ts=None):
         _last_trim = now
         trim()
     return nou
+
+
+# ---- evenimentele care asteapta baza ----
+# PostgreSQL indisponibil nu opreste alarma (rules._journal continua), dar evenimentul nu are voie
+# sa dispara din istoric: web-ul confirma primirea, deci sursa nu-l mai retrimite. Asteapta aici, pe
+# disc, si intra in jurnal cu id-ul si ora lui; efectele (sirena, notificari) NU se repeta. Fisier
+# separat pe proces (web, record), ca doua procese sa nu-si rescrie cozile.
+RESTANTE_FILE = os.path.join(ROOT, "data", "jurnal_restante.{}.jsonl".format(
+    os.path.splitext(os.path.basename(sys.argv[0] or "proces"))[0] or "proces"))
+RESTANTE_PAS = 15        # secunde intre reincercari; tot atat consideram baza jos dupa un esec
+RECENTE_MAX = 5000
+_rlock = threading.Lock()
+_restante = {}           # id -> (entry, ts)
+_recente = collections.OrderedDict()   # id-urile vazute de proces: dedup si cu baza jos
+_restante_citite = False
+_restante_fir = None
+_jos_pana = 0.0
+
+
+def _citeste_restante():
+    """Sub _rlock: incarca o data coada ramasa pe disc din viata anterioara."""
+    global _restante_citite
+    if _restante_citite:
+        return
+    _restante_citite = True
+    try:
+        with open(RESTANTE_FILE, encoding="utf-8") as f:
+            for ln in f:
+                try:
+                    d = json.loads(ln)
+                    _restante[d["e"]["id"]] = (d["e"], d["ts"])
+                except (ValueError, KeyError, TypeError):
+                    continue             # rand taiat de o oprire in timpul scrierii
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        logare.error(f"[jurnal] restantele nu se pot citi: {str(e)[:80]}")
+
+
+def _linie(entry, ts):
+    return json.dumps({"ts": ts, "e": entry}, ensure_ascii=False, default=str) + "\n"
+
+
+def insert_sigur(entry, ts):
+    """Ca insert(), dar nu arunca si nu pierde: cu baza indisponibila evenimentul trece in coada de
+    pe disc. Intoarce False doar pentru un id deja primit (in baza, in coada sau chiar acum pe alt fir)."""
+    global _jos_pana
+    eid = entry["id"]
+    with _rlock:
+        _citeste_restante()
+        if eid in _recente or eid in _restante:
+            return False
+        _recente[eid] = None
+        while len(_recente) > RECENTE_MAX:
+            _recente.popitem(last=False)
+    if time.time() >= _jos_pana:         # altfel fiecare eveniment ar astepta 30 s dupa pool
+        try:
+            return insert(entry, ts)
+        except Exception as e:
+            _jos_pana = time.time() + RESTANTE_PAS
+            logare.error(f"[jurnal] baza nu raspunde, evenimentele asteapta pe disc: {str(e)[:80]}")
+    with _rlock:
+        _restante[eid] = (dict(entry), ts)
+        try:
+            with open(RESTANTE_FILE, "a", encoding="utf-8") as f:
+                f.write(_linie(entry, ts))
+                f.flush()
+                os.fsync(f.fileno())
+        except OSError as e:
+            logare.error(f"[jurnal] coada de pe disc nu se poate scrie, evenimentul e doar in memorie: {str(e)[:80]}")
+    porneste_restante()
+    return True
+
+
+def goleste_restante():
+    """O incercare de a muta coada in baza. Intoarce cate au ramas."""
+    global _jos_pana
+    import psycopg
+    with _rlock:
+        _citeste_restante()
+        lucru = list(_restante.items())
+    if not lucru:
+        return 0
+    duse = []
+    for eid, (entry, ts) in lucru:
+        try:
+            insert(entry, ts)            # id existent = nimic de facut, tot livrat
+        except (psycopg.DataError, psycopg.IntegrityError, ValueError, TypeError) as e:
+            logare.error(f"[jurnal] eveniment respins definitiv de baza ({eid}): {str(e)[:80]}")
+        except Exception as e:
+            _jos_pana = time.time() + RESTANTE_PAS
+            logare.info(f"[jurnal] {len(lucru) - len(duse)} evenimente asteapta baza: {str(e)[:60]}")
+            break
+        duse.append(eid)
+    if duse:
+        _jos_pana = 0.0 if len(duse) == len(lucru) else _jos_pana
+    with _rlock:
+        for eid in duse:
+            _restante.pop(eid, None)
+        try:
+            if _restante:
+                tmp = RESTANTE_FILE + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    f.writelines(_linie(e, ts) for e, ts in _restante.values())
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, RESTANTE_FILE)
+            elif os.path.exists(RESTANTE_FILE):
+                os.remove(RESTANTE_FILE)
+        except OSError as e:
+            logare.error(f"[jurnal] coada de pe disc: {str(e)[:80]}")   # reinserarea e idempotenta
+        ramase = len(_restante)
+    if duse:
+        logare.info(f"[jurnal] {len(duse)} evenimente recuperate, {ramase} in asteptare")
+    return ramase
+
+
+def restante():
+    """{n, cel_mai_vechi (epoch sau None)} — evenimentele procesate care nu sunt inca in baza."""
+    with _rlock:
+        _citeste_restante()
+        return {"n": len(_restante), "cel_mai_vechi": min((ts for _, ts in _restante.values()), default=None)}
+
+
+def porneste_restante():
+    """Firul care goleste coada; traieste cat are ce livra. Chemat si la pornirea serviciului."""
+    global _restante_fir
+
+    def bucla():
+        while goleste_restante():
+            time.sleep(RESTANTE_PAS)
+
+    with _rlock:
+        _citeste_restante()
+        if not _restante or (_restante_fir is not None and _restante_fir.is_alive()):
+            return
+        _restante_fir = threading.Thread(target=bucla, daemon=True, name="jurnal-restante")
+        _restante_fir.start()
 
 
 def _keep_days():

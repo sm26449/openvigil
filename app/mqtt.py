@@ -134,11 +134,17 @@ def publish_event(eveniment, cam_id, date):
     """Chemata din hooks.emit pentru orice eveniment."""
     if not enabled():
         return
+    date = date or {}
+    produs = float(date.get("_origine") or time.time())      # ora producerii, nu a livrarii
     payload = {"eveniment": eveniment,
-               "moment": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+               "moment": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(produs))}
+    if date.get("_eid"):
+        payload["id"] = date["_eid"]
     if cam_id is not None:
         payload["camera"] = cam_id
-    for k, v in (date or {}).items():
+    for k, v in date.items():
+        if k in ("_eid", "_origine", "_mod"):
+            continue                     # campuri de transport
         if isinstance(v, (str, int, float, bool, list)) and len(str(v)) <= 200:
             payload["subtip" if k == "tip" else k] = v
     publish(f"{_base()}/evenimente/{eveniment}", payload)

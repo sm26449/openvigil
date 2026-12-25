@@ -238,6 +238,11 @@ def emit(tip, cam, date):
       dupa o pana nu mai apar la ora revenirii, iar severitatea zi/noapte e corecta (C2)."""
     date = {**(date or {}), "_origine": time.time()}
     date.setdefault("_eid", uuid.uuid4().hex[:12])
+    try:
+        import mod
+        date.setdefault("_mod", mod.curent())   # regulile judeca dupa modul de ATUNCI, si din spool
+    except Exception:
+        pass
     payload = {"token": TOKEN, "tip": tip, "cam": cam, "date": date}
     if _oprire.is_set():
         _spool_add(payload)               # serviciul se opreste: direct pe disc

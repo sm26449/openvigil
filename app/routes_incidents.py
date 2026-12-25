@@ -28,6 +28,9 @@ from server import ROOT, _visible_ids, current_user, get_cameras, render_clip
 bp = Blueprint("incidents", __name__)
 
 
+LIMITA_MAX = 5000
+
+
 @bp.route("/api/incidents")
 def api_incidents():
     """Coada de incidente (sev>=atentie), prioritizate, cu starea de tratare.
@@ -35,8 +38,10 @@ def api_incidents():
     (incidents.coborate_acasa). Filtrata pe camerele vizibile (operator/viewer)."""
     vis = _visible_ids()
     # un singur calcul al cozii (jurnal + severitate + stare) pentru lista SI numaratoare
+    # ?limit peste fereastra obisnuita o largeste: „încarcă mai multe” ajunge la orice incident
+    limita = min(LIMITA_MAX, max(0, request.args.get("limit", 60, type=int)))
     fereastra = {}
-    toate = incidents_mod.feed(limit=None, visible=vis, info=fereastra)
+    toate = incidents_mod.feed(limit=None, visible=vis, info=fereastra, fereastra=limita)
     if request.args.get("acasa"):
         lista = incidents_mod.coborate_acasa(visible=vis)
     elif request.args.get("propuse"):
@@ -45,7 +50,9 @@ def api_incidents():
         lista = incidents_mod.propuneri(visible=vis)
     else:
         lista = [e for e in toate if e["stare"] == "nou"] if request.args.get("noi") else toate
-    pagina = lista[:min(480, max(1, request.args.get("limit", 60, type=int)))]
+    if request.args.get("critic"):
+        lista = [e for e in lista if e.get("sev") == "critic"]      # inainte de paginare
+    pagina = lista[:limita]
     counts = incidents_mod.counts(visible=vis, toate=toate)
     counts["complet"] = not fereastra.get("plin")      # altfel: „N” = din cele mai noi, nu toata coada
     counts["de_la"] = fereastra.get("de_la", "")
@@ -53,6 +60,7 @@ def api_incidents():
         counts["propuse"] = len(incidents_mod.propuneri(visible=vis))   # aceeasi lista ca filtrul
     return jsonify({
         "incidente": incidents_mod.adauga_poze(pagina),
+        "total": len(lista),
         "counts": counts})
 
 
@@ -229,8 +237,9 @@ def api_case_add(cid):
                                 who=(current_user() or {}).get("user"))
     except KeyError:
         return jsonify({"error": t("caz inexistent")}), 404
-    except (ValueError, TypeError):
-        return jsonify({"error": t("date proba invalide (cam/start/end)")}), 400
+    except (ValueError, TypeError, KeyError) as e:
+        return jsonify({"error": t("date proba invalide (cam/start/end)")
+                        + (f": {e}" if isinstance(e, ValueError) and str(e) else "")}), 400
     return jsonify(c)
 
 

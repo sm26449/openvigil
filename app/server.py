@@ -1296,6 +1296,7 @@ def main():
     ai_token()                # creeaza jetonul partajat cu nvr-ai daca lipseste
     init_ext()
     jurnal.deschide()         # jurnalul de evenimente: asigura schema PostgreSQL (tabelul `events`)
+    jurnal.porneste_restante()   # evenimentele ramase pe disc dintr-o pana a bazei
     jobs.start()              # lucratorii cozii de joburi (export, clip, dosar, camera noua)
     push.camere_fn = get_cameras   # notificarile push respecta restrictia pe camere a contului
     detect.sync()             # porneste workerii YOLO pentru camerele cu detectia activata

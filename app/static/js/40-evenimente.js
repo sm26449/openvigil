@@ -20,8 +20,8 @@ let incFilter = 'noi';
    insemnau 16 ecrane de derulat pe telefon). Ordinea ramane cea de prioritate (critic sus). */
 const INC_PAS = 30;
 let incToate = [], incArat = 0, incRand = null, incObs = null, incSig = '';
-let incLimit = 60, incTotal = 0;
-const INC_LIMIT_MAX = 480;
+let incLimit = 60, incTotal = 0, incComplet = true;
+const INC_LIMIT_MAX = 5000;
 function cand(ts) {
   // „18:57:16” azi, „ieri 18:57”, altfel „23.10 18:57” — ca sa stii dintr-o privire cat de vechi e
   const zi = ts.slice(0, 10), ora = ts.slice(11, 19);
@@ -42,12 +42,14 @@ function arataInc() {
   leagaInc(frag);
   incArat += felie.length;
   const ramase = incToate.length - incArat;
-  if (ramase <= 0 && incTotal > incToate.reduce((a, u) => a + (u.grup ? u.grup.length : 1), 0) && incLimit < INC_LIMIT_MAX) {
+  // mai sunt pe server: peste pagina ceruta, sau dincolo de fereastra (plina) din care s-a facut coada
+  const incarcate = incToate.reduce((a, u) => a + (u.grup ? u.grup.length : 1), 0);
+  if (ramase <= 0 && (incTotal > incarcate || !incComplet) && incLimit < INC_LIMIT_MAX) {
     const srv = document.createElement('button');
     srv.className = 'inc-mai';
     srv.type = 'button';
     srv.textContent = t('Încarcă mai multe incidente');
-    srv.onclick = () => { incLimit = Math.min(INC_LIMIT_MAX, incLimit + 120); incSig = ''; loadIncidents(); };
+    srv.onclick = () => { incLimit = Math.min(INC_LIMIT_MAX, incTotal > incarcate ? Math.max(120, incLimit) + 120 : Math.max(800, incLimit) + 400); incSig = ''; loadIncidents(); };
     list.appendChild(srv);
   }
   if (ramase > 0) {
@@ -185,7 +187,7 @@ async function loadIncidents(auto = false) {
     // pagini mai mari de la server (incLimit), pana la 480. Minimum 120 si pe „de tratat”:
     // acelasi raspuns tine si insigna, deci aceleasi critice ca refreshIncBadge.
     const qs = (incFilter === 'noi' ? 'noi=1&' : incFilter === 'acasa' ? 'acasa=1&'
-      : incFilter === 'propuse' ? 'propuse=1&' : '') + `limit=${Math.max(120, incLimit)}`;
+      : incFilter === 'propuse' ? 'propuse=1&' : incFilter === 'critic' ? 'critic=1&' : '') + `limit=${Math.max(120, incLimit)}`;
     d = await incCerere(qs);
   } catch {
     // la reimprospatarea automata pastram lista vazuta (cu ora ei); la o cerere noua (alt
@@ -208,8 +210,7 @@ async function loadIncidents(auto = false) {
       bProp.textContent = nProp ? t('De aprobat ({n})', { n: nProp }) : t('De aprobat');
     }
     const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
-    let inc = d.incidente || [];
-    if (incFilter === 'critic') inc = inc.filter((e) => e.sev === 'critic');
+    const inc = d.incidente || [];      // filtrate pe server, inainte de paginare
     // semnatura urmareste si severitatea + detaliul afisat (text/nume/numar/eticheta), nu doar
     // id/stare/operator — altfel o schimbare de continut a cardului ramanea neafisata (audit E5)
     const sig = JSON.stringify(inc.map((e) => [e.id, e.stare, e.tratat_de || '', e.sev || '',
@@ -218,7 +219,9 @@ async function loadIncidents(auto = false) {
     // cu aceleasi carduri si alt total, insigna si antetul spuneau numere diferite (audit UX W04)
     // numarul real de netratate (acelasi ca pe insigna), nu cate carduri s-au incarcat
     const deTratat = d.counts ? d.counts.noi : inc.length;
-    incTotal = incFilter === 'noi' ? deTratat : inc.length;
+    incTotal = typeof d.total === 'number' ? d.total : (incFilter === 'noi' ? deTratat : inc.length);
+    // „Acasă” si propunerile au fereastra lor, nu cea a cozii
+    incComplet = d.counts.complet !== false || incFilter === 'acasa' || incFilter === 'propuse';
     // fereastra serverului plina: numarul e din cele mai noi incidente, nu toata coada (V05)
     const partial = d.counts.complet === false && d.counts.de_la
       ? ' ' + t('(din incidentele de după {data})', { data: cand(d.counts.de_la) }) : '';
@@ -226,10 +229,11 @@ async function loadIncidents(auto = false) {
       ? (deTratat > inc.length ? t('{n} de tratat (sunt afișate primele {k})', { n: deTratat, k: inc.length }) : t('{n} de tratat', { n: deTratat })) + partial
       : incFilter === 'propuse'
         ? (inc.length === 1 ? t('Un verdict al unui operator așteaptă aprobarea ta.')
-          : t('{n} verdicte ale operatorilor așteaptă aprobarea ta.', { n: inc.length }))
+          : t('{n} verdicte ale operatorilor așteaptă aprobarea ta.', { n: incTotal }))
       : incFilter === 'acasa'
-        ? t('{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe', { n: inc.length })
-        : t('{n} incidente', { n: inc.length });
+        ? t('{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe', { n: incTotal })
+        : (incTotal > inc.length ? t('{n} incidente (sunt afișate primele {k})', { n: incTotal, k: inc.length })
+          : t('{n} incidente', { n: inc.length })) + partial;
     if (auto && sig === incSig) return;   // nimic nou/schimbat: lasam lista exact cum e
     incSig = sig;
     const list0 = $('#inc-list');
@@ -413,6 +417,7 @@ async function toggleProbe(cid) {
     <div class="proba-row">
       <span class="hint">${p.start.slice(9, 15).replace(/(..)(..)(..)/, '$1:$2:$3')} · ${names[p.cam] || 'cam ' + p.cam}</span>
       <span>${p.nota || ''}</span>
+      ${p.protejat === false ? html`<span class="inc-eroare" title="${t('Retenția poate șterge acest material: adaugă din nou intervalul la dosar ca să-l protejezi.')}">${t('⚠ neprotejat')}</span>` : ''}
       <button class="proba-del link-btn" data-c="${cid}" data-p="${p.id}">✕</button>
     </div>`, `<p class="hint">${esc(t('Fără probe.'))}</p>`);
   wrap.classList.remove('hidden');
@@ -572,7 +577,7 @@ let badgeZbor = false;
 async function refreshIncBadge() {
   if (!CAN_ACT || badgeZbor) return;   // triajul e pentru admin/operator; o cerere odata
   badgeZbor = true;
-  try { aplicaInsigna(await incCerere('noi=1&limit=120')); } catch {
+  try { aplicaInsigna(await incCerere('noi=1&limit=0')); } catch {
     const badge = $('#inc-badge');
     badge.classList.add('vechi');
     badge.title = t('Numărul incidentelor nu s-a putut actualiza');

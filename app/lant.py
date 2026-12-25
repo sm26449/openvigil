@@ -162,7 +162,7 @@ def recodat(cam, nume, cale_noua):
     Daca segmentul n-are amprenta in lant, nu facem nimic (intoarce None)."""
     r = get(cam, nume)
     if not r:
-        return None
+        return None                                # apelantul pastreaza originalul
     sha_nou = hash_fisier(cale_noua)
     octeti = os.path.getsize(cale_noua)
     orig = r.get("sha256_orig") or r["sha256"]     # pastram PRIMUL original, nu-l rescriem

@@ -35,6 +35,8 @@ DEFINITII = [
     ("tracking_turn_seconds", "gauge", "Cat dureaza o tura de urmarire (toate camerele)."),
     ("tracking_tracks", "gauge", "Obiectele urmarite acum."),
     ("ai_emit_queue", "gauge", "Evenimentele AI care asteapta sa ajunga la web."),
+    ("journal_pending_events", "gauge", "Evenimentele procesate care asteapta baza de date."),
+    ("journal_pending_oldest_seconds", "gauge", "Varsta celui mai vechi eveniment in asteptare."),
     ("ai_up", "gauge", "1 daca serviciul ai raspunde."),
     ("model_calls_total", "counter", "Apelurile unui model de la pornirea lui ai."),
     ("model_calls_per_minute", "gauge", "Apelurile unui model pe minut (ultimele 5 minute)."),
@@ -125,6 +127,11 @@ def din_stare(sistem, camere, urmarire, metrici_ai, video_gpu, gazda, backup, ve
         if urmarire:
             pune("camera_no_frames", str(c["id"]) in fara, **et)
             pune("camera_reader_slow", str(c["id"]) in lente, **et)
+    if s.get("jurnal_restante"):
+        r = s["jurnal_restante"]
+        pune("journal_pending_events", r.get("n"))
+        if r.get("cel_mai_vechi"):
+            pune("journal_pending_oldest_seconds", max(0, round(acum - r["cel_mai_vechi"])))
     pune("ai_up", urmarire is not None)
     if urmarire:
         pune("tracking_turn_seconds", u.get("tura_s"))
@@ -185,6 +192,8 @@ def colecteaza():
 
     sistem = health.system_status(record.REC_DIR)
     sistem["inregistrari_blocate"] = record.blocat()
+    import jurnal
+    sistem["jurnal_restante"] = jurnal.restante()
     camere = []
     for c in server.get_cameras():
         files = record._files(c["id"])

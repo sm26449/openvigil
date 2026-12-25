@@ -268,7 +268,33 @@ def annotate(events):
 FEED_FEREASTRA = 800   # cele mai noi evenimente (sev >= prag) din care se face coada
 
 
-def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None, info=None):
+# tipurile a caror gravitate depinde de orele de noapte sau de lumina: salvate „info”, pot deveni
+# incidente cand se schimba setarea (severitatea se recalculeaza la citire, dar filtrul SQL pe cea
+# salvata le ascundea — sonda T1, 2026-12-25)
+TIPURI_REEVALUATE = ("numar", "episod", "alarma_camera")
+_urcate_cache = {}             # (min_sev, camere) -> (moment, evenimente fara stare)
+
+
+def _urcate(min_sev, cams, de_la):
+    """Evenimentele salvate sub prag care azi il ating, de la `de_la` (epoch) incoace."""
+    import copy
+    import rules
+    cheie = (min_sev, tuple(cams) if cams is not None else None)
+    v = _urcate_cache.get(cheie)
+    if not v or time.time() - v[0] >= COBORATE_TTL:
+        prag = rules.SEV_RANK.get(min_sev, 0)
+        since = time.time() - ACK_KEEP_DAYS * 86400
+        evs = [e for tip in TIPURI_REEVALUATE
+               for e in rules.journal(limit=COBORATE_MAX, tip=tip, cams=cams, since=since)
+               if rules.SEV_RANK.get(e.get("sev"), 0) < prag
+               and rules.SEV_RANK.get(rules.event_severity(e), 0) >= prag]
+        if len(_urcate_cache) > 16:
+            _urcate_cache.clear()
+        v = _urcate_cache[cheie] = (time.time(), evs)
+    return [copy.deepcopy(e) for e in v[1] if e.get("ts", 0) >= de_la]
+
+
+def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None, info=None, fereastra=None):
     """Incidentele recente, prioritizate: critic inaintea atentiei, apoi cele mai noi.
     visible = None (tot) sau multime de camere permise (operator restrans). `info` (dict, optional)
     primeste {"plin": fereastra de FEED_FEREASTRA a fost plina, "de_la": cel mai vechi moment}:
@@ -282,9 +308,12 @@ def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None, info=None):
     # restrictia pe camere IN interogare, inainte de limita: altfel camerele altora umpleau
     # fereastra si incidentele camerelor operatorului nu mai apareau (audit F2)
     cams = sorted(visible) if visible is not None else None
-    brute = rules.journal(limit=FEED_FEREASTRA, min_sev=min_sev, cams=cams)
+    fereastra = max(FEED_FEREASTRA, int(fereastra or 0))
+    brute = rules.journal(limit=fereastra, min_sev=min_sev, cams=cams)
+    plin = len(brute) >= fereastra
+    brute += _urcate(min_sev, cams, min((e.get("ts", 0) for e in brute), default=0) if plin else 0)
     if info is not None:
-        info["plin"] = len(brute) >= FEED_FEREASTRA
+        info["plin"] = plin
         info["de_la"] = min((e.get("t", "") for e in brute), default="")
     for e in brute:
         e["sev"] = rules.event_severity(e)   # recalcul retroactiv (rafinarea logicii)
