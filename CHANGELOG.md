@@ -45,6 +45,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Recunoașterea sunetelor, în probă** (oprită implicit): alarma unui detector de fum, după ritmul bipurilor, și
   geamul spart, cu un model local. Cât ține proba doar notează, cu sunetul alături, iar tu spui ce a fost
   adevărat. Spune și care camere anunță microfon, dar nu aud nimic.
+- **Panoul camerei.** Lângă imaginea unei camere vezi ce s-a întâmplat de la ultima ta vizită, cu poze și cu
+  trecerile apropiate strânse într-un singur rând, plus ce vede detecția acum și de ce ignoră ceva. Un clic
+  duce la moment în înregistrare. Pe telefon e o foaie de jos, cu numărul noutăților pe buton.
 - **Foc și fum în imagine, în probă** (oprit implicit): un detector propriu se uită la camerele urmărite la câteva
   secunde și notează, cu poză, ce vede de mai multe ori în același loc; dacă descrierile AI sunt pornite, modelul
   lor dă a doua părere. „Fals” ridică pragul în acel loc. Modelul se antrenează local, din imagini publice

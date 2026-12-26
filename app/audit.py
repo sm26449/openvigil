@@ -46,7 +46,7 @@ def fara_secrete(v, adancime=0):
     return v
 # ce nu auditam generic: au jurnalul lor (login, API-ul cu jeton, canalul nvr-ai) sau nu
 # sunt modificari (operatorul apasa PTZ de zeci de ori pe minut; audit.log explicit ramane)
-NEAUDITAT = ("/login", "/setup", "/logout", "/api/internal/", "/api/v1/")
+NEAUDITAT = ("/api/me/camera", "/login", "/setup", "/logout", "/api/internal/", "/api/v1/")
 _lock = threading.Lock()
 
 

@@ -488,6 +488,17 @@ sound" trigger can start rules. The list keeps the last 200.
 "Hear nothing" = the level of a camera has not moved at all for at least 12 hours: the camera reports a
 microphone, but nothing is connected to the input. This does not replace a certified smoke detector or alarm.
 
+## The camera panel: "What happened"
+
+Open a camera from Live: its panel sits to the right of the picture (on a phone, behind the ☰ button at the top).
+- **What it sees now**: the objects detected right now and, for the ignored ones, the reason.
+- **New since your last visit**: appearances close together (pause under 10 minutes) are one row, with a picture
+  and details; a click opens the recording at that moment. Below, what you already saw in the last 24 hours.
+
+The visit is per account and camera, the same on all devices. It ends when you close the camera, switch to another,
+hide the window or leave the screen (3 minutes without any movement). With the panel closed and unseen news, they
+stay new. On a computer, hiding the panel is remembered. "Learn the scene" candidates and raw camera alarms are left out.
+
 ## Fire and smoke in the picture (trial)
 
 Settings → Detection → "Fire and smoke in the picture" (`app/foc.py`; off by default). It looks at every tracked

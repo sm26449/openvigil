@@ -254,6 +254,29 @@ main > .view { scroll-margin-top: 100vh; }
 #hd-close:hover { background: var(--accent); color: var(--on-accent); }
 #hd-player { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; color: var(--text-3); font-size: var(--fs-md); position: relative; overflow: hidden; }
 
+/* panoul camerei: langa imagine pe ecran lat (o ingusteaza, nu o acopera), foaie de jos pe telefon */
+#hd-mijloc { flex: 1; display: flex; min-height: 0; position: relative; }
+#hd-mijloc > #hd-player { min-width: 0; }
+#hd-panou { width: 330px; flex: none; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-left: 1px solid var(--line); padding: 0 var(--s3) var(--s4); }
+#hd-panou[hidden], #hd-panou-nr[hidden] { display: none; }
+#hd-panou h2 { font-size: var(--fs-lg); margin: 0; }
+#hd-panou h3 { font-size: var(--fs-sm); color: var(--text-2); margin: var(--s4) 0 var(--s2); }
+.pan-cap { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; background: var(--surface); padding: var(--s2) 0; }
+#hd-panou-x { min-width: var(--h-ctl); min-height: var(--h-ctl); }
+#hd-panou-btn { flex: none; white-space: nowrap; min-height: var(--h-ctl); }
+#hd-panou-btn[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
+#hd-panou-nr { margin-left: var(--s2); padding: 1px 7px; border-radius: var(--r-pill); background: var(--alarm); color: var(--on-accent); font-size: var(--fs-xs); }
+.pan-rand { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s3); align-items: center; width: 100%; min-height: var(--h-touch); text-align: left; background: none; border: 0; border-left: 3px solid transparent; border-radius: 0; padding: var(--s2); }
+.pan-rand:hover { background: var(--surface-2); }
+.pan-rand.nou { border-left-color: var(--accent-hi); }
+.pan-rand.sev-atentie { border-left-color: var(--warn); }
+.pan-rand.sev-critic { border-left-color: var(--alarm-hi); }
+.pan-rand img, .pan-gol { width: 88px; height: 54px; object-fit: cover; border-radius: var(--r1); background: var(--surface-2); display: block; }
+.pan-ora, .pan-det { display: block; font-size: var(--fs-xs); color: var(--text-3); overflow-wrap: anywhere; }
+.pan-det { color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pan-box { font-size: var(--fs-sm); color: var(--text-3); padding: 3px 0 3px var(--s2); border-left: 3px solid var(--line); margin-bottom: 4px; }
+.pan-box.da { color: var(--text); border-left-color: var(--ok-hi); }
+
 /* zoom digital: badge + cursor de tragere */
 .zbadge { position: absolute; right: 10px; top: 10px; background: var(--over-video); color: var(--on-accent); padding: var(--s1) var(--s3); border-radius: var(--r1); font-size: var(--fs-sm); pointer-events: none; z-index: 4; }
 .zoomed video { cursor: grab; }
@@ -2064,7 +2087,10 @@ dialog#reid::backdrop { background: var(--scrim); }
     padding: var(--s2) var(--s3); background: var(--surface); border-top: 1px solid var(--line); }
   #hd-ctrls.hd-ctrls-jos::-webkit-scrollbar { display: none; }
   #hd-close { min-width: 44px; min-height: 44px; }
-  #hd-close .hd-close-txt { display: none; }
+  #hd-close .hd-close-txt, #hd-panou-btn .hd-close-txt { display: none; }
+  #hd-panou-btn, #hd-panou-x { min-width: 44px; min-height: 44px; }
+  #hd-panou { position: absolute; inset: auto 0 0; width: auto; height: 62%; z-index: 6; border-left: 0; border-top: 1px solid var(--line);
+    border-radius: var(--r2) var(--r2) 0 0; box-shadow: var(--shadow-panel); }
   #hd-overlay { background: var(--video-bg); }   /* pe telefon nu lasam grila sa se vada prin overlay */
   #hd-shift { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   #hd-shift::-webkit-scrollbar { display: none; }

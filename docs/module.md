@@ -79,6 +79,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/static/js/10-live.js` | Live: grila, vizualizari, filtre, controalele camerei, badge-uri, pop-up la critic, panoul I/O, densitate/mod perete |
 | `app/static/js/15-flux.js` | Fluxul de evenimente de langa Live: ultimele cadre salvate azi (detectii, fete, numere, |
 | `app/static/js/20-hd.js` | HD: overlay-ul pe o camera (live, time-shift, PTZ, zoom digital, chenare) |
+| `app/static/js/21-panou.js` | Panoul camerei (langa imaginea HD): ce s-a intamplat de la ultima ta vizita si ce vede detectia acum |
 | `app/static/js/50-camere.js` | Camere: adaugare, editoare (zona, linii), operatii in masa, tabel, panoul de detaliu |
 
 ## Înregistrare, redare, probe, date
@@ -145,6 +146,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/routes_incidents.py` | Blueprint: incidente + dosare de caz + rezumat zilnic. |
 | `app/cases.py` | Pachetul de caz — un dosar de probe pentru un incident, gata de predat. |
 | `app/absenta.py` | „Cât ai lipsit” — ce s-a întâmplat de la ultima privire, în câteva rânduri. |
+| `app/vizite.py` | Ce s-a intamplat pe o camera de cand te-ai uitat ultima data: vizitele fiecarui cont si sumarul lor. |
 | `app/acoperire_ai.py` | Istoricul camerelor ramase fara analiza: de cand pana cand urmarirea n-a primit imagine de la ele. |
 | `app/episoade.py` | Episoade de persoana (E2): detectiile-cadre devin povestea unei prezente. |
 | `app/stationar.py` | Registrul obiectelor stationare (episoade E1): parcarea e o STARE, nu un eveniment. |

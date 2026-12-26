@@ -90,6 +90,7 @@ function apiDefaults() {
     '/api/me': { user: 'admin', role: 'admin', csrf: 'test-csrf', totp: false, versiune: 'test' },
     '/api/cameras': [CAM(1, 'Poartă', 'Curte'), CAM(2, 'Terasă', 'Curte')],
     '/api/events': { alarms: {}, detections: {} },
+    '/api/me/camera': { vazut: null, noi: 0, intamplari: [], acum: 1767300000 },
     '/api/pulse': {},
     '/api/settings': { ...SETTINGS },
     '/api/keyframes': { per_cam: {}, common: 2000 },

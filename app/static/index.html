@@ -1593,9 +1593,19 @@
   <div id="hd-bar">
     <span id="hd-title"></span>
     <div id="hd-ctrls"></div>
+    <button type="button" id="hd-panou-btn" aria-expanded="false" aria-controls="hd-panou" title="Ce s-a întâmplat pe camera asta și ce vede detecția acum">☰ <span class="hd-close-txt">Ce s-a întâmplat</span><span id="hd-panou-nr" hidden></span></button>
     <button id="hd-close" title="Închide (Esc)" aria-label="Închide">✕ <span class="hd-close-txt">Închide</span></button>
   </div>
-  <div id="hd-player"></div>
+  <div id="hd-mijloc">
+    <div id="hd-player"></div>
+    <aside id="hd-panou" aria-labelledby="hd-panou-titlu" hidden>
+      <div class="pan-cap"><h2 id="hd-panou-titlu">Ce s-a întâmplat</h2>
+        <button type="button" id="hd-panou-x" aria-label="Ascunde panoul">✕</button></div>
+      <h3>Ce vede acum</h3>
+      <div id="hd-panou-acum"></div>
+      <div id="hd-panou-lista"></div>
+    </aside>
+  </div>
   <div id="hd-tl-wrap">
     <div id="hd-shift">
       <button id="hd-live" class="on">Live</button>

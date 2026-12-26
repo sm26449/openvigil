@@ -28,7 +28,7 @@ DOMENII = [
      ""),
     ("Camere și flux video",
      "gen_go2rtc stream_proxy camctl drivers onvif discover masca routes_cameras audio_level noise_stats sunete routes_sunete routes_foc",
-     "10-live 15-flux 20-hd 50-camere"),
+     "10-live 15-flux 20-hd 21-panou 50-camere"),
     ("Înregistrare, redare, probe, date",
      "record_main record continuity lant reencode probe routes_probe marcaje routes_marcaje verificare verificare_export simulare_retentie "
      "partajare routes_partajare routes_media routes_date backup backup_nocturn",
@@ -38,7 +38,7 @@ DOMENII = [
      "escaladare mod prezenta detectie_feedback fata_feedback numar_feedback",
      "40-evenimente 65-program"),
     ("Incidente și triaj",
-     "incidents routes_incidents cases absenta acoperire_ai episoade stationar",
+     "incidents routes_incidents cases absenta vizite acoperire_ai episoade stationar",
      "43-tura"),
     ("AI: serviciul nvr-ai și percepția",
      "ai_main ai_client sunete_model foc foc_verdicte ai_track banc ai_analytics ai_scene detect verify track faces plates reid reid_arhiva "

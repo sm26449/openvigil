@@ -313,7 +313,7 @@ def _tipar_text(text):
 def query(limit=200, tip=None, cam=None, day=None, min_sev=None, since=None, until=None, text=None, cams=None,
           cu=None):
     """Cele mai noi evenimente, cele mai noi primele, cu filtre optionale:
-    tip, cam (id), day ('YYYY-MM-DD' local), min_sev ('atentie' = atentie+critic),
+    tip (unul sau mai multe), cam (id), day ('YYYY-MM-DD' local), min_sev ('atentie' = atentie+critic),
     since/until (epoch, [since, until)), text (fragment cautat in campurile evenimentului),
     cu (doar evenimentele care AU campul acesta, ex. „intarziere_s”).
     `cams` = lista de camere permise (restrictie de vizibilitate): aplicata IN query, inainte de
@@ -330,7 +330,10 @@ def query(limit=200, tip=None, cam=None, day=None, min_sev=None, since=None, unt
             args.extend(ids)
         else:
             cond.append("cam IS NULL")
-    if tip:
+    if isinstance(tip, (tuple, list)):
+        cond.append("tip = ANY(%s)")
+        args.append(list(tip))
+    elif tip:
         cond.append("tip = %s")
         args.append(tip)
     if text:

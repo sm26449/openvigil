@@ -50,6 +50,28 @@ def api_mod_program():
     return jsonify({"ok": True, **prg})
 
 
+# ---- panoul camerei: ce s-a intamplat de la ultima vizita (vizite.py). Sub /api/me: orice rol, pe camerele lui
+# (`cam` din cerere trece prin scoping.permisa)
+@bp.route("/api/me/camera", methods=["GET", "POST"])
+def api_me_camera():
+    """GET ?cam=: intamplarile, cu ce e nou de la ultima vizita. POST {cam, la?}: vizita s-a incheiat (acum sau la `la`)."""
+    import vizite
+    from server import get_cameras
+    u = current_user()["user"]
+    sursa = request.args if request.method == "GET" else (request.get_json(silent=True) or {})
+    try:
+        cam, la = int(sursa.get("cam")), sursa.get("la")
+        la = None if la is None else int(la)
+    except (TypeError, ValueError):
+        return jsonify({"error": t("valoare invalidă")}), 400
+    if not any(c["id"] == cam for c in get_cameras()):
+        return jsonify({"error": t("camera nu există")}), 404
+    if request.method == "POST":
+        vizite.pune(u, cam, la)
+        return jsonify({"ok": True})
+    return jsonify(vizite.sumar(u, cam))
+
+
 # ---- prezenta dupa telefoane (prezenta.py): fiecare isi inscrie telefonul, adminul porneste functia ----
 @bp.route("/api/me/telefon", methods=["GET", "POST"])
 def api_me_telefon():

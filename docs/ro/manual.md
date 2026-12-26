@@ -484,6 +484,17 @@ recunoscut” poate porni reguli. Lista tine ultimele 200.
 „Nu aud nimic” = nivelul unei camere nu s-a miscat deloc in cel putin 12 ore: camera anunta microfon, dar
 la intrare nu e conectat nimic. Recunoasterea nu inlocuieste un detector de fum sau o alarma certificata.
 
+## Panoul camerei: „Ce s-a întâmplat”
+
+Deschide o camera din Live: in dreapta imaginii (pe telefon, din butonul ☰ de sus) sta panoul ei.
+- **Ce vede acum**: obiectele detectate in clipa asta si, la cele ignorate, motivul.
+- **Noi de la ultima ta vizita**: aparitiile apropiate (pauza sub 10 minute) sunt un singur rand, cu poza si
+  detaliile lor; un clic deschide inregistrarea la acel moment. Mai jos, ce ai vazut deja in ultimele 24 de ore.
+
+Vizita e pe cont si pe camera, aceeasi pe toate dispozitivele. Se incheie cand inchizi camera, treci la alta,
+ascunzi fereastra sau pleci de la ecran (3 minute fara nicio miscare). Cu panoul inchis si noutati nevazute, ele raman noi. Pe
+calculator, ascunderea panoului se tine minte. Candidatii „Invata scena” si alarmele brute ale camerei nu apar.
+
 ## Foc si fum in imagine (in proba)
 
 Setari → Detectie → „Foc și fum în imagine” (`app/foc.py`; oprita implicit). Se uita la fiecare camera urmarita

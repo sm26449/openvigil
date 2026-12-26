@@ -6,6 +6,7 @@ import './js/05-navigare.js';
 import './js/10-live.js';
 import './js/15-flux.js';
 import './js/20-hd.js';
+import './js/21-panou.js';
 import './js/24-harta-metrica.js';
 import './js/25-harta.js';
 import './js/26-harta-calibrare.js';
