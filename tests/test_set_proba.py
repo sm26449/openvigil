@@ -52,4 +52,5 @@ def test_setul_e_separat_de_antrenare(ds):
     assert [c["fn"][:4] for c in lst["cadre"]] == ["cam2", "cam1"] and lst["verificate"] == 0      # ordinea de la sorti
     adnotare.salveaza("proba", "cam2-20260101-100000.jpg", [], cine="ana")
     assert [c["fn"][:4] for c in adnotare.lista(split="proba", doar_neverificate=True)["cadre"]] == ["cam1"]
+    assert adnotare.lista()["proba"] == {"total": 2, "facute": 1}
     assert adnotare.lista(split="proba")["verificate"] == 1 and not os.path.exists(ds / "images" / "train")

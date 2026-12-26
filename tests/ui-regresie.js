@@ -1053,23 +1053,22 @@ async function scenSD(browser) {
   for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
     const salvate = [], cereri = [], fn = 'cam1-20260101-100000.jpg';
     const app = await openApp(browser, { ...opt, api: {
-      '/api/adnotare': ({ url }) => { cereri.push(String(url)); return { cadre: [{ fn, split: 'proba', n: -1, verificat: false }], total: 1, verificate: 0, nesigure: 0, clase: ['person', 'car'] }; },
+      '/api/adnotare': ({ url }) => { cereri.push(String(url)); return { cadre: [{ fn, split: 'proba', n: -1, verificat: false }], total: 1, verificate: 0, nesigure: 0, clase: ['person', 'car'], proba: { total: 3, facute: 2 } }; },
       ['/api/adnotare/cadru/proba/' + fn]: ({ method, body }) => { if (method === 'POST') { salvate.push(typeof body === 'string' ? JSON.parse(body) : body); return { ok: true, n: 0 }; }
         return { fn, split: 'proba', w: 640, h: 360, boxes: [{ cls: 0, cx: .5, cy: .5, w: .4, h: .6 }], clase: ['person', 'car'] }; } } });
     const { page } = app;
     try {
       await page.evaluate(() => { location.hash = '#ai/adnot'; });
       await page.waitForSelector('#ad-split', { state: 'visible', timeout: 6000 });
-      const inainte = await page.isVisible('#ad-proba');
-      await page.selectOption('#ad-split', 'proba');
       await page.waitForSelector('#ad-proba:not(.hidden)', { timeout: 4000 }); await page.waitForTimeout(400);
+      const inainte = !/2 din 3 confirmate/.test(await page.textContent('#ad-count')) || !cereri.at(-1).includes('split=proba') || await page.isVisible('#ad-scan');
       const lat = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      (!inainte && lat <= 0) ? ok(`${nume}: explica setul, fara sa iasa din ecran`) : bad('SD ' + nume, JSON.stringify([inainte, lat]));
+      (!inainte && lat <= 0) ? ok(`${nume}: se deschide pe setul neterminat, cu cat mai e, fara sa iasa din ecran`) : bad('SD ' + nume, JSON.stringify([inainte, lat]));
       await page.locator('#ad-canvas').scrollIntoViewIfNeeded();
       const b = await page.locator('#ad-canvas').boundingBox();
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
       await page.click('#ad-sterge'); await page.click('#ad-confirm'); await page.waitForTimeout(300);
-      (salvate.length === 1 && salvate[0].boxes.length === 0) ? ok(`${nume}: un chenar gresit se sterge din buton, cadrul gol se confirma`) : bad('SD ' + nume, JSON.stringify(salvate));
+      (salvate.length === 1 && salvate[0].boxes.length === 0 && /Gata: toate cele 3/.test(await page.textContent('#ad-count'))) ? ok(`${nume}: un chenar gresit se sterge din buton, cadrul gol se confirma`) : bad('SD ' + nume, JSON.stringify(salvate));
       if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'sd-' + nume + '.png' });
     } catch (e) { bad('SD ' + nume, e.message); }
     await app.close();

@@ -54,6 +54,12 @@ def proba():
     return sorted(d, key=lambda fn: d[fn].get("nr", 0))
 
 
+def _proba_stare(ver):
+    """Cat s-a facut din setul de proba: editorul se deschide pe el cat mai sunt cadre de confirmat."""
+    toate = proba()
+    return {"total": len(toate), "facute": sum(fn in ver for fn in toate)}
+
+
 def _cai(split, fn):
     if not _FN.match(fn or ""):
         raise ValueError(t("cadru invalid"))
@@ -100,7 +106,7 @@ def lista(split=None, doar_neverificate=False, cam=None, offset=0, limit=60):
                 if not cam or fn.startswith(f"cam{cam}-")]
         rows.sort(key=lambda r: (-r["scor"], r["fn"]), reverse=False)
         return {"cadre": rows[offset:offset + limit], "total": len(rows), "verificate": len(ver),
-                "clase": clase(), "nesigure": len(q)}
+                "clase": clase(), "nesigure": len(q), "proba": _proba_stare(ver)}
     if split == "proba":
         rows = [{"fn": fn, "split": "proba", "verificat": fn in ver,
                  "n": len(citeste_boxes(_cai("proba", fn)[1])) if fn in ver else -1}     # cat a propus modelul nu se spune
@@ -110,7 +116,7 @@ def lista(split=None, doar_neverificate=False, cam=None, offset=0, limit=60):
             rows = [r for r in rows if not r["verificat"]]
         import nesigure
         return {"cadre": rows[offset:offset + limit], "total": len(rows), "verificate": facute,
-                "clase": clase(), "nesigure": len(nesigure.incarca())}
+                "clase": clase(), "nesigure": len(nesigure.incarca()), "proba": _proba_stare(ver)}
     rows = []
     for sp in ([split] if split in SPLITS else SPLITS):
         d = os.path.join(FINETUNE, "images", sp)
@@ -137,7 +143,7 @@ def lista(split=None, doar_neverificate=False, cam=None, offset=0, limit=60):
             r["n"] = len(citeste_boxes(os.path.join(FINETUNE, "labels", r["split"], r["fn"][:-4] + ".txt")))
     import nesigure
     return {"cadre": rows, "total": total, "verificate": len(ver), "clase": clase(),
-            "nesigure": len(nesigure.incarca())}
+            "nesigure": len(nesigure.incarca()), "proba": _proba_stare(ver)}
 
 
 def cadru(split, fn):

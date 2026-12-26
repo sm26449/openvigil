@@ -26,12 +26,26 @@ function adParams() {
   return p.toString();
 }
 
+let adProba = { total: 0, facute: 0 };
+const adProbaText = () => (adProba.total && adProba.facute >= adProba.total ? t('Gata: toate cele {n} de cadre sunt confirmate.', { n: adProba.total })
+  : t('{v} din {n} confirmate', { v: adProba.facute, n: adProba.total }));
+let adAles = false;            // sursa aleasa de om (sau hotarata la prima deschidere) nu se mai schimba singura
 async function loadAdnotare(pastreaza = false) {
   let d;
   try { d = await (await fetch('/api/adnotare?' + adParams())).json(); } catch { return; }
   if (!d || d.error) return;
+  const pr = d.proba || { total: 0, facute: 0 };
+  if (!adAles) {
+    // cat setul de proba nu e gata, editorul se deschide pe el; altfel, pe datasetul de antrenare
+    adAles = true;
+    const vrea = pr.facute < pr.total ? 'proba' : '';
+    if ($('#ad-split').value !== vrea) { $('#ad-split').value = vrea; loadAdnotare(); return; }
+  }
+  const eProba = $('#ad-split').value === 'proba';
+  document.querySelectorAll('#aipane-adnot .ad-antr').forEach((x) => x.classList.toggle('hidden', eProba));
   adCadre = d.cadre || []; adClase = d.clase || []; adTotal = d.total || 0;
-  $('#ad-count').textContent = ($('#ad-split').value === 'nesigure'
+  adProba = pr;
+  $('#ad-count').textContent = eProba ? adProbaText() : ($('#ad-split').value === 'nesigure'
     ? t('{n} cadre nesigure în coadă (cele mai nesigure primele)', { n: adTotal })
     : t('{n} cadre ({v} verificate de om, {u} în coada de nesigure)', { n: adTotal, v: d.verificate, u: d.nesigure || 0 })) + (adTotal > adCadre.length ? ', ' + t('primele {n}', { n: adCadre.length }) : '');
   $('#ad-ignore').classList.toggle('hidden', $('#ad-split').value !== 'nesigure');
@@ -239,6 +253,7 @@ async function adConfirma() {
   if (d && d.ok) {
     adDirty = false; adUndo = [];
     if (adCur.split === 'nesigure') { adScoateCurent(t('„{fn}” a intrat în dataset: {n} chenare, verificat ✓', { fn: adCur.fn, n: d.n })); return; }
+    if (adCur.split === 'proba' && !adCadre[adIdx].verificat) { adProba.facute++; $('#ad-count').textContent = adProbaText(); }
     adCadre[adIdx].verificat = true;
     const row = document.querySelector(`#ad-list .ad-row[data-i="${adIdx}"]`);
     if (row && !row.querySelector('.v')) row.insertAdjacentHTML('beforeend', `<span class="v" title="${esc(t('verificat de om'))}">✓</span>`);
@@ -258,7 +273,7 @@ $('#ad-scan') && ($('#ad-scan').onclick = async () => {
   const d = await post('/api/adnotare/nesigure/scaneaza', { n });
   if (d && !d.error) { $('#ad-scan-st').textContent = d.ok ? t('scanarea a pornit…') : t('o scanare rulează deja'); adScanTimer = setTimeout(adScanStare, 1500); }
 });
-for (const id of ['ad-split', 'ad-nev', 'ad-cam']) { const el = $('#' + id); if (el) el.onchange = () => loadAdnotare(); }
+for (const id of ['ad-split', 'ad-nev', 'ad-cam']) { const el = $('#' + id); if (el) el.onchange = () => { adAles = true; loadAdnotare(); }; }
 window.addEventListener('resize', () => { if (!$('#aipane-adnot').classList.contains('hidden')) adDeseneaza(); });
 document.addEventListener('keydown', (e) => {
   if ($('#aipane-adnot').classList.contains('hidden') || $('#ai').classList.contains('hidden')) return;

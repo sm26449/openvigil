@@ -447,10 +447,10 @@
       <p class="hint ai-stare" id="ai-stare-adnot"></p>
     </header>
     <div class="ad-bar">
-      <select id="ad-split" aria-label="Sursa cadrelor"><option value="">dataset: train + val</option><option value="train">dataset: train</option><option value="val">dataset: val</option><option value="nesigure">coada: cadre nesigure</option><option value="proba">set de probă: măsoară detecția</option></select>
-      <label class="inline">scanează <input id="ad-scan-n" type="number" min="10" max="20000" step="100" value="500" style="width:80px" aria-label="Câte cadre brute, cele mai noi, să scaneze modelul"> cadre
+      <select id="ad-split" aria-label="Sursa cadrelor"><option value="proba">set de probă: măsoară detecția</option><option value="">dataset: train + val</option><option value="train">dataset: train</option><option value="val">dataset: val</option><option value="nesigure">coada: cadre nesigure</option></select>
+      <label class="inline ad-antr">scanează <input id="ad-scan-n" type="number" min="10" max="20000" step="100" value="500" style="width:80px" aria-label="Câte cadre brute, cele mai noi, să scaneze modelul"> cadre
         <button id="ad-scan" class="btn sm" title="Modelul activ caută în cadrele brute (data/dataset) pe cele unde nu e sigur (încredere 0,30–0,55) și le pune în coadă, pre-etichetate">Caută cadre nesigure</button></label>
-      <span id="ad-scan-st" class="hint" aria-live="polite"></span>
+      <span id="ad-scan-st" class="hint ad-antr" aria-live="polite"></span>
       <label class="inline"><input id="ad-nev" type="checkbox"> doar neverificate</label>
       <input id="ad-cam" type="number" min="1" placeholder="cam" style="width:70px" aria-label="Filtru după id-ul camerei">
       <span id="ad-count" class="hint"></span>
