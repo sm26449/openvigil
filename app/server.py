@@ -1273,6 +1273,7 @@ def _register_blueprints():
     import routes_automation
     import routes_cameras
     import routes_date
+    import routes_foc
     import routes_incidents
     import routes_jobs
     import routes_marcaje
@@ -1299,6 +1300,7 @@ def _register_blueprints():
     app.register_blueprint(routes_media.bp)
     app.register_blueprint(routes_analytics.bp)
     app.register_blueprint(routes_sunete.bp)
+    app.register_blueprint(routes_foc.bp)
     app.register_blueprint(routes_system.bp)
 
 

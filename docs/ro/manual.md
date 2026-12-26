@@ -484,6 +484,24 @@ recunoscut” poate porni reguli. Lista tine ultimele 200.
 „Nu aud nimic” = nivelul unei camere nu s-a miscat deloc in cel putin 12 ore: camera anunta microfon, dar
 la intrare nu e conectat nimic. Recunoasterea nu inlocuieste un detector de fum sau o alarma certificata.
 
+## Foc si fum in imagine (in proba)
+
+Setari → Detectie → „Foc și fum în imagine” (`app/foc.py`; oprita implicit). Se uita la fiecare camera urmarita
+la ~5 s, pe cadrul deja decodat. Noteaza ceva doar dupa ce vede flacari sau fum **in acelasi loc de cel putin
+3 ori in 40 s**; un loc deja anuntat tace cat se tot vede si inca o zi, in afara de cazul
+in care increderea creste clar peste cea obisnuita acolo. Pe infrarosu, „fumul” cat jumatate de cadru e ceata.
+
+- **A doua verificare**: daca descrierile AI sunt pornite, modelul lor e intrebat „se vede foc sau fum?”. Raspunsul
+  apare langa anunt. Un „nu” nu il opreste (noaptea greseste des), doar ii coboara gravitatea.
+- **Verdictul tau**: „Fals” cere mai multa siguranta in acelasi loc de pe aceeasi camera (un bec, un geam in
+  apus); un foc clar trece si acolo. Apasat din nou, se retrage.
+- **Proba**: cat e bifata, doar noteaza (jurnal + lista cu poze). Fara ea, focul e incident grav, fumul
+  incident (grav noaptea), iar declansatorul „Foc sau fum în imagine” poate porni reguli.
+
+Modelul (`data/modele/foc-fum-v1.pt`) nu vine cu imaginea Docker; se antreneaza local, din imagini publice, cu
+`scripts/foc_antreneaza.py`. Limite: fumul subtire si flacarile foarte mici scapa, iar noaptea, pe infrarosu,
+vede mult mai slab. Nu inlocuieste un detector de fum sau o alarma certificata.
+
 ## Dataset si antrenament (fine-tuning YOLO, local)
 Pe langa cadrele de mai jos, **verdictele din „Invata scena"** (si cele de sub detectiile YOLO
 de pe Telegram) alimenteaza acelasi dataset — decupaje confirmate ca exemple pozitive, „doar

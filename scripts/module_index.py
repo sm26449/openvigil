@@ -27,7 +27,7 @@ DOMENII = [
      "users totp routes_auth scoping audit",
      ""),
     ("Camere și flux video",
-     "gen_go2rtc stream_proxy camctl drivers onvif discover masca routes_cameras audio_level noise_stats sunete routes_sunete",
+     "gen_go2rtc stream_proxy camctl drivers onvif discover masca routes_cameras audio_level noise_stats sunete routes_sunete routes_foc",
      "10-live 15-flux 20-hd 50-camere"),
     ("Înregistrare, redare, probe, date",
      "record_main record continuity lant reencode probe routes_probe marcaje routes_marcaje verificare verificare_export simulare_retentie "
@@ -41,7 +41,7 @@ DOMENII = [
      "incidents routes_incidents cases absenta acoperire_ai episoade stationar",
      "43-tura"),
     ("AI: serviciul nvr-ai și percepția",
-     "ai_main ai_client sunete_model ai_track banc ai_analytics ai_scene detect verify track faces plates reid reid_arhiva "
+     "ai_main ai_client sunete_model foc foc_verdicte ai_track banc ai_analytics ai_scene detect verify track faces plates reid reid_arhiva "
      "describe cadere cadere_pose scorer_fp recomandari vreme llm routes_analytics mcp_server",
      "46-reid 70-ai"),
     ("„Învață scena”",
@@ -58,7 +58,7 @@ DOMENII = [
      "24-harta-metrica 25-harta 26-harta-calibrare 27-harta-limita"),
     ("Setări (interfață)",
      "",
-     "60-setari 61-sunete 62-simulare-retentie"),
+     "60-setari 61-sunete 62-simulare-retentie 63-foc"),
 ]
 
 # Ce caută des cine intră prima dată în cod și NU e unde s-ar aștepta. Căile din `…` sunt verificate.

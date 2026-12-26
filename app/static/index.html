@@ -907,6 +907,25 @@
       <div id="sun-lista" class="sun-lista"></div>
     </div>
 
+    <div class="set-card wide" id="foc-card">
+      <h2 data-ic="warn">Foc și fum în imagine</h2>
+      <p class="hint">Se uită la fiecare cameră urmărită la câteva secunde și notează când vede flăcări sau fum în același loc
+        de mai multe ori. Totul se face local. Noaptea, pe imaginea alb-negru, vede mult mai slab. Nu înlocuiește un detector de fum.</p>
+      <label class="inline"><input id="foc-activ" type="checkbox"> Caută foc și fum</label>
+      <label class="inline"><input id="foc-proba" type="checkbox"> În probă: doar notează, fără alarme</label>
+      <label class="inline"><input id="foc-vlm" type="checkbox"> Cere și a doua părere, de la modelul care descrie imagini (dacă e pornit)</label>
+      <label>Cât de sigur să fie
+        <select id="foc-prag">
+          <option value="0.35">prinde mai multe, cu mai multe greșeli</option>
+          <option value="0.5">echilibrat</option>
+          <option value="0.7">doar când e foarte clar</option>
+        </select></label>
+      <div id="foc-stare"></div>
+      <h3>Ce a recunoscut</h3>
+      <p id="foc-bilant" class="hint"></p>
+      <div id="foc-lista" class="sun-lista"></div>
+    </div>
+
     <div class="set-card" data-avansat>
       <h2 data-ic="paw">Detecție pe regiuni (obiecte la distanța)</h2>
       <p class="hint">Pe substream (640px) un om la capătul străzii are ~20px și cade sub

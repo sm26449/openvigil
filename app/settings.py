@@ -198,6 +198,11 @@ DEFAULTS = {
     "sunete_activ": False,
     "sunete_proba": True,        # doar consemnate in jurnal si in lista din Setari, fara alarma
     "sunete_prag_geam": 0.07,    # suma scorurilor „spart” de la care e geam spart
+    # Foc si fum in imagine (foc.py), pe camerele urmarite
+    "foc_activ": False,
+    "foc_proba": True,           # doar consemnate, fara incident si fara reguli
+    "foc_vlm": True,             # a doua parere de la modelul care descrie, doar daca descrierile sunt pornite
+    "foc_prag": 0.5,             # increderea detectorului de la care conteaza
     # Serverul de timp pentru camere (gol = doar setam ora direct, fara NTP)
     "ntp_server": "",
     "views": [],

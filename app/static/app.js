@@ -22,6 +22,7 @@ import './js/50-camere.js';
 import './js/60-setari.js';
 import './js/61-sunete.js';
 import './js/62-simulare-retentie.js';
+import './js/63-foc.js';
 import './js/65-program.js';
 import './js/70-ai.js';
 import './js/75-adnotare.js';

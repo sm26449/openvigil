@@ -75,6 +75,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/noise_stats.py` | Statistici orare de zgomot, pastrate pe disc, ca sa avem cu ce calibra pragurile. |
 | `app/sunete.py` | Recunoasterea sunetelor (in proba): geam spart, dupa model, si alarma de fum, dupa ritmul bipurilor. |
 | `app/routes_sunete.py` | Rutele recunoasterii de sunete: starea si setarile probei, inregistrarile, verdictul omului. |
+| `app/routes_foc.py` | Rutele recunoasterii de foc si fum: starea si setarile probei, pozele, verdictul omului. |
 | `app/static/js/10-live.js` | Live: grila, vizualizari, filtre, controalele camerei, badge-uri, pop-up la critic, panoul I/O, densitate/mod perete |
 | `app/static/js/15-flux.js` | Fluxul de evenimente de langa Live: ultimele cadre salvate azi (detectii, fete, numere, |
 | `app/static/js/20-hd.js` | HD: overlay-ul pe o camera (live, time-shift, PTZ, zoom digital, chenare) |
@@ -156,6 +157,8 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/ai_main.py` | Serviciul de inferenta nvr-ai: modelele AI intr-un singur proces. |
 | `app/ai_client.py` | Client subtire pe care nvr-web il foloseste sa vorbeasca cu serviciul nvr-ai. |
 | `app/sunete_model.py` | Modelul de sunete din nvr-ai: AST (AudioSet, 527 de clase), intrebat doar despre geam spart. |
+| `app/foc.py` | Foc si fum in imagine (in proba): detector propriu, confirmare in timp si a doua parere de la VLM. |
+| `app/foc_verdicte.py` | Verdictele omului pe recunoasterile de foc si fum: le scrie nvr-web, le citeste nvr-ai. |
 | `app/ai_track.py` | Urmarire cu model PARTAJAT + inferenta in LOT — nucleul nvr-ai. |
 | `app/banc.py` | Bancul de proba al urmaririi: clipuri reale taiate din inregistrari, cu ce ar trebui sa iasa (obiecte, treceri de linie, episoade), rulate… |
 | `app/ai_analytics.py` | Analitica peste urmarire (nvr-ai, Faza 2) — consuma track-uri, scoate intelesuri. |
@@ -237,3 +240,4 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/static/js/60-setari.js` | Setari: incarcare/salvare, semantic, card-tabs, MQTT, utilizatori, Contul meu, automatizari, continuitate, backup |
 | `app/static/js/61-sunete.js` | Recunoasterea sunetelor (Setari -> Detectie): pornire, proba, camerele care aud, ascultare si verdict |
 | `app/static/js/62-simulare-retentie.js` | Simularea retentiei: ce s-ar sterge la urmatoarea curatare, inainte de a salva alte termene |
+| `app/static/js/63-foc.js` | Foc si fum in imagine (Setari -> Detectie): pornire, proba, ce a recunoscut si verdictul |

@@ -45,6 +45,10 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Recunoașterea sunetelor, în probă** (oprită implicit): alarma unui detector de fum, după ritmul bipurilor, și
   geamul spart, cu un model local. Cât ține proba doar notează, cu sunetul alături, iar tu spui ce a fost
   adevărat. Spune și care camere anunță microfon, dar nu aud nimic.
+- **Foc și fum în imagine, în probă** (oprit implicit): un detector propriu se uită la camerele urmărite la câteva
+  secunde și notează, cu poză, ce vede de mai multe ori în același loc; dacă descrierile AI sunt pornite, modelul
+  lor dă a doua părere. „Fals” ridică pragul în acel loc. Modelul se antrenează local, din imagini publice
+  (`scripts/foc_antreneaza.py`).
 - **Home Assistant prin MQTT** (oprit implicit): camerele apar singure acolo (om, vehicul, animal, conexiune),
   împreună cu modul acasă / plecat / noapte și numărul incidentelor netratate. Schimbarea modului prin MQTT
   se poate opri, iar o comandă veche reținută pe broker nu mai schimbă modul la reconectare.

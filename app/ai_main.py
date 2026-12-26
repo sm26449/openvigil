@@ -474,6 +474,7 @@ def health():
                     **(loop.progres() if loop else {}),
                     **(loop.cititoare() if loop else {}),
                     "emit_coada": _emit_coada.qsize(),
+                    "foc": __import__("foc").stare(),
                     "semantic_reconciliere": __import__("semantic").reconcilieri,
                     "reid": reid.snapshot()})
 
@@ -1237,7 +1238,8 @@ def _vram_modele():
     out = {}
     surse = {"yolo_detect": ("detect", "_model"), "yolo_track": ("ai_track", "_model"),
              "yolo_verify": ("verify", "_model"), "siglip": ("semantic", "_model"),
-             "qwen": ("describe", "_model"), "sunete": ("sunete_model", "_model")}
+             "qwen": ("describe", "_model"), "sunete": ("sunete_model", "_model"),
+             "foc": ("foc", "_model")}
     for nume, (mod, attr) in surse.items():
         m = getattr(sys.modules.get(mod), attr, None) if mod in sys.modules else None
         if m is None:
@@ -1386,6 +1388,8 @@ def main():
         if settings.get("sunete_activ"):      # dupa bucle: prima pornire descarca ~350 MB
             import sunete_model
             threading.Thread(target=sunete_model.preincarca, daemon=True, name="sunete-model").start()
+        import foc
+        foc.porneste(emit)                    # sta degeaba cat e oprit din Setari
         # watch-ul porneste ABIA acum: prima lui iteratie ar chema sync inainte de vreme
         threading.Thread(target=watch_settings, daemon=True).start()
 

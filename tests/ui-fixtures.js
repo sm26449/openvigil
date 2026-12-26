@@ -110,6 +110,7 @@ function apiDefaults() {
     '/api/noise': { reguli: { noise_alarm_enabled: false, incident_gap_sec: 300, incident_inchide_zile: 3, noise_threshold_db: -25, noise_sustain_sec: 5, noise_spike_db: 18 }, camere: [] },
     '/api/noise/stats': { camere: [] },
     '/api/sunete': { activ: false, proba: true, prag_geam: 0.07, camere: [], lista: [], stare: { intrebari: 0, esecuri: 0, ultima: null } },
+    '/api/foc': { activ: false, proba: true, vlm: true, prag: 0.5, instalat: true, camere: [], lista: [], stare: null },
     '/api/webhooks': { evenimente: {}, jurnal: [] },
     '/api/retention': { setari: { retention_days: 14, retention_event_days: 30, retention_snapshots_days: 30, retention_min_free_gb: 50, events_keep_days: 30, arhiva_dir: '', arhiva_zile: 0, arhiva_min_free_gb: 20 }, arhiva: { activ: false }, camere: [], total_gb: 0 },
     '/api/backup/stare': { setari: {}, stare: null, copii: [] },

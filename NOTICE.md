@@ -48,6 +48,7 @@ descarcă la prima pornire. Licențele lor sunt ale autorilor respectivi.
 | yolo-v9-t-384-license-plate-end2end + cct-xs-v1-global-model (ankandrew) | detecția și citirea plăcuțelor | MIT | descărcate de fast-alpr la prima citire |
 | MiniFASNet V1SE / V2 (yakhyo/face-anti-spoofing) | anti-spoofing: poză sau ecran arătat camerei | Apache 2.0 | descărcate de uniface |
 | MIT/ast-finetuned-audioset-10-10-0.4593 (AST) | recunoașterea geamului spart | BSD-3-Clause | opțional; descărcat când pornești recunoașterea sunetelor |
+| foc-fum-v1 (YOLO11m antrenat cu `scripts/foc_antreneaza.py`) | foc și fum în imagine | AGPL-3.0; imagini: D-Fire și ISFire-4, CC-BY-4.0 | opțional; nu se distribuie, se antrenează local |
 | google/siglip-base-patch16-256-multilingual | căutare semantică | Apache 2.0 | opțional |
 | OSNet x0.25 (torchreid, export ONNX) | re-identificarea persoanelor după corp | MIT (greutăți antrenate pe MSMT17, set de date pentru cercetare) | fișierul `data/osnet_x0_25_msmt17.onnx` se aduce separat; fără el re-ID e oprit |
 

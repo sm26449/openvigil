@@ -33,7 +33,7 @@ NIVELURI = ("critic", "atentie")
 TTL_EVENIMENT = 600        # un incident vechi de 10 min nu mai merita livrat
 TIP_RO = {"detectie": "Detecție", "persoana": "Persoană", "persoana_necunoscuta": "Față necunoscută",
           "fata_falsa": "Față FALSĂ (spoofing)", "descriere": "Semnalmente", "obiect": "Obiect urmarit",
-          "numar": "Număr", "alarma_camera": "Alarmă de la cameră", "zgomot": "Zgomot", "sunet": "Sunet recunoscut", "sirena": "Sirenă",
+          "numar": "Număr", "alarma_camera": "Alarmă de la cameră", "zgomot": "Zgomot", "sunet": "Sunet recunoscut", "foc": "Foc sau fum", "sirena": "Sirenă",
           "regula": "Regula", "camera_offline": "Camera cazuta", "camera_online": "Camera revenita",
           "gol_inregistrare": "Gol în înregistrare", "intrus": "INTRUS confirmat",
           "trecere": "Trecere linie", "intrare_zona": "Intrare în zonă",

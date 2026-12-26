@@ -10,6 +10,7 @@ import { hdGoLive } from './20-hd.js';
 import { AL_ICO } from './40-evenimente.js';
 import { SOUND_RO } from './50-camere.js';
 import { loadSunete } from './61-sunete.js';
+import { loadFoc } from './63-foc.js';
 import { arataSimularea, confirmaRetentia, doarRetentia, retentiaDifera } from './62-simulare-retentie.js';
 /* ---------- tabul Setari ---------- */
 const SET_LABELS = ['person', 'dog', 'cat', 'bird', 'chicken', 'pigeon',
@@ -81,6 +82,7 @@ async function loadSettings(force = false) {
   // loadBackupNocturn umple si el campuri din formular -> INAINTE de instantaneul de referinta,
   // altfel Setarile se cred „modificate" si cer confirmare la fiecare schimbare de tab
   loadSunete();
+  loadFoc();
   await Promise.all([loadRetention(), loadNoise(), loadHooks(), loadBackupNocturn()]);
   loadNoiseProfile();
   loadPrezenta();

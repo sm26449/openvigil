@@ -939,6 +939,44 @@ async function scenSU(browser) {
   }
 }
 
+async function scenFO(browser) {
+  console.log('\n== FO. Foc si fum in imagine (proba) ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const trimise = [], corp = (b) => (typeof b === 'string' ? JSON.parse(b) : b);
+    const st = { activ: false, proba: true, vlm: true, prag: 0.5, instalat: true, camere: [1, 2], stare: { eroare: null },
+      lista: [{ id: 'aaaaaaaaaaaa', ts: 1767300000, cam: 1, fel: 'foc', scor: 0.8, confirmare: 'confirmata', proba: true, poza: true },
+        { id: 'bbbbbbbbbbbb', ts: 1767200000, cam: 1, fel: 'fum', scor: 0.6, confirmare: 'indisponibila', proba: true, poza: false, corect: true }] };
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/foc': ({ method, body }) => {
+        if (method === 'POST') { const b = corp(body); trimise.push(b); if (b.prag) return { error: 'refuzat' }; Object.assign(st, b); }
+        return st;
+      },
+      '/api/foc/aaaaaaaaaaaa/verdict': ({ body }) => { const b = corp(body); trimise.push(b); if (b.corect === null) delete st.lista[0].corect; else st.lista[0].corect = b.corect; return { ok: true }; } } });
+    const { page } = app;
+    try {
+      await page.evaluate(() => { location.hash = '#set/detectie'; });
+      await page.locator('#pane-detectie button').getByText('Foc și fum în imagine').click({ timeout: 6000 });
+      await page.waitForSelector('#foc-lista .sun-rand', { timeout: 4000 });
+      const l = await page.textContent('#foc-lista');
+      (/confirmat de a doua verificare/.test(l) && /nu a răspuns/.test(l) && await page.locator('#foc-lista img').count() === 1) ? ok(`${nume}: lista spune cat de verificat e fiecare`) : bad('FO ' + nume, l);
+      await page.click('#foc-activ'); await page.waitForTimeout(200);
+      (trimise[0] && trimise[0].activ === true && /2 camere/.test(await page.textContent('#foc-stare'))) ? ok(`${nume}: pornirea se trimite`) : bad('FO ' + nume, JSON.stringify(trimise));
+      const v = '#foc-lista .sun-rand:first-child button[data-v="0"]';
+      await page.click(v); await page.waitForTimeout(250);
+      (trimise.at(-1).corect === false && await page.getAttribute(v, 'aria-pressed') === 'true' && /2.*1/.test(await page.textContent('#foc-bilant'))) ? ok(`${nume}: verdictul se vede si intra in bilant`) : bad('FO ' + nume, JSON.stringify(trimise));
+      await page.selectOption('#foc-prag', '0.7'); await page.waitForTimeout(250);
+      (await page.inputValue('#foc-prag')) === '0.5' ? ok(`${nume}: o alegere refuzata revine la cea de pe server`) : bad('FO ' + nume, 'pragul a ramas');
+      const [lat, h] = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.querySelector('#foc-lista .sun-v button').getBoundingClientRect().height]);
+      (lat <= 0 && h >= 44) ? ok(`${nume}: incape si butoanele au 44 px`) : bad('FO ' + nume, `${lat} ${h}`);
+      if (process.env.POZE) await (await page.$('#foc-card')).screenshot({ path: process.env.POZE + 'fo-' + nume + '.png' });
+      st.instalat = false; st.activ = false;
+      await page.selectOption('#foc-prag', '0.35'); await page.waitForTimeout(250);
+      (await page.isDisabled('#foc-activ') && /nu este instalat/.test(await page.textContent('#foc-stare'))) ? ok(`${nume}: fara model nu se poate porni si spune de ce`) : bad('FO ' + nume, 'model lipsa');
+    } catch (e) { bad('FO ' + nume, e.message); }
+    await app.close();
+  }
+}
+
 async function scenLK(browser) {
   console.log('\n== LK. Link de clip care expira ==');
   for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
@@ -1387,7 +1425,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenFO, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

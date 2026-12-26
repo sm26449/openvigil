@@ -488,6 +488,24 @@ sound" trigger can start rules. The list keeps the last 200.
 "Hear nothing" = the level of a camera has not moved at all for at least 12 hours: the camera reports a
 microphone, but nothing is connected to the input. This does not replace a certified smoke detector or alarm.
 
+## Fire and smoke in the picture (trial)
+
+Settings → Detection → "Fire and smoke in the picture" (`app/foc.py`; off by default). It looks at every tracked
+camera every ~5 s, on the already decoded frame. It notes something only after seeing flames or smoke **in the
+same place at least 3 times within 40 s**; a place already announced stays quiet while it keeps being seen and one more day,
+unless the certainty clearly rises above what is usual there. On infrared, "smoke" half the frame wide is fog.
+
+- **Second check**: if AI descriptions are on, their model is asked "is there fire or smoke?". The answer
+  is shown next to the announcement. A "no" does not stop it (at night it is often wrong), it only lowers the severity.
+- **Your verdict**: "False" asks for more certainty in the same place on the same camera (a lamp, a window at
+  sunset); a clear fire still gets through there. Press again to withdraw it.
+- **Trial**: while ticked it only notes (journal + the list with pictures). Without it, fire is a critical
+  incident, smoke an incident (critical at night), and the "Fire or smoke in the picture" trigger can start rules.
+
+The model (`data/modele/foc-fum-v1.pt`) does not ship with the Docker image; train it locally, from public
+pictures, with `scripts/foc_antreneaza.py`. Limits: thin smoke and very small flames are missed, and at night, on
+infrared, it sees much less. It does not replace a certified smoke detector or alarm.
+
 ## Dataset and training (YOLO fine-tuning, local)
 Besides the frames below, the **verdicts from "Learn the scene"** (and those under the YOLO detections
 on Telegram) feed the same dataset — confirmed crops as positive examples, "just

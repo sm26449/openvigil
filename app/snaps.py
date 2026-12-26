@@ -256,6 +256,11 @@ def prune():
         scena_web.curata(keep_days)
     except Exception as e:
         logare.error(f"[snaps] curatarea decupajelor scenei a esuat: {str(e)[:60]}")
+    try:   # pozele recunoasterilor de foc si fum
+        import foc
+        foc.curata(keep_days)
+    except Exception as e:
+        logare.error(f"[snaps] curatarea pozelor de foc a esuat: {str(e)[:60]}")
     try:   # arhiva de corpuri (re-ID) are aceeasi retentie ca pozele
         import reid_arhiva
         reid_arhiva.curata()

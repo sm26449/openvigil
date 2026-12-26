@@ -155,7 +155,7 @@ function leagaInc(container) {
 }
 const EV_ICO = { persoana_necunoscuta: '👤', persoana: '👤', fata_falsa: '🚫',
   numar: '🚗', detectie: '👁', obiect: '🎯', alarma_camera: '⚠', zgomot: '🔊',
-  camera_offline: '📵', sunet: '🔊', intrus: '🚨', trecere: '⳹', intrare_zona: '▱',
+  camera_offline: '📵', sunet: '🔊', foc: '🔥', intrus: '🚨', trecere: '⳹', intrare_zona: '▱',
   parcare_inceput: '🅿', parcare_sfarsit: '🅿', episod: '🚶' };
 // auto=true: apel din polling-ul de la 6s. Nu reconstruim lista daca nimic nu s-a schimbat
 // (altfel pierdeam scroll-ul, hover-ul si cate carduri erau desfasurate la fiecare tic — audit
@@ -1221,7 +1221,7 @@ const SEV_RO = { info: 'Informativ', atentie: 'Atenție', critic: 'Critic' };
 const EV_TIP_RO = { detectie: 'Detecție', persoana: 'Persoană', persoana_necunoscuta: 'Față necunoscută',
   fata_falsa: 'Față FALSĂ (spoofing)', descriere: 'Semnalmente', obiect: 'Obiect urmărit',
   numar: 'Număr', alarma_camera: 'Alarmă de la cameră', zgomot: 'Zgomot', sirena: 'Sirenă',
-  sunet: 'Sunet recunoscut', regula: 'Regula', camera_offline: 'Camera căzută', camera_online: 'Camera revenita',
+  sunet: 'Sunet recunoscut', foc: 'Foc sau fum', regula: 'Regula', camera_offline: 'Camera căzută', camera_online: 'Camera revenita',
   gol_inregistrare: 'Gol înregistrare', intrus: 'INTRUS confirmat',
   trecere: 'Trecere linie', intrare_zona: 'Intrare în zona',
   obiect_nou: 'Obiect nou apărut', obiect_disparut: 'Obiect dispărut',

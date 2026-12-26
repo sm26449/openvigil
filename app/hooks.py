@@ -39,6 +39,7 @@ EVENIMENTE = {
     "alarma_camera": "Alarmă raportată de cameră (mișcare, linie trecută, intrare în zonă)",
     "zgomot": "Prag de zgomot depășit",
     "sunet": "Sunet recunoscut (geam spart, alarmă de fum)",
+    "foc": "Foc sau fum în imagine",
     "scena_candidat": "Ceva nou in scena unei camere (detectie pe schimbare), cu eticheta propusa",
     "scena_analiza": "Analiza adanca a unui candidat „ceva nou” (YOLO + vocabular + VLM), la cerere",
     "camera_offline": "O cameră nu mai răspunde",
