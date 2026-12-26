@@ -50,6 +50,68 @@ def api_mod_program():
     return jsonify({"ok": True, **prg})
 
 
+# ---- prezenta dupa telefoane (prezenta.py): fiecare isi inscrie telefonul, adminul porneste functia ----
+@bp.route("/api/me/telefon", methods=["GET", "POST"])
+def api_me_telefon():
+    """GET: telefoanele contului + daca cererea vine din reteaua casei. POST {nume}: telefonul de pe
+    care vine cererea devine al contului; {id}: acelasi telefon, eventual cu alta adresa (chemat la
+    deschiderea aplicatiei; in afara casei nu schimba nimic si nu e o eroare)."""
+    import prezenta
+    u = current_user()["user"]
+    ip = request.remote_addr
+    if request.method == "GET":
+        return jsonify({"acasa": prezenta.acasa(ip), "telefoane": prezenta.lista(u), "activ": prezenta.activa()})
+    b = request.get_json(silent=True) or {}
+    tid = str(b.get("id") or "")
+    if tid:
+        al_meu = next((x for x in prezenta.lista(u) if x["id"] == tid), None)
+        if not al_meu:
+            return jsonify({"ok": True, "scos": True})
+        if al_meu["ip"] == ip or not prezenta.acasa(ip):
+            return jsonify({"ok": True})
+    try:
+        x = prezenta.inscrie(u, ip, nume=str(b.get("nume") or ""), tid=tid or None)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    audit.log("telefon: adresă nouă" if tid else "telefon înscris", x["nume"], {"user": u})
+    return jsonify({"ok": True, "id": x["id"], "nume": x["nume"]})
+
+
+@bp.route("/api/me/telefon/<tid>", methods=["DELETE"])
+def api_me_telefon_scoate(tid):
+    import prezenta
+    u = current_user()
+    x = prezenta.scoate(tid, None if u["role"] == "admin" else u["user"])
+    if not x:
+        return jsonify({"error": t("nu există")}), 404
+    audit.log("telefon scos", x["nume"], {"user": x["user"]})
+    return jsonify({"ok": True})
+
+
+@bp.route("/api/prezenta", methods=["GET", "POST"])
+def api_prezenta():
+    """Doar admin (garda). GET: toate telefoanele, starea lor si setarile. POST {activ, minute, retele}."""
+    import ipaddress
+    import prezenta
+    import settings
+    if request.method == "POST":
+        b = request.get_json(silent=True) or {}
+        try:
+            retele = [str(ipaddress.ip_network(str(r).strip(), strict=False)) for r in b.get("retele") or [] if str(r).strip()]
+            minute = int(b.get("minute") or 15)
+        except (ValueError, TypeError):
+            return jsonify({"error": t("rețea sau număr de minute invalid (ex. 192.168.1.0/24)")}), 400
+        minute = max(prezenta.MINUTE_MIN, min(prezenta.MINUTE_MAX, minute))
+        activ = bool(b.get("activ"))
+        if activ and not prezenta.lista():
+            return jsonify({"error": t("întâi înscrie cel puțin un telefon, din „Contul meu”")}), 400
+        settings.update({"prezenta_activ": activ, "prezenta_minute": minute, "prezenta_retele": retele})
+        audit.log("plecat automat " + ("pornit" if activ else "oprit"), f"{minute} min")
+    return jsonify({"ok": True, "activ": prezenta.activa(), "minute": prezenta.minute(),
+                    "retele": [str(r) for r in prezenta.retele()], "telefoane": prezenta.lista(),
+                    "nimeni": prezenta.nimeni_acasa()})
+
+
 @bp.route("/api/harta")
 def api_harta():
     return jsonify({"planuri": harta.lista(_visible_ids())})

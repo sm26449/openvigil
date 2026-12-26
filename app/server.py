@@ -1348,6 +1348,7 @@ def main():
     _dt = __import__("threading").Thread(target=_describe_dupa_semantic, daemon=True)
     _dt.start()
     notify.start_watchdog()   # camera/NVR cazut(a)/revenit(a), disc plin -> Telegram
+    __import__("prezenta").start()   # telefoanele inscrise -> „plecat” automat (daca e pornit)
     mod.start()               # noaptea automata (daca e pornita) + modul pe MQTT
     telegram_bot.start()      # /acasa /plecat /noapte /stare (daca e pornit din Setari)
     import vreme

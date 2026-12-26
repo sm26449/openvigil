@@ -39,6 +39,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   filtrat sau la Setări. Îl vede și contul de vizualizare, doar pentru camerele lui.
 - **Incidentele minore vechi se pot închide singure** (Setări → „Cum se grupează alarmele”; oprit implicit).
   Cele critice rămân mereu omului; ce s-a închis singur se poate redeschide și nu învață filtrul.
+- **„Plecat” automat, după telefoane** (oprit implicit): fiecare își înscrie telefonul din „Contul meu”, iar
+  când toate lipsesc din Wi-Fi 15 minute (reglabil) modul trece pe „Plecat” și revine la primul întors.
+  Un mod ales de om rămâne, iar programul săptămânal nu dezarmează o casă goală.
 - **Explicația alertei:** fișa evenimentului arată modul de atunci, gravitatea, regulile pornite sau
   oprite (și de ce), verificarea AI, canalele încercate și dacă verdictul a ajuns în filtru sau
   așteaptă aprobarea. Istoricul se ține 30 de zile.

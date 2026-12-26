@@ -2442,3 +2442,6 @@ body, header > nav,
 .fisa-mai-lista > a { display: flex; align-items: center; min-height: var(--h-compact); padding: var(--s1) var(--s3);
   border-radius: var(--r1); background: var(--surface); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
 .fisa-verdict .fisa-urm:disabled { background: var(--surface-2); border-color: var(--line); color: var(--text-3); cursor: default; }
+
+.tel-rand { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
+.tel-rand > span { min-width: 0; overflow-wrap: anywhere; }

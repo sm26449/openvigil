@@ -9,7 +9,8 @@ ai plecat si enervanta cand tunzi iarba. Modul e o stare globala, mica si explic
   - publicata pe MQTT (`<baza>/mod`, retained) si jurnalizata ca eveniment `mod` (deci
     si declansator de reguli: „cand trec pe plecat, spune in difuzor «sistem armat»").
 Optional, trece singur acasa -> noapte la night_start si inapoi la night_end
-(`mod_auto_noapte` din Setari); „plecat" nu se atinge automat niciodata.
+(`mod_auto_noapte` din Setari). „plecat" se atinge automat doar din prezenta telefoanelor
+(prezenta.py, oprita implicit): toti plecati -> plecat, primul intors -> la_intoarcere().
 Starea sta in data/mod.json (nu in settings: e stare, nu configurare).
 """
 import os
@@ -192,10 +193,30 @@ def _tick_program(prg, now):
         cur = program()                  # reciteste, ca sa nu pierdem o editare concurenta
         cur["last_aplicat"] = epoch
         store.atomic_write_json(PROGRAM_FILE, cur, mode=0o600)
+    if curent() == "plecat" and mod != "plecat":
+        import prezenta
+        if prezenta.nimeni_acasa():      # casa e goala: ora din program nu dezarmeaza
+            return None
     if curent() != mod:
         set(mod, cine="program", sursa="program")
         return mod
     return None
+
+
+def la_intoarcere(now=None):
+    """Modul potrivit cand se intoarce cineva: cel din program (daca nu e „plecat”), noapte in
+    fereastra de noapte automata, altfel acasa."""
+    now = time.time() if now is None else now
+    prg = program()
+    if prg.get("activ"):
+        tr = _tranzitie_curenta(prg, now)
+        return tr[1] if tr and tr[1] != "plecat" else "acasa"
+    import settings
+    if settings.get("mod_auto_noapte") and _in_noapte(
+            time.strftime("%H:%M", time.localtime(now)), settings.get("night_start") or "22:00",
+            settings.get("night_end") or "06:00"):
+        return "noapte"
+    return "acasa"
 
 
 # ---- noaptea automata (fereastra unica, folosita cand programul saptamanal e inactiv) ----

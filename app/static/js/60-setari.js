@@ -81,6 +81,7 @@ async function loadSettings(force = false) {
   // altfel Setarile se cred „modificate" si cer confirmare la fiecare schimbare de tab
   await Promise.all([loadRetention(), loadNoise(), loadHooks(), loadBackupNocturn()]);
   loadNoiseProfile();
+  loadPrezenta();
   loadContinuity();
   loadSystem(); loadTimeStatus(); loadLog();
   clearInterval(noiseTimer);
@@ -339,7 +340,7 @@ async function openMe() {
   $('#tfa-pas1').classList.add('hidden'); $('#tfa-pas2').classList.add('hidden');
   $('#tfa-off-box').classList.add('hidden'); $('#tfa-btns').classList.remove('hidden');
   if (!meDlg.open) meDlg.showModal();
-  await Promise.all([loadTfa(), loadPushState()]);
+  await Promise.all([loadTfa(), loadPushState(), loadTelefoane()]);
 }
 for (const b of document.querySelectorAll('.me-open')) b.onclick = openMe;
 
@@ -362,6 +363,85 @@ function limbiSelect() {
   };
 }
 $('#me-close').onclick = () => meDlg.close();
+
+/* ---------- telefoanele inscrise („plecat” automat, app/prezenta.py) ----------
+   Serverul stie telefonul dupa adresa cererii; aici tinem doar id-ul, ca adresa sa se
+   improspateze singura cand routerul da telefonului alta. */
+const TEL_CHEIE = 'nvr-telefon-' + ME.user;
+const telId = () => { try { return localStorage.getItem(TEL_CHEIE); } catch { return null; } };
+const telPune = (id) => { try { id ? localStorage.setItem(TEL_CHEIE, id) : localStorage.removeItem(TEL_CHEIE); } catch {} };
+
+function telStare(x) {
+  if (x.stare === 'prezent' || x.stare === 'tace') return t('acasă');
+  if (x.stare === 'absent') return t('lipsește de {n} min', { n: x.lipsa_min || 0 });
+  return t('încă neverificat');
+}
+function telRanduri(el, telefoane, cuCont, reincarca) {
+  el.innerHTML = html`${lista(telefoane, (x) => html`<div class="tel-rand">
+    <span><b>${x.nume}</b>${cuCont ? ` · ${x.user}` : ''} <span class="hint">${telStare(x)}</span></span>
+    <button type="button" class="link-btn tel-scoate" data-id="${x.id}" aria-label="${t('Scoate telefonul {n}', { n: x.nume })}">${t('scoate')}</button>
+  </div>`, html`<p class="hint">${t('Niciun telefon înscris.')}</p>`)}`;
+  for (const b of el.querySelectorAll('.tel-scoate')) {
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await fetch('/api/me/telefon/' + b.dataset.id, { method: 'DELETE' });
+        if (!r.ok) throw new Error((await r.json()).error || r.status);
+        if (telId() === b.dataset.id) telPune(null);
+      } catch (e) { toast(t('Eroare: {e}', { e: e.message }), true); }
+      reincarca();
+    };
+  }
+}
+async function loadTelefoane() {
+  const el = $('#tel-lista');
+  try {
+    const r = await fetch('/api/me/telefon');
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    telRanduri(el, d.telefoane || [], false, loadTelefoane);
+    $('#tel-adauga').disabled = !d.acasa;
+    $('#tel-adauga').title = d.acasa ? '' : t('Nu ești pe Wi-Fi-ul casei');
+  } catch { el.innerHTML = html`<p class="hint">${t('Telefoanele nu s-au putut citi.')}</p>`; }
+}
+function telNume() {
+  const ua = navigator.userAgent;
+  return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad'
+    : (/Android[^;)]*; ([^;)]+)/.exec(ua) || [])[1]?.replace(/ Build.*/, '').replace(/^K$/, 'Android') || t('telefon');
+}
+$('#tel-adauga').onclick = async () => {
+  // un calculator care sta mereu acasa ar bloca „plecat” pentru totdeauna
+  if (!/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)
+      && !confirm(t('Dispozitivul ăsta nu pare un telefon. Dacă rămâne acasă, sistemul nu va trece niciodată singur pe „Plecat”. Îl înscrii totuși?'))) return;
+  const d = await post('/api/me/telefon', { nume: telNume() });
+  if (d && d.ok) { telPune(d.id); flash('#tel-msg', t('Telefon înscris.')); }
+  loadTelefoane();
+};
+if (telId()) {
+  fetch('/api/me/telefon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: telId() }) })
+    .then((r) => r.json()).then((d) => { if (d.scos) telPune(null); }).catch(() => {});
+}
+
+function prezArata(d) {
+  $('#prez-activ').checked = !!d.activ;
+  $('#prez-minute').value = d.minute || 15;
+  $('#prez-retele').value = (d.retele || []).join(', ');
+  telRanduri($('#prez-lista'), d.telefoane || [], true, loadPrezenta);
+}
+async function loadPrezenta() {
+  try {
+    const r = await fetch('/api/prezenta');
+    if (!r.ok) throw new Error(r.status);
+    prezArata(await r.json());
+  } catch { flash('#prez-msg', t('Telefoanele nu s-au putut citi.'), true); }
+}
+$('#prez-salveaza').onclick = async () => {
+  const d = await post('/api/prezenta', {
+    activ: $('#prez-activ').checked, minute: +$('#prez-minute').value || 15,
+    retele: $('#prez-retele').value.split(/[\s,;]+/).filter(Boolean),
+  });
+  if (d && d.ok) { prezArata(d); flash('#prez-msg', t('Salvat.')); } else loadPrezenta();
+};
 
 async function loadTfa() {
   try {

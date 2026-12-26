@@ -24,6 +24,10 @@ DEFAULTS = {
     "telegram_comenzi": False,
     # modul trece singur acasa -> noapte la night_start si inapoi la night_end
     "mod_auto_noapte": False,
+    # „plecat” automat cand toate telefoanele inscrise lipsesc din Wi-Fi (prezenta.py)
+    "prezenta_activ": False,
+    "prezenta_minute": 15,
+    "prezenta_retele": [],       # retelele casei, ex. ["192.168.1.0/24"]; gol = reteaua serverului
     # NVR-ul Hikvision e scos din functiune: nu mai e supravegheat, nu mai apare in Stare si
     # nu se mai incearca nimic prin el (istoric vechi, rezerva de inregistrare/export, sync
     # de setari pe canalele lui). Camerele inregistreaza direct aici. Reversibil.

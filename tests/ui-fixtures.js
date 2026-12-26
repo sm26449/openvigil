@@ -119,6 +119,8 @@ function apiDefaults() {
     '/api/flux': { zi: '2026-01-01', cadre: [] },   // fluxLoad citeste d.cadre.length
     '/api/vreme': {},
     '/api/mod': { mod: 'acasa' },
+    '/api/me/telefon': { acasa: true, telefoane: [], activ: false },
+    '/api/prezenta': { ok: true, activ: false, minute: 15, retele: ['192.0.2.0/24'], telefoane: [], nimeni: false },
     '/api/stare': {},
     '/api/health': { ok: true },
     '/api/program': { reguli: [], orar: {} },

@@ -738,8 +738,16 @@ Telegram remains the fallback channel, it does not depend on any phone.
   Notifications, "Accept commands", only from the configured chat), MQTT (`nvr/mod/set`, and
   the state is published retained on `nvr/mod`), the token API (`GET/POST /api/v1/mod`) or
   a rule. "Night automatically" (Settings) switches home → night at `night_start` and back at
-  `night_end`; "away" is never touched automatically. Every change goes into the log (event
+  `night_end`; "away" is set automatically only by the schedule or by phones (below). Every change goes into the log (event
   `mod`) and into the audit, with who and from where.
+  **"Away" based on phones** (`app/prezenta.py`, off by default): each person registers their phone in
+  "My account" → "This is my phone", from the phone, on the home Wi-Fi. The administrator turns the
+  feature on in Settings. When all phones are missing for 15 minutes (adjustable) the mode switches to
+  "Away"; when the first one returns it goes back to "Home" (or to the scheduled / night mode). A mode
+  chosen by a person in between is kept, and while the house is empty the schedule does not disarm.
+  Limits: anyone home without a registered phone is not seen; if only the Wi-Fi fails, phones look gone;
+  VPN addresses cannot be registered. If phones are on a different network than the server, enter that
+  network in Settings.
   The mode also changes **severity**: in "Home", an unknown person (episode, perimeter intruder,
   unrecognised face) drops one level — by day it stays in the log only, at night it is
   "attention", not "critical" — because on high-mounted cameras even the household is not

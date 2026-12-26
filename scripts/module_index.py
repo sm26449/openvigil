@@ -35,7 +35,7 @@ DOMENII = [
      "30-redare 31-investigatie 45-fisa 47-verifica-export"),
     ("Evenimente, reguli, notificări",
      "hooks lucratori rules reguli explicatie jurnal snaps routes_automation mqtt notify push routes_push telegram_bot digest "
-     "escaladare mod detectie_feedback fata_feedback numar_feedback",
+     "escaladare mod prezenta detectie_feedback fata_feedback numar_feedback",
      "40-evenimente 65-program"),
     ("Incidente și triaj",
      "incidents routes_incidents cases absenta acoperire_ai episoade stationar",

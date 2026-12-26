@@ -1066,6 +1066,21 @@
         acasă → noapte la începutul nopții și înapoi dimineața (orele din Detecție)</label>
     </div>
 
+    <div class="set-card" id="prez-card">
+      <h2 data-ic="lock">„Plecat” automat, după telefoane</h2>
+      <p class="hint">Când toate telefoanele înscrise lipsesc din Wi-Fi, modul trece pe „Plecat”; la întoarcerea
+        primului, revine. Fiecare își înscrie telefonul din <b>Contul meu</b>. Cine rămâne acasă fără telefon
+        înscris nu e văzut, deci sistemul poate trece pe „Plecat” cu el înăuntru.</p>
+      <label class="inline"><input id="prez-activ" type="checkbox"> Trece singur pe „Plecat”</label>
+      <label>După câte minute fără niciun telefon
+        <input id="prez-minute" type="number" min="5" max="240" value="15"></label>
+      <label>Rețelele casei (goale = rețeaua serverului)
+        <input id="prez-retele" type="text" placeholder="192.168.1.0/24" autocomplete="off"></label>
+      <div id="prez-lista"></div>
+      <div class="s-btns row"><button type="button" id="prez-salveaza">Salvează</button></div>
+      <span class="s-msg" id="prez-msg" role="status"></span>
+    </div>
+
     <div class="set-card">
       <h2 data-ic="alarm">Notificări push (telefon)</h2>
       <p class="hint">Incidentele (atenție/critic) ajung ca notificări native pe telefoanele
@@ -1795,6 +1810,14 @@
         <button type="button" id="push-test" class="hidden">Trimite o notificare de proba</button>
       </div>
       <span class="s-msg" id="push-msg"></span>
+    </section>
+    <section>
+      <h3>Telefonul meu</h3>
+      <p class="hint">Când toate telefoanele înscrise pleacă din Wi-Fi-ul casei, sistemul poate trece singur
+        pe „Plecat”. Deschide pagina asta de pe telefon, conectat la Wi-Fi și fără VPN, apoi apasă butonul.</p>
+      <div id="tel-lista"></div>
+      <div class="s-btns row"><button type="button" id="tel-adauga">Acesta e telefonul meu</button></div>
+      <span class="s-msg" id="tel-msg" role="status"></span>
     </section>
     <section>
       <h3>Limba</h3>

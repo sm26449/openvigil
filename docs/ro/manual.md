@@ -734,8 +734,15 @@ Telegram ramane canalul de rezerva, nu depinde de niciun telefon.
   Notificari, „Accepta comenzi", doar din chat-ul configurat), MQTT (`nvr/mod/set`, iar
   starea e publicata retained pe `nvr/mod`), API cu jeton (`GET/POST /api/v1/mod`) sau
   o regula. „Noaptea automat" (Setari) trece acasa → noapte la `night_start` si inapoi la
-  `night_end`; „plecat" nu se atinge automat. Orice schimbare intra in jurnal (eveniment
+  `night_end`; „plecat" se atinge automat doar din program sau după telefoane (mai jos). Orice schimbare intra in jurnal (eveniment
   `mod`) si in audit, cu cine si de unde.
+  **„Plecat” după telefoane** (`app/prezenta.py`, oprit implicit): fiecare își înscrie telefonul din
+  „Contul meu” → „Acesta e telefonul meu”, de pe telefon, pe Wi-Fi-ul casei. Administratorul pornește
+  funcția din Setări. Când toate telefoanele lipsesc 15 minute (reglabil), modul trece pe „Plecat”; la
+  primul întors revine la „Acasă” (sau la modul din program / noapte). Un mod ales de om între timp
+  rămâne, iar cât casa e goală programul nu dezarmează. Limite: cine e acasă fără telefon înscris nu e
+  văzut; dacă pică doar Wi-Fi-ul, telefoanele par plecate; adresele prin VPN nu se pot înscrie. Dacă
+  telefoanele sunt în altă rețea decât serverul, scrie rețeaua lor în Setări.
   Modul schimbă și **gravitatea**: pe „Acasă”, un om necunoscut (episod, intrus la perimetru,
   față nerecunoscută) coboară o treaptă — ziua rămâne doar în jurnal, noaptea e „atenție”, nu
   „critic” —, pentru că pe camerele de sus nici cei din casă nu sunt recunoscuți. Pe „Plecat” și

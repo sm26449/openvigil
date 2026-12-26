@@ -123,6 +123,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/digest.py` | Rezumatul zilnic — ce s-a intamplat azi, dintr-o privire. |
 | `app/escaladare.py` | Escaladarea alertelor critice către un serviciu extern de notificări, printr-un `POST /v1/fire` (contractul: `{"type": ..., "context": {...… |
 | `app/mod.py` | Modul sistemului: acasa / plecat / noapte — comutatorul de „armare" (Home Mode). |
+| `app/prezenta.py` | Prezenta dupa telefoane: cand toate telefoanele inscrise lipsesc din Wi-Fi, modul trece pe „plecat”. |
 | `app/detectie_feedback.py` | Butoanele ✓ ✕ ∅ sub notificarile de detectie YOLO de pe Telegram (🚨 om / caine / pisica / urs, 👤 fata, 🚗 numar primesc doar textul; aici e… |
 | `app/fata_feedback.py` | Butoanele ✓ ✕ sub notificarile de FATA recunoscuta (👤 <nume>) de pe Telegram. |
 | `app/numar_feedback.py` | Butoanele ✓ ✕ sub notificarile de NUMAR de inmatriculare (🚗 <placa>) de pe Telegram. |

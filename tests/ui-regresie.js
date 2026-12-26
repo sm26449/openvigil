@@ -867,6 +867,39 @@ async function scenCS(browser) {
   }
 }
 
+// ---- TP: telefonul inscris („plecat” automat) ----
+async function scenTP(browser) {
+  console.log('\n== TP. Telefonul meu si „Plecat” automat ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const tel = [{ id: 'abc', user: 'admin', nume: '<b>Telefon</b>', ip: '192.0.2.10', stare: 'absent', lipsa_min: 7 }];
+    let lst = []; const trimise = [];
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/me/telefon': (r) => (r.method === 'POST' ? { ok: true, id: 'abc' } : { acasa: true, telefoane: lst, activ: false }),
+      '/api/prezenta': { ok: true, activ: false, minute: 15, retele: ['192.0.2.0/24'], telefoane: tel, nimeni: false } } });
+    const { page } = app;
+    page.on('dialog', (d) => d.accept());
+    page.on('request', (r) => { if (r.method() === 'POST' && /telefon|prezenta/.test(r.url())) trimise.push([new URL(r.url()).pathname, r.postData()]); });
+    try {
+      await page.waitForSelector('#grid .tile', { state: 'attached' });
+      await page.evaluate(() => document.querySelector('.me-open').click());
+      await page.locator('#tel-lista').getByText('Niciun telefon').waitFor({ timeout: 4000 });
+      lst = tel;
+      await page.locator('#tel-adauga').click();
+      await page.locator('#tel-lista .tel-rand').waitFor({ timeout: 4000 });
+      const txt = await page.locator('#tel-lista').textContent();
+      (trimise.some(([u]) => u === '/api/me/telefon') && txt.includes('<b>Telefon</b>') && txt.includes('7 min')) ? ok(`${nume}: telefonul se inscrie si apare cu starea lui`) : bad('TP ' + nume, txt + JSON.stringify(trimise));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'tp-cont-' + nume + '.png' });
+      await page.locator('#me-close').click();
+      await page.evaluate(() => { location.hash = '#set'; });
+      await page.waitForFunction(() => document.querySelector('#prez-lista .tel-rand'), null, { timeout: 6000 });
+      await page.evaluate(() => { document.querySelector('#prez-activ').checked = true; document.querySelector('#prez-salveaza').click(); });
+      await page.waitForTimeout(400);
+      const p = trimise.find(([u]) => u === '/api/prezenta');
+      (p && JSON.parse(p[1]).activ === true && JSON.parse(p[1]).minute === 15) ? ok(`${nume}: setarea se trimite`) : bad('TP set ' + nume, JSON.stringify(trimise));
+    } finally { await app.close(); }
+  }
+}
+
 // ---- VX: verificarea dinaintea exportului ----
 async function scenVX(browser) {
   console.log('\n== VX. Export: direct cand materialul e complet; cu goluri arata ce lipseste si da bucatile continue ==');
@@ -1268,7 +1301,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }
