@@ -45,7 +45,7 @@ DOMENII = [
      "describe cadere cadere_pose scorer_fp recomandari vreme llm routes_analytics mcp_server",
      "46-reid 70-ai"),
     ("„Învață scena”",
-     "scena scena_web scena_clasa scena_fundal scena_lume",
+     "scena scena_web scena_clasa scena_fundal scena_zgomot scena_lume",
      ""),
     ("Antrenare și dataset",
      "antrenare adnotare nesigure routes_ai",

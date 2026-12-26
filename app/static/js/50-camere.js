@@ -1153,6 +1153,7 @@ async function renderScena(c, box) {
       </figcaption></figure>`;
   };
   const etichete = Object.entries(d.etichete || {}).sort((a, b) => b[1] - a[1]);
+  const numarate = Object.entries(d.numarate || {}).sort((a, b) => b[1] - a[1]);
   box.innerHTML = html`
     <label class="inline"><input type="checkbox" class="scena-activ" ${d.activ ? 'checked' : ''}>
       ${t('Detecție pe schimbare, în probă: învață fundalul camerei și îți arată ce e nou, fără să dea alarme')}</label>
@@ -1165,6 +1166,7 @@ async function renderScena(c, box) {
     ${d.activ ? html`<p class="hint">${t('{cadre} cadre · {cand} candidați acum · {inst}% zonă instabilă · {zg} cadre sărite (ploaie/zgomot) · {res} reînvățări (lumină)',
         { cadre: st.cadre || 0, cand: st.candidati || 0, inst: st.instabil_pct || 0, zg: st.cadre_zgomot || 0, res: st.resetari || 0 })}</p>` : ''}
     ${etichete.length ? html`<p class="hint">${t('Până acum')}: ${etichete.map(([k, n]) => `${numeEticheta(k)} ${n}`).join(' · ')} · ${t('verdicte')}: ✓ ${d.verdicte.ok} ✕ ${d.verdicte.gresit} ? ${d.verdicte.necunoscut}${d.fundal_exemple || d.obiecte_exemple ? ' · ' + t('{f} exemple de fundal și {o} de obiecte învățate din verdictele tale', { f: d.fundal_exemple || 0, o: d.obiecte_exemple || 0 }) : ''}</p>` : ''}
+    ${numarate.length ? html`<p class="hint scena-numarate">${t('Doar numărate, în ultimele 7 zile (nu era niciun obiect)')}: ${numarate.map(([k, n]) => `${numeEticheta(k)} ${n}`).join(' · ')}</p>` : ''}
     ${d.activ ? html`<label class="inline"><input type="checkbox" class="scena-cu-fundal" ${d.cu_fundal ? 'checked' : ''}>
       ${t('Arată și necunoscuții și fundalul (ploaie, umbre, frunze, fundal învățat)')}${!d.cu_fundal && d.ascunsi ? html` <span class="hint">${t('({n} ascunși)', { n: d.ascunsi })}</span>` : ''}</label>` : ''}
     ${lista(d.candidati || [], card, d.activ ? `<p class="hint">${t('Niciun candidat încă: când ceva nou apare în cadru, îl vezi aici cu eticheta propusă.')}</p>` : '')}

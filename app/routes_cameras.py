@@ -892,7 +892,9 @@ def api_cam_scena(cam_id):
     for r in fb.values():
         verdicte[r.get("verdict", "necunoscut")] = verdicte.get(r.get("verdict", "necunoscut"), 0) + 1
     fundal_ex, obiecte_ex = __import__("scena_fundal").numar(cam_id)
+    import scena_zgomot
     return jsonify({
+        "numarate": scena_zgomot.numar(cam_id),
         "activ": cam_id in {int(x) for x in (settings.get("scena_cams") or [])},
         "urmarita": cam_id in {int(x) for x in (settings.get("track_cams") or [])},
         "stare": stare,

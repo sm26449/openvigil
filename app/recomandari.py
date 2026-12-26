@@ -321,7 +321,8 @@ def _regiuni(cam):
         r = e.get("regiune")
         if isinstance(r, list) and len(r) == 4 and _zgomot(e):
             out.append(tuple(float(x) for x in r))
-    return out
+    import scena_zgomot
+    return out + scena_zgomot.regiuni(cam, FIERBINTE_ZILE)     # cei doar numarati, nescrisi in jurnal
 
 
 def _chenare_zi(cam):

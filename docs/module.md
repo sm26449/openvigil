@@ -179,6 +179,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/scena_web.py` | Partea de web a detectiei pe schimbare („Invata scena”, motorul e scena.py in nvr-ai): |
 | `app/scena_clasa.py` | Clasificarea unui decupaj „ceva nou” (din scena.py): ce e obiectul din regiunea schimbata. |
 | `app/scena_fundal.py` | Exemplele invatate din verdictele omului, per camera („Invata scena”, nvr-ai). |
+| `app/scena_zgomot.py` | Zgomotul „Invata scena” (ploaie, umbre, frunze, nimic, necunoscut): numarat, nu scris rand cu rand. |
 | `app/scena_lume.py` | YOLO-World pentru vocabularul deschis al „Invata scena” (in nvr-ai). |
 
 ## Antrenare și dataset

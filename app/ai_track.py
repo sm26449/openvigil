@@ -865,6 +865,11 @@ def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
     if _taci_necunoscut(rez["eticheta"], sc.vreme_rea, e_noapte):
         self._nec_tacut[c] = self._nec_tacut.get(c, 0) + 1
         return
+    # ploaie, umbre, frunze, „nimic”: un exemplu pe loc la cateva ore ajunge; restul doar se numara
+    if (rez["eticheta"] or "necunoscut") in scena_clasa.NEUTRE:
+        import scena_zgomot
+        if not scena_zgomot.de_scris(c, rez["eticheta"] or "necunoscut", nbox, now):
+            return
     fn = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{cand.id}.jpg"
     cale = os.path.join(_dir_scena(c), fn)
     ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])

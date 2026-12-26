@@ -430,9 +430,43 @@ def _verifica(cam, sid):
               **{k: v for k, v in ev.items() if k != "tip"})
 
 
-def suprapune(cam, box, refresh=False):
+def _taiat(box, decupaj, eps=0.004):
+    """Chenarul atinge o margine a decupajului? (obiect vazut doar pe jumatate). Marginile care
+    sunt si ale cadrului intreg nu conteaza: acolo nu taie decupajul."""
+    x1, y1, x2, y2 = decupaj
+    return ((x1 > eps and box[0] - x1 <= eps) or (y1 > eps and box[1] - y1 <= eps)
+            or (x2 < 1 - eps and x2 - box[0] - box[2] <= eps)
+            or (y2 < 1 - eps and y2 - box[1] - box[3] <= eps))
+
+
+def parcat_in_decupaj(cam, box, decupaj):
+    """Vehiculul gasit pe un decupaj HD (x1, y1, x2, y2 normalizat) e unul PARCAT? -> eticheta sau None.
+
+    Mai strict decat suprapune(): decupajul cauta tocmai obiecte mici, iar o masina care trece
+    departe, prin spatele celei parcate, are si ea centrul in chenarul ei. Deci: ori acelasi chenar
+    (IoU), ori o bucata TAIATA de marginea decupajului, aflata mai ales in locul parcarii."""
+    aria = box[2] * box[3]
+    with _lock:
+        _load()
+        for registru in (_reg, _pierdute):
+            for e in registru.get(cam, {}).values():
+                if _iou(e["box"], box) >= ADOPT_IOU:
+                    if registru is _reg:
+                        e["last"] = time.time()      # vazuta intreaga: dovada ca e tot acolo
+                    return e["lbl"]
+                ix = min(e["box"][0] + e["box"][2], box[0] + box[2]) - max(e["box"][0], box[0])
+                iy = min(e["box"][1] + e["box"][3], box[1] + box[3]) - max(e["box"][1], box[1])
+                if aria > 0 and ix > 0 and iy > 0 and ix * iy / aria >= 0.5 and _taiat(box, decupaj):
+                    return e["lbl"]
+    return None
+
+
+def suprapune(cam, box, refresh=False, pierdute=False):
     """Centrul box-ului cade intr-o parcare cunoscuta (largita 20%)? -> eticheta ei.
     Folosit de detectie/confirmare ca sa nu re-raporteze obiectul parcat.
+
+    pierdute=True: si parcarile pierdute din vedere (amurg, IR), daca e acelasi chenar: masina
+    zarita iar pe locul ei e cea de dinainte, nu o aparitie. Confirmarea de intrus NU le cere.
 
     refresh=True: potrivirea e si DOVADA ca obiectul e tot acolo — ii improspatam
     `last`. Fara asta, prezenta depindea doar de track-ul din urmarire: la prima
@@ -449,6 +483,10 @@ def suprapune(cam, box, refresh=False):
                 if refresh:
                     e["last"] = time.time()
                 return e["lbl"]
+        if pierdute:
+            for e in _pierdute.get(cam, {}).values():
+                if _iou(e["box"], box) >= ADOPT_IOU:
+                    return e["lbl"]
     return None
 
 

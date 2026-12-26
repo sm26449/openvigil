@@ -115,6 +115,10 @@ soarele în obiectiv „pierde” mașina.
 general, mai multe scări) și cere ca locul să arate altfel decât când mașina era sigur acolo.
 Mașina doar pierdută din vedere e consemnată, fără incident.
 
+**Aceeași mașină, anunțată la fiecare mișcare.** Sute de detecții „mașină” pe zi, mai ales la răsărit
+și amurg, cu `sursa=regiune` și chenarul pe locul de parcare (des doar o jumătate de mașină). Căutarea
+pe decupajul mărit nu consulta registrul de parcări; din 2.2.3 îl consultă.
+
 ## 6. Filtrul învățat nu ajută noaptea
 
 **Simptom.** Ai marcat falsurile de noapte, dar continuă.

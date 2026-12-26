@@ -97,3 +97,16 @@ def test_non_vehicul_nu_declanseaza_lpr(harness, monkeypatch):
     cs = detect.CamState(14)
     cs._tile_job(REGIUNE)
     assert "_lpr_job" not in [fn.__name__ for fn, _ in harness]
+
+
+def test_masina_parcata_nu_se_mai_anunta_din_tiling(harness, monkeypatch):
+    import hooks
+    emise = []
+    monkeypatch.setattr(hooks, "emit", lambda *a, **k: emise.append(k))
+    monkeypatch.setattr(detect.stationar, "parcat_in_decupaj", lambda *a: "car")
+    _set_model(monkeypatch, CAR, PERSON)
+    cs = detect.CamState(14)
+    cs._tile_job(REGIUNE)
+    assert [e["eticheta"] for e in emise] == ["person"]           # omul de langa ea trece
+    assert "car" not in cs.active                                 # alta masina ramane „proaspata”
+    assert "_lpr_job" not in [fn.__name__ for fn, _ in harness]

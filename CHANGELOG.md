@@ -72,6 +72,11 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Goluri ascunse la export:** un segment întrerupt era socotit întreg, deci filigranul putea arăta o
   oră greșită după el. Acum se măsoară durata lui reală.
 - Codecul înregistrărilor se recitește după schimbarea lui din camera însăși.
+- **Mașina parcată** nu mai e anunțată la fiecare mișcare din jurul ei: căutarea pe decupajul mărit
+  întreabă acum registrul de parcări, inclusiv când mașina se vede doar pe jumătate sau fusese pierdută
+  din vedere la amurg. O mașină mică ce trece prin spatele ei se anunță în continuare.
+- **„Învață scena”** nu mai umple jurnalul cu ploaie, umbre, frunze și „nimic”: rămâne un exemplu pe loc
+  la trei ore, restul se numără și apare în fișa camerei.
 
 ### Schimbat
 - Webhook-urile și acțiunile regulilor trec prin cozi mărginite, nu printr-un fir per livrare.

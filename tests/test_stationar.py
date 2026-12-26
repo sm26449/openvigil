@@ -530,3 +530,32 @@ def test_dublura_e_info_si_spune_a_cui_e(monkeypatch):
     assert a_doua["dublura_de"] == 7
     assert rules.severity("parcare_sfarsit", a_doua, False) == "info"
     assert "Camera 7" in stationar.text_eveniment({"tip": "parcare_sfarsit", **a_doua})
+
+
+# ---- decupajul HD (regiune): masina parcata, vazuta intreaga sau pe jumatate ----
+DECUPAJ = (0.47, 0.30, 0.90, 0.90)       # taie masina parcata (0.40..0.50) la x = 0.47
+
+
+def _parcheaza(registru):
+    registru[7] = {"a": {"lbl": "car", "box": list(BOX), "t0": 1.0, "last": 1.0, "absente": 0}}
+
+
+def test_decupaj_masina_parcata_intreaga_sau_taiata(curat):
+    _parcheaza(stationar._reg)
+    assert stationar.parcat_in_decupaj(7, (0.47, 0.41, 0.03, 0.06), DECUPAJ) == "car"
+    assert stationar._reg[7]["a"]["last"] == 1.0                 # o bucata nu dovedeste prezenta
+    assert stationar.parcat_in_decupaj(7, BOX, (0.1, 0.1, 0.9, 0.9)) == "car"
+    assert stationar._reg[7]["a"]["last"] > 1.0
+
+
+def test_decupaj_masina_mica_din_spatele_celei_parcate_trece(curat):
+    _parcheaza(stationar._reg)
+    assert stationar.parcat_in_decupaj(7, (0.44, 0.41, 0.03, 0.02), (0.1, 0.1, 0.9, 0.9)) is None
+    assert stationar.parcat_in_decupaj(7, (0.47, 0.60, 0.03, 0.06), DECUPAJ) is None   # taiata, dar alt loc
+
+
+def test_parcarea_pierduta_din_vedere_tace_la_detectie_nu_la_intrus(curat):
+    _parcheaza(stationar._pierdute)
+    assert stationar.parcat_in_decupaj(7, BOX, DECUPAJ) == "car"
+    assert stationar.suprapune(7, BOX, refresh=True, pierdute=True) == "car"
+    assert stationar.suprapune(7, BOX) is None                   # confirmarea de intrus

@@ -494,3 +494,22 @@ def test_trackerul_camerei_se_reface_cand_se_schimba_setarea(monkeypatch):
     t2 = ai_track._tracker_cam(9)
     assert t2 is not t1 and t2.ov_tampon == ai_track.TAMPON_RAPID and ai_track._tracker_cam(9) is t2
     assert ai_track.pas_cam(9) == ai_track.FRAME_INTERVAL / 3
+
+
+def test_zgomotul_scenei_se_scrie_o_data_apoi_doar_se_numara(monkeypatch, tmp_path):
+    import scena_zgomot
+    b, cand = _bucla(monkeypatch, tmp_path)
+    sc = b.schimbare[3]
+    monkeypatch.setattr(scena_zgomot, "SCENA_DIR", str(tmp_path / "zg"))
+    monkeypatch.setattr(ai_track.detect, "_fetch_frame", lambda c, suf="": None)
+    monkeypatch.setattr(ai_track.scena_clasa, "clasifica", lambda crop, *a, **k: {
+        "eticheta": "ploaie", "incredere": 0.1, "sursa": "vocabular", "yolo": None, "vocab": None})
+    monkeypatch.setattr(ai_track.scena_fundal, "aplica", lambda *a: None)
+    monkeypatch.setattr(ai_track.detect, "amprenta", lambda: "test")
+    emise = []
+    b.emit_fn = lambda *a: emise.append(a)
+    cadru = np.full((360, 640, 3), 50, np.uint8)
+    import time
+    for _ in range(3):
+        b._scena_clasifica(3, sc, cand, cand.nbox(sc.w, sc.h), cadru, time.time(), None)
+    assert len(emise) == 1 and scena_zgomot.numar(3) == {"ploaie": 2}

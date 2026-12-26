@@ -572,7 +572,7 @@ class CamState:
             # tranzitiile (sosire/plecare) vin din registrul de stationare.
             # refresh: cat o vedem aici, parcarea e VIE — nu depindem de track
             if lbl in stationar.VEHICULE and stationar.suprapune(
-                    self.cam_id, (nx1, ny1, nx2 - nx1, ny2 - ny1), refresh=True):
+                    self.cam_id, (nx1, ny1, nx2 - nx1, ny2 - ny1), refresh=True, pierdute=True):
                 box["filtru"] = "stationar"
                 continue
             hits.add(lbl)
@@ -705,6 +705,12 @@ class CamState:
                        "w": (bx2 - bx1) / W, "h": (by2 - by1) / H,
                        "lbl": lbl, "conf": round(float(b.conf), 2)}
                 if self._gate_comun(box, ctx, img):
+                    continue
+                # masina parcata: registrul o stie deja (altfel fiecare miscare de langa ea o
+                # anunta din nou, de multe ori doar jumatatea prinsa in decupaj)
+                if lbl in stationar.VEHICULE and stationar.parcat_in_decupaj(
+                        self.cam_id, (box["x"], box["y"], box["w"], box["h"]),
+                        (px1 / W, py1 / H, px2 / W, py2 / H)):
                     continue
                 gasit.append(lbl)
                 if lbl not in chenare or float(b.conf) > chenare[lbl][4]:
