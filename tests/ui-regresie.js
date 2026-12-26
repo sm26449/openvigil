@@ -773,6 +773,71 @@ async function scenRD(browser) {
   } finally { await app.close(); }
 }
 
+// ---- IN: mai multe camere pe un ceas comun, benzi de acoperire, drumul inapoi ----
+async function scenIN(browser) {
+  console.log('\n== IN. Investigatie: benzi pe camera, golul spus pe dala, ceas comun, Inapoi la fisa ==');
+  const zi = '2026-01-01', T = (h) => `${zi}T${h}Z`;
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const seg = { 1: [{ start: T('10:00:00'), end: T('10:05:00') }, { start: T('10:15:00'), end: T('11:00:00') }], 2: [{ start: T('10:10:00'), end: T('10:40:00') }] };
+    let rau2 = false, lent = 0; const jucate = [];
+    const app = await openApp(browser, { ...opt, api: { '/api/marcaje': { marcaje: [] }, '/api/alarms': { _json: [] }, '/api/probe': { probe: [] },
+      '/api/recordings': async ({ url }) => { if (lent) await new Promise((r) => setTimeout(r, lent)); const c = url.searchParams.get('channel'); return rau2 && c === '2' ? err500() : { segments: seg[c] }; },
+      '/api/play': ({ url }) => { const c = url.searchParams.get('channel'), s = url.searchParams.get('start').slice(9, 15); jucate.push(c + '@' + s);
+        const sec = +s.slice(0, 2) * 3600 + +s.slice(2, 4) * 60 + +s.slice(4); return { stream: 'x' + c, viteza: 1, harta: c === '1' && sec < 36300 ? [[0, sec], [36300 - sec, 36900]] : [[0, sec]] }; } } });
+    const { page } = app;
+    // fara video adevarat: fiecare dala primeste un <video> caruia ii punem noi timpul
+    const joaca = (cam, ct) => page.evaluate(([c, x]) => { const d = [...document.querySelectorAll('#player .pb-dala:not(.vechi)')].find((e) => e._ch === c && !e.dataset.gol); if (!d) return false;
+      let v = d._proba; if (!v || !d.contains(v)) { d.querySelector('video-stream')?.remove(); v = d._proba = document.createElement('video'); v._t = 0; v._p = 0;
+        Object.defineProperty(v, 'videoWidth', { get: () => 640 }); Object.defineProperty(v, 'currentTime', { get: () => v._t, set: (y) => { v._t = y; } });
+        v.play = () => { v._p = 0; return Promise.resolve(); }; v.pause = () => { v._p = 1; }; d.append(v); }
+      v._t = x; return true; }, [cam, ct]);
+    const stare = () => page.evaluate(() => ({ pos: document.querySelector('#pb-pos').textContent, dale: [...document.querySelectorAll('#player .pb-dala:not(.vechi)')].map((d) => (d.dataset.gol ? 'gol:' : 'viu:') + d.textContent + (d._proba && d._proba._p ? '|pauza' : '')), info: document.querySelector('#pb-info').textContent }));
+    try {
+      await page.waitForSelector('#grid .tile', { state: 'attached' });
+      await page.evaluate((z) => { location.hash = `#pb/1/${z}/36060/2`; }, zi);
+      await page.waitForSelector('#pb-benzi .pb-banda:nth-child(2) i', { timeout: 6000, state: 'attached' });
+      await page.waitForSelector('#player .pb-dala[data-gol]', { timeout: 6000 });
+      let s = await stare();
+      const b = await page.evaluate(() => { const tl = document.querySelector('#timeline').getBoundingClientRect(), x = document.querySelector('#pb-benzi').getBoundingClientRect();
+        return { al: Math.abs(tl.left - x.left) < 2 && Math.abs(tl.width - x.width) < 2, et: [...document.querySelectorAll('.pb-banda')].map((e) => e.getAttribute('aria-label')), lat: document.documentElement.scrollWidth <= innerWidth + 1, hash: location.hash }; });
+      (b.al && b.lat && /intervale: 2/.test(b.et[0]) && /intervale: 1/.test(b.et[1]) && /\/2$/.test(b.hash)) ? ok(`${nume}: cate o banda pe camera, aliniata cu bara; camerele sunt in adresa`) : bad('IN ' + nume, JSON.stringify(b));
+      (jucate.join() === '1@100100' && /^gol:.*10:10:00/.test(s.dale[1])) ? ok(`${nume}: camera fara material nu porneste flux si spune pana cand`) : bad('IN ' + nume, JSON.stringify({ jucate, s }));
+      await page.waitForTimeout(600);
+      await joaca(1, 100); await page.waitForTimeout(700);
+      s = await stare(); s.pos === '10:02:40' ? ok(`${nume}: ceasul comun urmeaza camera care reda`) : bad('IN ' + nume, JSON.stringify(s));
+      // camera 1 intra in golul ei: ceasul sare la primul material al altcuiva (10:10), nu la 10:15
+      await joaca(1, 241); 
+      await page.waitForFunction(() => [...document.querySelectorAll('#player .pb-dala:not(.vechi)')].length === 2, null, { timeout: 5000 });
+      await page.waitForTimeout(1500);
+      s = await stare();
+      const dupa = jucate.slice(1);
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'in-' + nume + '.png' });
+      (/^gol:.*10:15:00/.test(s.dale[0]) && dupa.includes('2@101000')) ? ok(`${nume}: la golul camerei principale continua cealalta, de la primul ei material`) : bad('IN ' + nume, JSON.stringify({ jucate, s }));
+      await page.waitForTimeout(500); await joaca(2, 300);
+      for (let i = 0; i < 30 && !jucate.slice(1).some((x) => x.startsWith('1@1015')); i++) await page.waitForTimeout(100);
+      jucate.some((x) => x.startsWith('1@1015')) ? ok(`${nume}: camera revine singura cand ceasul ajunge la materialul ei`) : bad('IN ' + nume, jucate.join());
+      await page.waitForTimeout(900); await joaca(2, 300); await joaca(1, 4); await page.waitForTimeout(700);
+      s = await stare(); /pauza/.test(s.dale[0]) && s.pos === '10:15:00' ? ok(`${nume}: camera luata inainte o asteapta pe cealalta`) : bad('IN ' + nume, JSON.stringify(s));
+      rau2 = true;
+      await page.evaluate(() => { location.hash = '#pb/1/2026-01-02/36060/2'; });
+      await page.waitForFunction(() => /nu s-a putut citi/.test(document.querySelector('#pb-benzi').textContent), null, { timeout: 5000 });
+      ok(`${nume}: acoperirea necitita e spusa, nu aratata ca gol`);
+      // fisa -> redare -> Inapoi
+      await page.evaluate(() => { location.hash = '#live'; }); await page.waitForTimeout(300);
+      await page.evaluate(() => { const x = document.createElement('button'); x.dataset.fisa = JSON.stringify({ id: 'e1', cam: 1, t: '2026-01-01 10:01:00', tip: 'intrus', sev: 'critic' }); document.body.append(x); x.click(); x.remove(); });
+      await page.click('#fisa-play'); await page.waitForSelector('#pb-retur:not(.hidden)', { timeout: 4000 });
+      await page.click('#pb-retur'); await page.waitForSelector('dialog#fisa[open]', { timeout: 4000 });
+      (await page.evaluate(() => location.hash === '#live' && document.querySelector('#pb').classList.contains('hidden'))) ? ok(`${nume}: Inapoi redeschide fisa pe ecranul de unde a plecat`) : bad('IN ' + nume, 'inapoi');
+      lent = 1500; const inainte = jucate.length;
+      await page.click('#fisa-play'); await page.waitForSelector('#pb-retur:not(.hidden)', { timeout: 4000 });
+      await page.waitForTimeout(200); await page.click('#pb-retur');
+      await page.waitForSelector('dialog#fisa[open]', { timeout: 6000 }); await page.waitForTimeout(1200);
+      (await page.evaluate(() => location.hash === '#live' && document.querySelector('#pb').classList.contains('hidden')) && jucate.length === inainte)
+        ? ok(`${nume}: Inapoi cat inca se incarca: redarea veche nu mai porneste si nu rescrie adresa`) : bad('IN ' + nume, await page.evaluate(() => location.hash) + ' ' + jucate.slice(inainte));
+    } finally { await app.close(); }
+  }
+}
+
 // ---- VX: verificarea dinaintea exportului ----
 async function scenVX(browser) {
   console.log('\n== VX. Export: direct cand materialul e complet; cu goluri arata ce lipseste si da bucatile continue ==');
@@ -1174,7 +1239,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

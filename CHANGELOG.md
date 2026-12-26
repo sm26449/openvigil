@@ -27,6 +27,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Verificare înainte de export:** dacă din interval lipsește ceva, un dialog arată golurile, protecția,
   segmentele recomprimate și pe cele fără amprentă, și oferă doar bucățile continue; la fel la ZIP-ul
   unui dosar. Manifestul și fișa probatorie spun din ce segment vine fiecare parte a clipului.
+- **Investigație pe interval comun:** la redarea mai multor camere, fiecare are banda ei de acoperire și
+  toate merg pe același ceas. O cameră fără material spune până când lipsește și revine singură; adresa
+  păstrează tot grupul. Din fișă, căutare sau hartă, „Înapoi” redeschide exact locul de unde ai plecat.
 - **Raportul de tură:** „Cât ai lipsit” arată și golurile de înregistrare, camerele rămase fără analiză
   AI, evenimentele recuperate târziu și ultima copie de siguranță; fiecare duce la redare, la jurnalul
   filtrat sau la Setări. Îl vede și contul de vizualizare, doar pentru camerele lui.

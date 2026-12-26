@@ -99,6 +99,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/backup.py` | Salvarea si refacerea configuratiei. |
 | `app/backup_nocturn.py` | Copia nocturna CRIPTATA a starii: tot ce nu se poate reface (configuratie, conturi, reguli, jurnalul de evenimente, marcaje, dosare, biblio… |
 | `app/static/js/30-redare.js` | Inregistrari: redare, timeline cu zoom, marcaje, export, analitica pe cadru (regiune, heatmap, time-lapse, masca) |
+| `app/static/js/31-investigatie.js` | Redarea mai multor camere pe un ceas comun: câte o bandă de acoperire pe cameră, golurile spuse |
 | `app/static/js/45-fisa.js` | Fisa evenimentului: un singur loc pentru orice eveniment (din flux, jurnal, incidente): |
 | `app/static/js/47-verifica-export.js` | Verificarea dinaintea exportului: goluri, protectie, recodari, amprente; export pe bucati continue |
 

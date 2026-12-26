@@ -10,6 +10,7 @@ import { S } from './state.js';
 import { $, ADMIN, CAN_ACT, DET_RO, html, t } from './00-core.js';
 import { post } from './10-live.js';
 import { AL_RO, EV_TIP_RO, evCompact, openCases, openClip } from './40-evenimente.js';
+import { laRedare } from './31-investigatie.js';
 import { regulaDin } from './70-ai.js';
 
 const SEV_RO = { info: 'informativ', atentie: 'atenție', critic: 'critic' };
@@ -93,7 +94,8 @@ $('#fisa') && (() => {
   $('#fisa').addEventListener('click', (e) => { if (mai.open && !e.target.closest('.fisa-mai')) mai.open = false; });
   $('#fisa').addEventListener('cancel', (e) => { if (mai.open) { e.preventDefault(); mai.open = false; mai.querySelector('summary').focus(); } });
   $('#fisa').onclick = (e) => { if (e.target.id === 'fisa') fisaInchide(); };
-  $('#fisa-play').onclick = () => { if (!fisaEv) return; fisaInchide(); location.hash = `#pb/${fisaEv.cam}/${fisaEv.t.slice(0, 10)}/${fisaSec(fisaEv.t)}`; };
+  $('#fisa-play').onclick = () => { if (!fisaEv) return; const ev = fisaEv; fisaInchide();
+    laRedare(`#pb/${ev.cam}/${ev.t.slice(0, 10)}/${fisaSec(ev.t)}`, ev.inapoi ? t('Înapoi la căutare') : t('Înapoi la fișă'), () => { if (ev.inapoi) ev.inapoi(); openFisa(ev); }); };
   $('#fisa-clip').onclick = () => { if (!fisaEv) return; fisaInchide(); openClip(+fisaEv.cam, fisaEv.t, fisaCe(fisaEv) + ' — ' + fisaEv.t); };
   $('#fisa-reid').onclick = () => { if (!fisaEv) return; fisaInchide(); document.dispatchEvent(new CustomEvent('reid-cauta', { detail: { poza: fisaEv.poza } })); };
   $('#fisa-dosar').onclick = () => {

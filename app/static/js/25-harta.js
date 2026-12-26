@@ -568,7 +568,7 @@ function hartaCardInchide() {
 }
 $('#harta-card-x').onclick = hartaCardInchide;
 $('#harta-card-hd').onclick = () => { const c = hartaCardCam; hartaCardInchide(); if (c) openHD(c); };
-$('#harta-card-pb').onclick = () => { const c = hartaCardCam; hartaCardInchide(); if (c) location.hash = `#pb/${c.id}`; };
+$('#harta-card-pb').onclick = () => { const c = hartaCardCam; hartaCardInchide(); if (c) laRedare(`#pb/${c.id}`, t('Înapoi la hartă'), () => hartaCard(c)); };
 // clic in afara cardului si in afara unui marcaj = inchide
 document.addEventListener('pointerdown', (e) => {
   if ($('#harta-card').classList.contains('hidden')) return;

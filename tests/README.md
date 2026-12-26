@@ -32,6 +32,7 @@ corecturile din 2.0.16 le-au rezolvat — ca să rămână rezolvate la fiecare 
 | RD | redarea: camera nouă golește contextul, eroarea nu e „Nicio probă”, viteza reală e spusă |
 | VX | exportul: direct când materialul e complet; cu goluri arată ce lipsește și dă bucățile continue |
 | SR | simularea retenției; salvarea întreabă doar când ar șterge ceva în plus |
+| IN | mai multe camere pe un ceas comun: benzi, goluri pe dală, așteptare, Înapoi la fișă |
 | TU | raportul de tură din „Cât ai lipsit”: legături, părți necitite, contul de vizualizare |
 | EX | istoricul alertei în fișă: motive, canale, eroare; cerut doar la deschidere |
 | LV | Live nu reconstruiește grila la filtrare; harta fără plan; selectorul de subfile |

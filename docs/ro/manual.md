@@ -283,6 +283,12 @@ cadrele noi pulseaza o clipa. Miniaturile vin din `/api/flux/thumb/<zi>/<fn>` (2
 in memorie, aceleasi reguli de acces ca `/snapshots`); 40 de poze intregi ar fi fost ~4 MB.
 Logica in `app/static/js/15-flux.js`, categoria in `routes_analytics._flux_categorie`.
 
+**Mai multe camere pe un interval comun** (`js/31-investigatie.js`): cu *+ camere*, sub linia de timp apare
+cate o banda de acoperire pe camera (clic = muta redarea). Ceasul comun e al camerei celei mai din urma;
+celelalte o asteapta. Unde o camera n-are material, dala ei spune pana cand, fluxul se opreste si reporneste
+singur la primul material. Adresa e `#pb/<camera>/<zi>/<secunda>/<alte camere>`. *Înapoi la fișă / căutare /
+hartă* (sau Inapoi pe telefon) redeschide ecranul de unde s-a pornit, cu filtrele lui.
+
 **Raportul de tura** (`app/absenta.py`, `app/acoperire_ai.py`): cardul „Cât ai lipsit” arata si golurile
 de inregistrare (camerele continue), camerele din care urmarirea n-a primit imagine (peste 3 minute, din
 `data/fara_analiza.json`), evenimentele ajunse in jurnal cu peste 2 minute intarziere (filtrul *Doar

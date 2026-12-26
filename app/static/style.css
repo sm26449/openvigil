@@ -462,6 +462,13 @@ a.buton-legatura:hover { background: var(--accent); color: var(--on-accent); }
 #timeline { position: relative; height: 46px; background: var(--surface-2); border-radius: var(--r1); overflow: hidden; cursor: crosshair; }
 #timeline .seg { position: absolute; top: 0; height: 100%; background: var(--motion); opacity: .85; }
 #timeline .seg.continuous { background: var(--ok); }
+#pb-retur.hidden, #pb-benzi.hidden { display: none; }
+#pb-benzi { position: relative; margin-top: 3px; cursor: pointer; max-height: 30vh; overflow: hidden auto; }
+.pb-banda { position: relative; height: 18px; margin-top: 2px; background: var(--surface-2); overflow: hidden; border-radius: 2px; }
+.pb-banda i { position: absolute; top: 0; height: 100%; background: var(--ok); opacity: .6; }
+.pb-banda span { position: absolute; left: 4px; top: 1px; padding: 0 4px; font-size: var(--fs-xs); line-height: 16px; border-radius: 2px; background: var(--bg); color: var(--text); max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-ceas { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; }
+.pb-ceas.hidden { display: none; }
 #timeline .cursor { position: absolute; top: 0; height: 100%; width: 2px; background: #fff; pointer-events: none; }
 #timeline .evdot { position: absolute; top: 2px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--alarm); border: 1px solid #fff3; cursor: pointer; z-index: 3; }
 #timeline .evdot.det { background: var(--ok); }

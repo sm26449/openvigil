@@ -283,6 +283,12 @@ new frames pulse for a moment. Thumbnails come from `/api/flux/thumb/<day>/<fn>`
 cache, same access rules as `/snapshots`); 40 full-size photos would have been ~4 MB.
 Logic in `app/static/js/15-flux.js`, the category in `routes_analytics._flux_categorie`.
 
+**Several cameras on a common interval** (`js/31-investigatie.js`): with *+ cameras*, a coverage band per
+camera appears under the timeline (click = move playback). The common clock follows the camera furthest
+behind; the others wait for it. Where a camera has no footage its tile says until when, its stream stops and
+it restarts by itself at the first footage. The address is `#pb/<camera>/<day>/<second>/<other cameras>`.
+*Back to the event card / search / map* (or Back on a phone) reopens the screen you came from, filters included.
+
 **Shift report** (`app/absenta.py`, `app/acoperire_ai.py`): the "While you were away" card also shows
 recording gaps (continuous cameras), cameras from which tracking received no image (over 3 minutes, from
 `data/fara_analiza.json`), events that reached the log more than 2 minutes late (the *Only recovered late*
