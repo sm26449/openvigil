@@ -18,6 +18,10 @@ bp = Blueprint("sunete", __name__)
 def _raspuns():
     cams = [{"id": c["id"], "name": c["name"], "mut": sunete.e_mut(noise_stats.hourly(c["id"], 3))}
             for c in load_ext() if c["id"] in audio_level.monitors]
+    # microfon anuntat, dar gasit fara semnal la verificarea camerei: nici nu se asculta
+    cams += [{"id": c["id"], "name": c["name"], "mut": True} for c in load_ext()
+             if (c.get("features") or {}).get("mic") and not (c.get("features") or {}).get("audio_ok", True)
+             and c["id"] not in audio_level.monitors]
     return {"activ": sunete.activ(), "proba": bool(settings.get("sunete_proba")), "prag_geam": sunete.prag_geam(),
             "camere": cams, "lista": sunete.lista()[:50], "stare": sunete.stare()}
 
