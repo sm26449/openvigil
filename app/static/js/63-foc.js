@@ -3,8 +3,9 @@
    Modul ES al interfetei (app/static/js/); intrarea e app/static/app.js, care le importa
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
-import { $, html, lista, numeCam, t, toast } from './00-core.js';
+import { $, html, numeCam, t, toast } from './00-core.js';
 import { post } from './10-live.js';
+import { bilant, listaVerdicte } from './61-sunete.js';
 
 const FEL = { foc: 'Foc', fum: 'Fum' };
 const PARERE = { confirmata: 'confirmat de a doua verificare', infirmata: 'a doua verificare spune că nu e', indisponibila: 'a doua verificare nu a răspuns' };
@@ -23,14 +24,12 @@ function arata(d) {
     ${d.activ && !d.camere.length ? html`<p class="vx-nu">${t('Nicio cameră nu are urmărirea pornită, deci nu are la ce să se uite.')}</p>` : ''}
     ${d.activ && s && s.eroare ? html`<p class="vx-nu">${t('Verificarea nu merge acum: {e}', { e: s.eroare })}</p>` : ''}
     ${d.activ && !s ? html`<p class="vx-nu">${t('Serviciul AI nu răspunde.')}</p>` : ''}`;
-  const judecate = d.lista.filter((x) => 'corect' in x);
-  $('#foc-bilant').textContent = judecate.length ? t('Verificate de tine: {n}. Adevărate: {bune}.', { n: judecate.length, bune: judecate.filter((x) => x.corect).length }) : '';
-  $('#foc-lista').innerHTML = html`${lista(d.lista, (x) => html`<div class="sun-rand">
+  $('#foc-bilant').textContent = bilant(d.lista);
+  listaVerdicte('#foc-lista', d.lista, (x) => html`<div class="sun-rand ${x.poza ? 'foc-rand' : ''}">
     ${x.poza ? html`<a href="/api/foc/${x.id}.jpg" target="_blank" rel="noopener"><img class="foc-poza" loading="lazy" src="/api/foc/${x.id}.jpg" alt="${t('Locul recunoscut, încadrat')}"></a>` : ''}
     <span><b>${t(FEL[x.fel] || x.fel)}</b> · ${numeCam(x.cam)} <span class="hint">${cand(x.ts)}${x.proba ? ' · ' + t('probă') : ''}${PARERE[x.confirmare] ? ' · ' + t(PARERE[x.confirmare]) : ''}</span></span>
     <span class="sun-v"><button type="button" data-id="${x.id}" data-v="1" aria-pressed="${x.corect === true ? 'true' : 'false'}">${t('Adevărat')}</button>
-      <button type="button" data-id="${x.id}" data-v="0" aria-pressed="${x.corect === false ? 'true' : 'false'}">${t('Fals')}</button></span></div>`,
-  html`<p class="hint">${t('Nicio recunoaștere deocamdată.')}</p>`)}`;
+      <button type="button" data-id="${x.id}" data-v="0" aria-pressed="${x.corect === false ? 'true' : 'false'}">${t('Fals')}</button></span></div>`);
 }
 
 async function loadFoc() {

@@ -10,6 +10,24 @@ const FEL = { geam: 'Geam spart', alarma_fum: 'Alarmă de fum' };
 const cand = (s) => new Date(s * 1000).toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const PRAGURI = [0.045, 0.07, 0.12];
 
+/* Lista cu verdicte, fara derulare in derulare: cele fara verdict se vad mereu, cele judecate doar primele;
+   restul la „Arata toate”. Ce s-a aratat o data ramane, ca randul sa nu dispara sub deget la apasare. */
+function listaVerdicte(sel, l, rand) {
+  const el = $(sel), vazute = el._vazute || (el._vazute = new Set());
+  l.forEach((x, i) => { if (i < 5 || !('corect' in x)) vazute.add(x.id); });
+  const ascunse = l.filter((x) => !vazute.has(x.id)).length;
+  el.innerHTML = html`${lista(l.filter((x) => vazute.has(x.id)), rand, html`<p class="hint">${t('Nicio recunoaștere deocamdată.')}</p>`)}
+    ${ascunse ? html`<button type="button" class="link-btn" data-toate>${t('Arată toate ({n})', { n: l.length })}</button>` : ''}`;
+  const b = el.querySelector('[data-toate]');
+  if (b) b.onclick = () => { l.forEach((x) => vazute.add(x.id)); listaVerdicte(sel, l, rand); };
+}
+
+function bilant(l) {
+  const j = l.filter((x) => 'corect' in x), rest = l.length - j.length;
+  return [rest ? t('Fără verdict: {n}.', { n: rest }) : '',
+    j.length ? t('Verificate de tine: {n}. Adevărate: {bune}.', { n: j.length, bune: j.filter((x) => x.corect).length }) : ''].filter(Boolean).join(' ');
+}
+
 function arata(d) {
   $('#sun-activ').checked = d.activ;
   $('#sun-proba').checked = d.proba;
@@ -18,14 +36,12 @@ function arata(d) {
   $('#sun-camere').innerHTML = html`${aud.length ? html`<p>${t('Ascultă: {lista}', { lista: aud.map((c) => c.name).join(', ') })}</p>` : html`<p>${t('Nicio cameră cu microfon care să audă.')}</p>`}
     ${mute.length ? html`<p class="vx-nu">${t('Nu aud nimic: {lista}. Nivelul stă pe loc zi și noapte, deci probabil nu au microfon conectat.', { lista: mute.map((c) => c.name).join(', ') })}</p>` : ''}
     ${d.activ && d.stare.esecuri ? html`<p class="vx-nu">${t('Modelul pentru geam nu a răspuns de {n} ori din {total}; alarma de fum merge și fără el.', { n: d.stare.esecuri, total: d.stare.intrebari })}</p>` : ''}`;
-  const judecate = d.lista.filter((x) => 'corect' in x);
-  $('#sun-bilant').textContent = judecate.length ? t('Verificate de tine: {n}. Adevărate: {bune}.', { n: judecate.length, bune: judecate.filter((x) => x.corect).length }) : '';
-  $('#sun-lista').innerHTML = html`${lista(d.lista, (x) => html`<div class="sun-rand">
+  $('#sun-bilant').textContent = bilant(d.lista);
+  listaVerdicte('#sun-lista', d.lista, (x) => html`<div class="sun-rand">
     <span><b>${t(FEL[x.fel] || x.fel)}</b> · ${numeCam(x.cam)} <span class="hint">${cand(x.ts)}${x.proba ? ' · ' + t('probă') : ''}</span></span>
     <audio controls preload="none" src="/api/sunete/${x.id}.wav"></audio>
     <span class="sun-v"><button type="button" data-id="${x.id}" data-v="1" aria-pressed="${x.corect === true ? 'true' : 'false'}">${t('Adevărat')}</button>
-      <button type="button" data-id="${x.id}" data-v="0" aria-pressed="${x.corect === false ? 'true' : 'false'}">${t('Fals')}</button></span></div>`,
-  html`<p class="hint">${t('Nicio recunoaștere deocamdată.')}</p>`)}`;
+      <button type="button" data-id="${x.id}" data-v="0" aria-pressed="${x.corect === false ? 'true' : 'false'}">${t('Fals')}</button></span></div>`);
 }
 
 async function loadSunete() {
@@ -54,4 +70,4 @@ $('#sun-lista').addEventListener('click', async (e) => {
   if (d && d.ok) loadSunete();
 });
 
-export { loadSunete };
+export { bilant, listaVerdicte, loadSunete };

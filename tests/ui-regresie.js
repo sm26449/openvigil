@@ -969,6 +969,13 @@ async function scenFO(browser) {
       const [lat, h] = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.querySelector('#foc-lista .sun-v button').getBoundingClientRect().height]);
       (lat <= 0 && h >= 44) ? ok(`${nume}: incape si butoanele au 44 px`) : bad('FO ' + nume, `${lat} ${h}`);
       if (process.env.POZE) await (await page.$('#foc-card')).screenshot({ path: process.env.POZE + 'fo-' + nume + '.png' });
+      for (let i = 0; i < 9; i++) st.lista.push({ id: 'c0000000000' + i, ts: 1767100000 - i, cam: 1, fel: 'foc', scor: 0.6, confirmare: 'infirmata', proba: true, poza: false, ...(i === 8 ? {} : { corect: false }) });
+      await page.selectOption('#foc-prag', '0.35'); await page.waitForTimeout(250);
+      const r0 = await page.locator('#foc-lista .sun-rand').count(), u = '#foc-lista button[data-id="c00000000008"]';
+      const [ov, bl] = await page.evaluate(() => [getComputedStyle(document.querySelector('#foc-lista')).overflowY, document.querySelector('#foc-bilant').textContent]);
+      (r0 === 6 && ov === 'visible' && await page.locator(u).count() === 2 && /Fără verdict: 1/.test(bl)) ? ok(`${nume}: ultima fara verdict se vede, fara derulare in lista`) : bad('FO ' + nume, JSON.stringify([r0, ov, bl]));
+      await page.click('#foc-lista [data-toate]');
+      (await page.locator('#foc-lista .sun-rand').count() === 11 && await page.locator('#foc-lista [data-toate]').count() === 0) ? ok(`${nume}: „Arată toate” le deschide`) : bad('FO ' + nume, 'arata toate');
       st.instalat = false; st.activ = false;
       await page.selectOption('#foc-prag', '0.35'); await page.waitForTimeout(250);
       (await page.isDisabled('#foc-activ') && /nu este instalat/.test(await page.textContent('#foc-stare'))) ? ok(`${nume}: fara model nu se poate porni si spune de ce`) : bad('FO ' + nume, 'model lipsa');
