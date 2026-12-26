@@ -77,7 +77,7 @@ _gata = False
 
 
 MAX_ACTIVE_PER_USER = 4   # joburi grele (media) in asteptare/rulare pe acelasi cont
-GRELE = ("clip", "chenare", "export", "raport", "timelapse", "dosar")
+GRELE = ("clip", "chenare", "export", "raport", "timelapse", "dosar", "partajare")
 TMP_TTL = 24 * 3600       # fisierele de lucru din data/tmp (clipuri cache, TTS) se sterg dupa o zi
 
 

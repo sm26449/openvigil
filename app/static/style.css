@@ -1581,9 +1581,9 @@ button.ask-clip { background: none; border: 0; color: inherit; cursor: pointer; 
 body.viewer #tab-inc { display: none !important; }
 
 /* ---------- Contul meu (dialog nativ): 2FA, push, dispozitive ---------- */
-dialog#me-dlg { background: var(--surface); color: var(--text); border: 1px solid var(--line);
+dialog#me-dlg, dialog#part-dlg { background: var(--surface); color: var(--text); border: 1px solid var(--line);
   border-radius: var(--r2); padding: 0; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
-dialog#me-dlg::backdrop { background: var(--scrim); }
+dialog#me-dlg::backdrop, dialog#part-dlg::backdrop { background: var(--scrim); }
 /* fisa evenimentului */
 dialog#fisa { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r2); padding: 0; width: min(760px, 94vw); max-height: 90vh; }
 dialog#fisa::backdrop { background: var(--scrim); }
@@ -1633,6 +1633,7 @@ dialog#vexp::backdrop { background: var(--scrim); }
 .me-box input, .me-box select { display: block; width: 100%; box-sizing: border-box; margin-top: 4px;
   background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1);
   padding: var(--s2) var(--s3); font-size: var(--fs-md); }
+.me-box input[type="checkbox"] { display: inline-block; width: auto; margin: 0 6px 0 0; }
 .me-box label { display: block; font-size: var(--fs-sm); color: var(--text-2); margin-bottom: 10px; }
 .me-box button { background: var(--line); color: var(--text); border: 0; padding: var(--s2) var(--s4);
   border-radius: var(--r1); cursor: pointer; font-size: var(--fs-sm); }
@@ -2444,4 +2445,5 @@ body, header > nav,
 .fisa-verdict .fisa-urm:disabled { background: var(--surface-2); border-color: var(--line); color: var(--text-3); cursor: default; }
 
 .tel-rand { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
+.tel-rand > button { flex: none; }
 .tel-rand > span { min-width: 0; overflow-wrap: anywhere; }

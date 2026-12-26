@@ -112,6 +112,15 @@ at the bottom right (progress from ffmpeg, cancel) and downloads the file from
 Clicking the timeline pre-fills the interval (+2 min). Local = instant cut (`-c copy`);
 NVR = real-time RTSP pull (takes about as long as the clip; HEVC, hvc1 tag). `GET /api/export`.
 
+**Expiring clip link** (`app/partajare.py`, administrator only): the *🔗 Link* button next to export or in an
+event sheet makes a copy of the interval (at most 10 minutes, H.264, silent unless you ask for sound) and
+gives an address `/p/<token>` that works for one hour, one day or 7 days, without an account. The page shows
+only that clip and not the camera name. The address is shown once; only its fingerprint stays in the
+database. Active links are listed and revoked from *My exports* → *Active links*; on expiry the copy is
+deleted. Someone outside the network can open it only if the application is reachable from the internet; in
+the proxy it is enough to publish the `/p/` path. The address base is the interface address from Settings or,
+if empty, the one in the browser.
+
 **Check before export** (`app/verificare_export.py`, `GET /api/export/verificare`): when the interval is
 complete, the file downloads directly. If something is missing, a dialog shows the gaps, the retention
 protection, the re-encoded segments and those without a fingerprint, and offers the continuous parts

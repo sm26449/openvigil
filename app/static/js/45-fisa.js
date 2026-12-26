@@ -11,6 +11,7 @@ import { $, ADMIN, CAN_ACT, DET_RO, html, t } from './00-core.js';
 import { post } from './10-live.js';
 import { AL_RO, EV_TIP_RO, evCompact, openCases, openClip } from './40-evenimente.js';
 import { laRedare } from './31-investigatie.js';
+import { deschidePartajare } from './44-partajare.js';
 import { regulaDin } from './70-ai.js';
 
 const SEV_RO = { info: 'informativ', atentie: 'atenție', critic: 'critic' };
@@ -87,6 +88,7 @@ function fisaInchide() { const d = $('#fisa'); if (d && d.open) d.close(); }
 $('#fisa') && (() => {
   $('#fisa-close').onclick = fisaInchide;
   $('#fisa-print').onclick = () => window.print();
+  $('#fisa-link').onclick = () => deschidePartajare({ channel: +fisaEv.cam, start: evCompact(fisaEv.t, -15), end: evCompact(fisaEv.t, 15) });
   $('#fisa-explicatie').addEventListener('toggle', () => { if ($('#fisa-explicatie').open && fisaEv && fisaEv.id) incarcaExplicatia(); });
   // meniul „Probe și altele”: se inchide la clic in afara lui si la Escape (Escape nu mai inchide
   // toata fisa cat meniul e deschis) — audit UX V07

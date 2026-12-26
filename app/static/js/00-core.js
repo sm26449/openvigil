@@ -288,7 +288,7 @@ S.cameras = [];
    job, noi intrebam /api/jobs/<id> pana e gata si descarcam fisierul. Tava din dreapta-jos
    arata progresul si lasa anularea. */
 const JOB_RO = { backup: 'Copie de siguranță', export: 'Export MP4', raport: 'Fișă probatorie', clip: 'Clip', chenare: 'Chenare pe clip',
-                 dosar: 'Dosar ZIP', camera_noua: 'Camera nouă', banc: 'Banc de probă' };
+                 dosar: 'Dosar ZIP', camera_noua: 'Camera nouă', banc: 'Banc de probă', partajare: 'Link de clip' };
 const JOB_STARE_RO = { asteapta: 'în coada', ruleaza: 'ruleaza', gata: 'gata', eroare: 'eroare', anulat: 'anulat' };
 const jobsSeen = new Map();   // id -> ultimul job vazut (pentru tava)
 function jobsTray() {
@@ -526,4 +526,4 @@ for (const sel of document.querySelectorAll('select[multiple]')) bifeMultiple(se
 
 // numele camerei pentru afisare; „cam N” doar daca a disparut din configurare (audit UX-D)
 const numeCam = (id) => (S.cameras.find((c) => c.id === +id) || {}).name || t('cam {id}', { id });
-export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, campInvalid, citesteJson, clipReady, esc, fdia, gridFrame, html, icon, lista, numeCam, raw, runJob, selectorSubfile, streamEl, t, talkStart, talkStop, toast };
+export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, campInvalid, citesteJson, clipReady, esc, fdia, gridFrame, html, icon, jobWait, lista, numeCam, raw, runJob, selectorSubfile, streamEl, t, talkStart, talkStop, toast };

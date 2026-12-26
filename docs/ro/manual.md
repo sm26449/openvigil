@@ -112,6 +112,14 @@ din dreapta-jos (progres din ffmpeg, anulare) si descarca fisierul din
 Click pe timeline pre-completeaza intervalul (+2 min). Local = taiere instant (`-c copy`);
 NVR = pull RTSP in timp real (dureaza ~cat clipul; HEVC, tag hvc1). `GET /api/export`.
 
+**Link de clip care expira** (`app/partajare.py`, doar administratorul): butonul *🔗 Link* de langa export
+sau din fisa unui eveniment face o copie a intervalului (cel mult 10 minute, H.264, fara sunet daca nu il
+ceri) si da o adresa `/p/<jeton>` care merge o ora, o zi sau 7 zile, fara cont. Pagina arata doar clipul
+acela, nu si numele camerei. Adresa se vede o singura data; in baza ramane doar amprenta ei. Linkurile
+active se vad si se retrag din *Exporturile mele* → *Linkuri active*; la expirare copia se sterge. Cine e in
+afara retelei il poate deschide doar daca aplicatia e accesibila din internet; in proxy ajunge publicata
+calea `/p/`. Baza adresei e „Adresa interfetei” din Setari sau, daca lipseste, cea din browser.
+
 **Verificarea dinaintea exportului** (`app/verificare_export.py`, `GET /api/export/verificare`): cand
 intervalul e complet, fisierul se descarca direct. Daca lipseste ceva, un dialog arata golurile,
 protectia de retentie, segmentele recomprimate si cele fara amprenta, si ofera bucatile continue (peste

@@ -42,6 +42,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **„Plecat” automat, după telefoane** (oprit implicit): fiecare își înscrie telefonul din „Contul meu”, iar
   când toate lipsesc din Wi-Fi 15 minute (reglabil) modul trece pe „Plecat” și revine la primul întors.
   Un mod ales de om rămâne, iar programul săptămânal nu dezarmează o casă goală.
+- **Link de clip care expiră**: din redare sau din fișa unui eveniment, administratorul dă cuiva fără cont o
+  copie de cel mult 10 minute, pentru o oră, o zi sau 7 zile. Pagina nu arată nimic altceva, linkul se poate
+  retrage oricând, iar la expirare copia se șterge.
 - **Explicația alertei:** fișa evenimentului arată modul de atunci, gravitatea, regulile pornite sau
   oprite (și de ce), verificarea AI, canalele încercate și dacă verdictul a ajuns în filtru sau
   așteaptă aprobarea. Istoricul se ține 30 de zile.
@@ -59,6 +62,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   16:9 nu se mai completează unele după altele: tura de urmărire a 18 camere, 244 → 169 ms.
 
 ### Corectat
+- **Ora din filigran era în avans** (exporturi MP4, fișa evenimentului, ZIP-ul dosarului), cu până la 17 secunde pe
+  camerele cu cadre complete rare. Acum clipul cu filigran începe exact la secunda cerută. Pentru probe,
+  exportă din nou clipurile vechi cu filigran.
 - **Înregistrări cu evenimente șterse înainte de termen** pe camerele „la mișcare”: curățarea compara
   segmente vechi cu pozele din ultimele zile. Când evenimentele sau arhiva nu se pot citi, segmentele
   se păstrează. Orele țin cont de trecerea la ora de vară.

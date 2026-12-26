@@ -94,12 +94,15 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/verificare.py` | Verificarea publica a probelor: un fisier exportat (sau un hash) -> „e al nostru si neatins?”. |
 | `app/verificare_export.py` | Verificarea dinaintea unui export: ce material exista in interval, din ce segmente vine si in ce stare sunt. |
 | `app/simulare_retentie.py` | Simularea retentiei: ce ar ramane, ce s-ar muta si ce s-ar sterge la urmatoarea curatare, cu alte setari. |
+| `app/partajare.py` | Linkuri de clip care expira: o copie a unui interval, vizibila fara cont, doar cat tine termenul. |
+| `app/routes_partajare.py` | Rutele linkurilor de clip: crearea/lista/retragerea (admin) si pagina publica /p/<jeton>. |
 | `app/routes_media.py` | Blueprint: media — clip/boxes, thumb, snapshots, recordings, play, export. |
 | `app/routes_date.py` | Blueprint: date care supravietuiesc — lantul de custodie al segmentelor si copia nocturna criptata. |
 | `app/backup.py` | Salvarea si refacerea configuratiei. |
 | `app/backup_nocturn.py` | Copia nocturna CRIPTATA a starii: tot ce nu se poate reface (configuratie, conturi, reguli, jurnalul de evenimente, marcaje, dosare, biblio… |
 | `app/static/js/30-redare.js` | Inregistrari: redare, timeline cu zoom, marcaje, export, analitica pe cadru (regiune, heatmap, time-lapse, masca) |
 | `app/static/js/31-investigatie.js` | Redarea mai multor camere pe un ceas comun: câte o bandă de acoperire pe cameră, golurile spuse |
+| `app/static/js/44-partajare.js` | Linkuri de clip care expira: creare (termen, sunet, filigran), copiere / trimitere, lista si retragere |
 | `app/static/js/45-fisa.js` | Fisa evenimentului: un singur loc pentru orice eveniment (din flux, jurnal, incidente): |
 | `app/static/js/47-verifica-export.js` | Verificarea dinaintea exportului: goluri, protectie, recodari, amprente; export pe bucati continue |
 

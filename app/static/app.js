@@ -12,6 +12,7 @@ import './js/26-harta-calibrare.js';
 import './js/27-harta-limita.js';
 import './js/30-redare.js';
 import './js/40-evenimente.js';
+import './js/44-partajare.js';
 import './js/45-fisa.js';
 import './js/46-reid.js';
 import './js/47-verifica-export.js';

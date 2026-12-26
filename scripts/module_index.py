@@ -31,8 +31,8 @@ DOMENII = [
      "10-live 15-flux 20-hd 50-camere"),
     ("Înregistrare, redare, probe, date",
      "record_main record continuity lant reencode probe routes_probe marcaje routes_marcaje verificare verificare_export simulare_retentie "
-     "routes_media routes_date backup backup_nocturn",
-     "30-redare 31-investigatie 45-fisa 47-verifica-export"),
+     "partajare routes_partajare routes_media routes_date backup backup_nocturn",
+     "30-redare 31-investigatie 44-partajare 45-fisa 47-verifica-export"),
     ("Evenimente, reguli, notificări",
      "hooks lucratori rules reguli explicatie jurnal snaps routes_automation mqtt notify push routes_push telegram_bot digest "
      "escaladare mod prezenta detectie_feedback fata_feedback numar_feedback",

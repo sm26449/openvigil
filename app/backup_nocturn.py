@@ -375,6 +375,7 @@ def incarca_pg(dir_sursa, asteptat=None, sari=()):
 # primeste pe toate inainte de import, ca la prima pornire a serviciilor
 _SCHEME = (("jurnal", "_init"), ("marcaje", "_init"), ("cases", "_init"), ("jobs", "_init"),
            ("probe", "_init"), ("lant", "_init"), ("push", "_init"), ("explicatie", "_init"), ("scorer_fp", "_init"),
+           ("partajare", "_init"),
            ("semantic_store", "init"), ("semantic_feedback", "init"))
 
 

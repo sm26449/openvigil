@@ -9,6 +9,7 @@ import { pbHash, setHash } from './05-navigare.js';
 import { loadCameras, post } from './10-live.js';
 import { hdCam } from './20-hd.js';
 import { AL_ICO, EV_TIP_RO, alNume, evCompact, openCases } from './40-evenimente.js';
+import { deschidePartajare } from './44-partajare.js';
 import { exportVerificat } from './47-verifica-export.js';
 import { asazaBenzi, asazaCeas, incarcaBenzi, pasComun, planRedare, punGol } from './31-investigatie.js';
 import { hdBufferTarget, hdHeightParam } from './60-setari.js';
@@ -930,7 +931,7 @@ function startCursor(date, sec0) {
 }
 
 /* ---------- export MP4 ---------- */
-function exporta(mereu) {
+function intervalExport(max, mesaj) {
   const ch = +$('#pb-cam').value;
   const date = $('#pb-date').value;
   const a = $('#exp-a').value, b = $('#exp-b').value;
@@ -938,9 +939,14 @@ function exporta(mereu) {
   const c = (t) => date.replace(/-/g, '') + 'T' + t.replace(/:/g, '').padEnd(6, '0') + 'Z';
   const secs = (t) => t.split(':').reduce((x, y) => x * 60 + +y, 0);
   const dur = secs(b) - secs(a);
-  if (dur <= 0 || dur > 1800) { campInvalid($('#exp-b'), t('Interval invalid (max 30 minute).')); return; }
+  if (dur <= 0 || dur > max) { campInvalid($('#exp-b'), mesaj); return; }
+  return { channel: ch, start: c(a), end: c(b) };
+}
+function exporta(mereu) {
+  const x = intervalExport(1800, t('Interval invalid (max 30 minute).'));
+  if (!x) return;
   const wm = $('#exp-wm') && $('#exp-wm').checked ? '&watermark=1' : '';
-  exportVerificat(`/api/export?channel=${ch}&start=${c(a)}&end=${c(b)}${wm}`, { mereu, ui: {
+  exportVerificat(`/api/export?channel=${x.channel}&start=${x.start}&end=${x.end}${wm}`, { mereu, ui: {
     onProgress: (j) => {
       $('#pb-info').textContent = j.stare === 'gata' ? t('Export gata — se descarcă.')
         : j.stare === 'eroare' ? t('Export eșuat: {mesaj}', { mesaj: j.mesaj })
@@ -950,6 +956,10 @@ function exporta(mereu) {
 }
 $('#exp-btn').onclick = () => exporta(false);
 $('#exp-verif').onclick = () => exporta(true);
+$('#exp-link').onclick = () => {
+  const x = intervalExport(600, t('Clipul unui link are cel mult 10 minute.'));
+  if (x) deschidePartajare(x);
+};
 
 /* ---------- Etapa 5: analitica retroactiva pe cadru ----------
    Un canvas cu cadrul camerei (video-ul redat, altfel o poza live) si un dreptunghi tras cu

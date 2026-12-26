@@ -255,3 +255,9 @@ mijlocul lui, golul de după nu se vedea și filigranul mergea mai departe ca ș
 
 **Ce face acum.** Durata segmentelor dinaintea unui gol se măsoară. Dacă din interval lipsește ceva,
 verificarea dinaintea exportului arată ce și oferă bucățile continue, fiecare cu ora corectă.
+
+**A doua cauză (până la 2.3.0).** Decuparea aduce și cadrele de la cadrul complet dinaintea începutului
+cerut. Clipul începea cu ele, dar filigranul le punea ora cerută, deci pe toată durata ora gravată era în
+avans, cu atât mai mult cu cât camera trimite mai rar cadre complete (H.265+ le rărește; măsurat: 17 secunde). La exporturile vechi cu filigran, ora corectă e cea scrisă de cameră
+în imagine; pentru probe, exportă din nou cât timp înregistrarea mai există. Acum clipul cu filigran începe exact la secunda cerută. Exportul simplu, fără
+filigran, rămâne copia neatinsă a înregistrării, deci poate începe cu câteva secunde mai devreme.

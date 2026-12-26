@@ -900,6 +900,54 @@ async function scenTP(browser) {
   }
 }
 
+// ---- LK: link de clip care expira ----
+async function scenLK(browser) {
+  console.log('\n== LK. Link de clip care expira ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    let lst = [], pica = false; const trimise = []; let sterse = 0;
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/partajari': ({ method, body }) => {
+        if (method !== 'POST') return { partajari: lst, ore: [1, 24, 168] };
+        trimise.push(typeof body === 'string' ? JSON.parse(body) : body);
+        if (!pica) lst = [{ id: 'l1', cam: 1, inceput: '20260101T100000Z', titlu: '<i>Curier</i>', expira: 1767300000, gata: true, deschideri: 3 }];
+        return { id: 'l1', link: 'https://exemplu.test/p/JETON', job: { id: 'j1', tip: 'partajare', stare: pica ? 'eroare' : 'gata', mesaj: pica ? 'fara inregistrare' : '', rezultat: { lipsa_s: 12 } } };
+      },
+      '/api/partajari/l1': () => { sterse++; lst = []; return { ok: true }; } } });
+    const { page } = app;
+    try {
+      await page.evaluate(() => { location.hash = '#pb/1/2026-01-01'; });
+      await page.waitForTimeout(500);
+      if (opt.mobile) await page.click('#pb-unelte-tgl');
+      await page.fill('#exp-a', '10:00:00'); await page.fill('#exp-b', '10:20:00');
+      await page.click('#exp-link');
+      !(await page.evaluate(() => document.querySelector('#part-dlg').open)) ? ok(`${nume}: peste 10 minute nu se deschide`) : bad('LK ' + nume, 'deschis la 20 min');
+      await page.fill('#exp-b', '10:05:00'); await page.click('#exp-link');
+      await page.waitForSelector('#part-dlg[open]', { timeout: 4000 });
+      await page.fill('#part-titlu', 'Curier'); await page.selectOption('#part-ore', '1');
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'lk-nou-' + nume + '.png' });
+      await page.click('#part-creeaza');
+      await page.waitForSelector('#part-gata:not(.hidden)', { timeout: 4000 });
+      const v = await page.inputValue('#part-link'), info = await page.textContent('#part-info'), l = await page.textContent('#part-lista');
+      const c = trimise[0];
+      (v.endsWith('/p/JETON') && /12/.test(info) && l.includes('<i>Curier</i>') && c.ore === 1 && c.channel === 1 && c.end === '20260101T100500Z' && c.sunet === false)
+        ? ok(`${nume}: linkul apare, golul e spus, cererea e corecta`) : bad('LK ' + nume, JSON.stringify([v, info, l, c]));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'lk-gata-' + nume + '.png' });
+      await page.addScriptTag({ content: AXE_SRC });
+      const ax = await page.evaluate(async () => (await window.axe.run('#part-dlg', { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.map((x) => x.id + ' ' + x.nodes[0].target));
+      const lat = await page.evaluate(() => { const b = document.querySelector('#part-dlg').getBoundingClientRect(), x = document.querySelector('#part-dlg .me-box'); return b.left >= 0 && b.right <= innerWidth && x.scrollWidth <= x.clientWidth + 1; });
+      (!ax.length && lat) ? ok(`${nume}: dialogul e accesibil si incape`) : bad('LK ' + nume, JSON.stringify([ax, lat]));
+      await page.click('.part-retrage');
+      await page.locator('#part-lista').getByText('Niciun link').waitFor({ timeout: 4000 });
+      (sterse === 1 && await page.locator('#part-gata').isHidden()) ? ok(`${nume}: retragerea ascunde linkul`) : bad('LK ' + nume, 'retragere');
+      pica = true;
+      await page.click('#part-inchide'); await page.click('#exp-link');
+      await page.click('#part-creeaza');
+      await page.locator('#part-info').getByText('fara inregistrare').waitFor({ timeout: 4000 });
+      await page.locator('#part-gata').isHidden() ? ok(`${nume}: esecul nu arata un link mort`) : bad('LK ' + nume, 'link dupa esec');
+    } finally { await app.close(); }
+  }
+}
+
 // ---- VX: verificarea dinaintea exportului ----
 async function scenVX(browser) {
   console.log('\n== VX. Export: direct cand materialul e complet; cu goluri arata ce lipseste si da bucatile continue ==');
@@ -1301,7 +1349,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

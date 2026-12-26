@@ -207,6 +207,7 @@
         <button id="exp-btn" title="Descarcă intervalul ca fișier MP4 (max 30 min)">Descarcă MP4</button>
         <button id="exp-verif" title="Arată golurile, protecția și amprentele înainte de descărcare">Verifică</button>
         <label class="inline" title="Gravează camera și ora în imagine (pentru probe)"><input type="checkbox" id="exp-wm"> filigran</label>
+        <button id="exp-link" class="admin-only" title="Link care expiră, pentru cineva fără cont (max 10 min de clip)">🔗 Link</button>
         <button id="pb-exports" class="link-btn" title="Toate exporturile recente: stare, interval, rezultat, descărcare din nou">📁 Exporturile mele</button>
       </span>
       <span class="exp an">
@@ -1645,6 +1646,7 @@
     <div id="exports-head">
       <b id="exports-title">Exporturi</b>
       <span class="hint">Fișierele se păstrează aproximativ o oră.</span>
+      <button id="exports-linkuri" class="link-btn admin-only">🔗 Linkuri active</button>
       <button id="exports-refresh" class="link-btn" title="Reîmprospătează">↻</button>
       <button id="exports-close" aria-label="Închide">✕</button>
     </div>
@@ -1741,6 +1743,7 @@
         <summary>Probe și altele</summary>
         <div class="fisa-mai-lista">
           <a id="fisa-export" class="link-btn job-link" href="#" title="Export MP4 cu filigran, 30 s în jurul momentului">⬇ Export 30 s</a>
+          <button id="fisa-link" class="admin-only" title="Link care expiră, pentru cineva fără cont: 30 s în jurul momentului">🔗 Link de clip</button>
           <button id="fisa-dosar" class="act-only" title="Adaugă la un dosar de caz">🗂 La dosar</button>
           <button id="fisa-reid" class="hidden" title="Caută omul din această poză în toate camerele, după siluetă și haine (re-ID), în ultimele zile">🔎 Găsește-l pe toate camerele</button>
           <button id="fisa-regula" class="admin-only hidden" title="Deschide formularul de reguli precompletat cu acest tip de eveniment și camera">⚙ Regulă din asta</button>
@@ -1749,6 +1752,32 @@
       </details>
       <input type="hidden" id="fisa-sec">
     </div>
+  </div>
+</dialog>
+<dialog id="part-dlg" aria-labelledby="part-title">
+  <div class="me-box">
+    <h2 id="part-title">Link de clip</h2>
+    <section id="part-nou">
+      <p id="part-ce"></p>
+      <p class="hint">Oricine are linkul vede clipul fără cont, până expiră sau îl retragi. Nu vede camera live și
+        nici restul înregistrărilor. Cine l-a descărcat îl păstrează.</p>
+      <p class="hint">Din afara rețelei tale merge doar dacă adresa aplicației poate fi deschisă din internet.</p>
+      <label>Cât timp merge
+        <select id="part-ore"><option value="1">o oră</option><option value="24" selected>24 de ore</option><option value="168">7 zile</option></select></label>
+      <label>Titlu, văzut de cine deschide (opțional)
+        <input id="part-titlu" maxlength="80" autocomplete="off"></label>
+      <label class="inline"><input id="part-sunet" type="checkbox"> Cu sunet</label>
+      <label class="inline"><input id="part-wm" type="checkbox"> Scrie numele sistemului, al camerei și ora pe imagine</label>
+      <div class="s-btns row"><button type="button" id="part-creeaza">Creează linkul</button></div>
+    </section>
+    <span class="s-msg" id="part-info" role="status"></span>
+    <section id="part-gata" class="hidden">
+      <label>Linkul (se arată doar acum) <input id="part-link" readonly></label>
+      <div class="s-btns row"><button type="button" id="part-copiaza">Copiază</button>
+        <button type="button" id="part-trimite">Trimite…</button></div>
+    </section>
+    <section><h3>Linkuri active</h3><div id="part-lista"></div></section>
+    <div class="s-btns row"><button type="button" id="part-inchide">Închide</button></div>
   </div>
 </dialog>
 <dialog id="me-dlg">
