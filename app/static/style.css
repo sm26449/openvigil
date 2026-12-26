@@ -1284,6 +1284,7 @@ body.no-admin #ph-fix, body.no-admin #quick-links { display: none !important; }
 .ad-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; background: var(--c); vertical-align: -1px; }
 .ad-legend span.on { outline: 1px solid var(--text); border-radius: 3px; padding: 0 3px; }
 .ad-actions { margin-left: auto; display: flex; gap: 6px; }
+@media (max-width: 760px) { .ad-actions button, .ad-legend > * { min-height: 44px; } .ad-actions button { min-width: 44px; } .ad-bar .ad-keys { display: none; } }
 @media (max-width: 800px) { .ad-body { flex-direction: column; } .ad-list { width: auto; max-height: 160px; } }
 /* bancul de proba (AI → Banc de proba): clipul cu liniile desenate peste el + formularul asteptarilor */
 .bc-video { position: relative; background: #000; border-radius: var(--r2); overflow: hidden; }

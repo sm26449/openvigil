@@ -1,4 +1,8 @@
 {
+  "set de probă: măsoară detecția": "test set: measures detection",
+  "Șterge chenarul": "Delete box",
+  "Șterge chenarul ales (Delete)": "Delete the selected box (Delete)",
+  "Cadre luate la întâmplare din înregistrări. Marchează fiecare om, vehicul și animal pe care îl vezi, și cele mici sau pe jumătate acoperite; șterge ce e greșit; apoi Confirmă, chiar dacă în cadru nu e nimic. Chenarele puse deja sunt propuneri, pot greși. Nu intră în antrenare.": "Frames picked at random from the recordings. Mark every person, vehicle and animal you see, including small or half-hidden ones; delete what is wrong; then Confirm, even if there is nothing in the frame. The boxes already there are suggestions and may be wrong. Not used for training.",
   "Apare mereu în același loc. Dacă e un lucru fix, apasă „Fals” și nu-l mai anunț acolo.": "Always appears in the same place. If it is a fixed thing, press \"False\" and it will no longer be announced there.",
   "pornit, în probă": "on, in trial",
   "pornită, doar în zona desenată": "on, only in the drawn zone",

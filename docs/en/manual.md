@@ -570,6 +570,14 @@ in the editor: you correct/confirm -> the frame goes into `images/train` as huma
 queue; "Ignore" removes it without it going in. That way you correct the 50 frames that matter, not 7,000.
 (`app/nesigure.py`; routes `/api/adnotare/nesigure/scaneaza|stare`, `.../cadru/nesigure/<fn>/ignora`.)
 
+**Test set** (source "test set: measures detection"): how much the model finds and how much it misses. `data/dataset`
+only collects frames where the model saw something, so it cannot show what it misses; this set takes random moments from
+the recordings and from the cameras' own motion alarms. Mark everything you see and confirm, empty frames too. The order is
+random: stop whenever you like, the finished part is still a fair sample. The set is never used for training. Build it once
+with `python scripts/set_proba.py construieste`; `python scripts/set_proba.py masoara [--model ...] [--imgsz ...] [--conf ...]`
+prints found / missed / wrong for people, vehicles and animals and per camera, only from human-confirmed frames.
+It measures the model on a single frame; the zone, the two-frame confirmation and ignored places are not counted.
+
 ## Learn the scene: change detection, open vocabulary, verdicts (2026-10-26 … 11-01)
 Besides YOLO (which knows the classes it was trained on), each camera can learn what
 "normal" means in its frame and flag only **what is new**. It is started from the camera card,

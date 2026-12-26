@@ -7,13 +7,14 @@
    clasa (a selectiei sau cea curenta), Ctrl+Z = anuleaza, Esc = deselecteaza, Enter = salveaza.
    Modul ES al interfetei (app/static/js/); intrarea e app/static/app.js.
    ==================================================================== */
-import { $, esc, html, lista, t } from './00-core.js';
+import { $, DET_RO, esc, html, lista, t } from './00-core.js';
 import { post } from './10-live.js';
 
 const CULORI = ['#3fb950', '#58a6ff', '#f0883e', '#d2a8ff', '#ffa657', '#79c0ff', '#ff7b72', '#a5d6ff', '#e3b341', '#7ee787', '#f778ba'];
 let adCadre = [], adIdx = -1, adCur = null, adImg = null, adClase = [], adTotal = 0;
 let adSel = -1, adClasa = 0, adDirty = false, adUndo = [], adDrag = null, adTemp = null;
 const MANER = 7;   // px: zona de prindere a coltului
+const numeClasa = (c) => t(DET_RO[adClase[c]] || adClase[c] || String(c));
 const clasaCuloare = (c) => CULORI[c % CULORI.length];
 
 function adParams() {
@@ -21,7 +22,7 @@ function adParams() {
   if ($('#ad-split').value) p.set('split', $('#ad-split').value);
   if ($('#ad-nev').checked) p.set('neverificate', '1');
   if ($('#ad-cam').value) p.set('cam', $('#ad-cam').value);
-  p.set('limit', '200');
+  p.set('limit', $('#ad-split').value === 'proba' ? '500' : '200');
   return p.toString();
 }
 
@@ -34,6 +35,7 @@ async function loadAdnotare(pastreaza = false) {
     ? t('{n} cadre nesigure în coadă (cele mai nesigure primele)', { n: adTotal })
     : t('{n} cadre ({v} verificate de om, {u} în coada de nesigure)', { n: adTotal, v: d.verificate, u: d.nesigure || 0 })) + (adTotal > adCadre.length ? ', ' + t('primele {n}', { n: adCadre.length }) : '');
   $('#ad-ignore').classList.toggle('hidden', $('#ad-split').value !== 'nesigure');
+  $('#ad-proba').classList.toggle('hidden', $('#ad-split').value !== 'proba');
   $('#ad-list').innerHTML = lista(adCadre, (c, i) => html`
     <div class="ad-row" data-i="${i}" title="${c.split}/${c.fn}">
       <span>${c.fn.replace(/\.jpg$/, '').replace(/^cam(\d+)-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/, 'cam$1 $4.$3 $5:$6:$7')}</span>
@@ -44,7 +46,7 @@ async function loadAdnotare(pastreaza = false) {
     row.onclick = () => adDeschide(+row.dataset.i);
   }
   if (!adCadre.length) { adCur = null; adDeseneaza(); return; }
-  if (!(pastreaza && adIdx >= 0 && adIdx < adCadre.length)) adIdx = 0;
+  if (!(pastreaza && adIdx >= 0 && adIdx < adCadre.length)) adIdx = $('#ad-split').value === 'proba' ? Math.max(0, adCadre.findIndex((c) => !c.verificat)) : 0;   // setul de proba se reia de unde ai ramas
   adDeschide(adIdx);
 }
 
@@ -75,7 +77,7 @@ async function adDeschide(i) {
 function adLegenda() {
   const nr = {};
   for (const b of (adCur ? adCur.boxes : [])) nr[b.cls] = (nr[b.cls] || 0) + 1;
-  $('#ad-legend').innerHTML = html`${adClase.map((n, i) => html`<span class="${i === adClasa ? 'on' : ''}" style="--c:${clasaCuloare(i)}" data-cls="${i}" title="${t('tasta {k}: clasa pentru chenarele noi sau pentru cel selectat', { k: (i + 1) % 10 })}">${n}${nr[i] ? ' ×' + nr[i] : ''}</span>`)}`;
+  $('#ad-legend').innerHTML = html`${adClase.map((n, i) => html`<span class="${i === adClasa ? 'on' : ''}" style="--c:${clasaCuloare(i)}" data-cls="${i}" title="${t('tasta {k}: clasa pentru chenarele noi sau pentru cel selectat', { k: (i + 1) % 10 })}">${numeClasa(i)}${nr[i] ? ' ×' + nr[i] : ''}</span>`)}`;
   for (const el of document.querySelectorAll('#ad-legend span')) el.onclick = () => adSetClasa(+el.dataset.cls);
   adStare();
 }
@@ -115,10 +117,10 @@ function adDeseneaza() {
       g.fillStyle = '#fff';
       for (const [hx, hy] of [[x, y], [x + bw, y], [x, y + bh], [x + bw, y + bh]]) g.fillRect(hx - 4, hy - 4, 8, 8);
     }
-    const t = (adClase[b.cls] || ('cls ' + b.cls)) + (b.conf !== undefined ? ` ${Math.round(b.conf * 100)}%` : '');
-    g.font = '12px sans-serif'; const tw = g.measureText(t).width + 8;
+    const txt = numeClasa(b.cls) + (b.conf !== undefined ? ` ${Math.round(b.conf * 100)}%` : '');
+    g.font = '12px sans-serif'; const tw = g.measureText(txt).width + 8;
     g.fillStyle = clasaCuloare(b.cls); g.fillRect(x, Math.max(0, y - 16), tw, 16);
-    g.fillStyle = '#000'; g.fillText(t, x + 4, Math.max(12, y - 4));
+    g.fillStyle = '#000'; g.fillText(txt, x + 4, Math.max(12, y - 4));
   });
   if (adTemp) { g.setLineDash([6, 4]); g.lineWidth = 2; g.strokeStyle = clasaCuloare(adClasa); g.strokeRect(adTemp[0] * cv.width, adTemp[1] * cv.height, adTemp[2] * cv.width, adTemp[3] * cv.height); g.setLineDash([]); }
 }
@@ -249,6 +251,7 @@ async function adConfirma() {
 $('#ad-prev') && ($('#ad-prev').onclick = () => adDeschide(adIdx - 1));
 $('#ad-next') && ($('#ad-next').onclick = () => adDeschide(adIdx + 1));
 $('#ad-confirm') && ($('#ad-confirm').onclick = adConfirma);
+$('#ad-sterge') && ($('#ad-sterge').onclick = () => adSterge());
 $('#ad-ignore') && ($('#ad-ignore').onclick = adIgnora);
 $('#ad-scan') && ($('#ad-scan').onclick = async () => {
   const n = +$('#ad-scan-n').value || 500;

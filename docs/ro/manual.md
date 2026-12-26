@@ -566,6 +566,14 @@ din editor: corectezi/confirmi -> cadrul intra in `images/train` ca verificat de
 coada; „Ignora" il scoate fara sa intre. Asa corectezi 50 de cadre care conteaza, nu 7.000.
 (`app/nesigure.py`; rute `/api/adnotare/nesigure/scaneaza|stare`, `.../cadru/nesigure/<fn>/ignora`.)
 
+**Set de proba** (sursa „set de proba: masoara detectia"): cat gaseste si cat rateaza modelul. `data/dataset` aduna
+doar cadre in care modelul a vazut ceva, deci nu poate arata ce ii scapa; setul ia momente la intamplare din inregistrari
+si din alarmele de miscare ale camerelor. Marchezi tot ce vezi si confirmi, si cadrele goale. Ordinea e trasa la sorti: poti
+opri oricand, partea facuta ramane un esantion corect. Setul nu intra in antrenare. Se face o data cu
+`python scripts/set_proba.py construieste`, iar `python scripts/set_proba.py masoara [--model ...] [--imgsz ...] [--conf ...]`
+da gasite / ratate / gresite pe oameni, vehicule si animale si pe camere, doar din cadrele confirmate de om.
+Masoara modelul pe un singur cadru; zona, confirmarea pe doua cadre si locurile ignorate nu intra in socoteala.
+
 ## Invata scena: detectie pe schimbare, vocabular deschis, verdicte (2026-10-26 … 11-01)
 Pe langa YOLO (care stie clasele cu care a fost antrenat), fiecare camera poate invata ce
 inseamna „normal" pe cadrul ei si sa semnaleze doar **ce e nou**. Se porneste din fisa camerei,

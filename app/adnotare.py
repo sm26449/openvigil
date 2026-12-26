@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FINETUNE = os.path.join(ROOT, "data", "finetune")
 VERIFICATE = os.path.join(FINETUNE, "verificate.json")
 SPLITS = ("train", "val")
+PROBA = os.path.join(FINETUNE, "proba.json")     # setul de proba (scripts/set_proba.py): masoara, nu antreneaza
 _FN = re.compile(r"^[A-Za-z0-9._-]+\.jpg$")
 _lock = threading.Lock()
 
@@ -47,13 +48,19 @@ def verificate():
     return store.load_json(VERIFICATE, {}) or {}
 
 
+def proba():
+    """Cadrele setului de proba, in ordinea lor trasa la sorti."""
+    d = store.load_json(PROBA, {}) or {}
+    return sorted(d, key=lambda fn: d[fn].get("nr", 0))
+
+
 def _cai(split, fn):
     if not _FN.match(fn or ""):
         raise ValueError(t("cadru invalid"))
     if split == "nesigure":          # cadru brut din data/dataset, etichete din coada
         import nesigure
         return os.path.join(nesigure.DATASET_DIR, fn), None
-    if split not in SPLITS:
+    if split not in SPLITS + ("proba",):
         raise ValueError(t("cadru invalid"))
     img = os.path.join(FINETUNE, "images", split, fn)
     lbl = os.path.join(FINETUNE, "labels", split, fn[:-4] + ".txt")
@@ -94,6 +101,16 @@ def lista(split=None, doar_neverificate=False, cam=None, offset=0, limit=60):
         rows.sort(key=lambda r: (-r["scor"], r["fn"]), reverse=False)
         return {"cadre": rows[offset:offset + limit], "total": len(rows), "verificate": len(ver),
                 "clase": clase(), "nesigure": len(q)}
+    if split == "proba":
+        rows = [{"fn": fn, "split": "proba", "verificat": fn in ver,
+                 "n": len(citeste_boxes(_cai("proba", fn)[1])) if fn in ver else -1}     # cat a propus modelul nu se spune
+                for fn in proba() if not cam or fn.startswith(f"cam{cam}-")]
+        facute = sum(r["verificat"] for r in rows)
+        if doar_neverificate:
+            rows = [r for r in rows if not r["verificat"]]
+        import nesigure
+        return {"cadre": rows[offset:offset + limit], "total": len(rows), "verificate": facute,
+                "clase": clase(), "nesigure": len(nesigure.incarca())}
     rows = []
     for sp in ([split] if split in SPLITS else SPLITS):
         d = os.path.join(FINETUNE, "images", sp)

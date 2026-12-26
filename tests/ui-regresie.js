@@ -1048,6 +1048,34 @@ async function scenPN(browser) {
   }
 }
 
+async function scenSD(browser) {
+  console.log('\n== SD. Setul de proba al detectiei in editorul de adnotare ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const salvate = [], cereri = [], fn = 'cam1-20260101-100000.jpg';
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/adnotare': ({ url }) => { cereri.push(String(url)); return { cadre: [{ fn, split: 'proba', n: -1, verificat: false }], total: 1, verificate: 0, nesigure: 0, clase: ['person', 'car'] }; },
+      ['/api/adnotare/cadru/proba/' + fn]: ({ method, body }) => { if (method === 'POST') { salvate.push(typeof body === 'string' ? JSON.parse(body) : body); return { ok: true, n: 0 }; }
+        return { fn, split: 'proba', w: 640, h: 360, boxes: [{ cls: 0, cx: .5, cy: .5, w: .4, h: .6 }], clase: ['person', 'car'] }; } } });
+    const { page } = app;
+    try {
+      await page.evaluate(() => { location.hash = '#ai/adnot'; });
+      await page.waitForSelector('#ad-split', { state: 'visible', timeout: 6000 });
+      const inainte = await page.isVisible('#ad-proba');
+      await page.selectOption('#ad-split', 'proba');
+      await page.waitForSelector('#ad-proba:not(.hidden)', { timeout: 4000 }); await page.waitForTimeout(400);
+      const lat = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      (!inainte && lat <= 0) ? ok(`${nume}: explica setul, fara sa iasa din ecran`) : bad('SD ' + nume, JSON.stringify([inainte, lat]));
+      await page.locator('#ad-canvas').scrollIntoViewIfNeeded();
+      const b = await page.locator('#ad-canvas').boundingBox();
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+      await page.click('#ad-sterge'); await page.click('#ad-confirm'); await page.waitForTimeout(300);
+      (salvate.length === 1 && salvate[0].boxes.length === 0) ? ok(`${nume}: un chenar gresit se sterge din buton, cadrul gol se confirma`) : bad('SD ' + nume, JSON.stringify(salvate));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'sd-' + nume + '.png' });
+    } catch (e) { bad('SD ' + nume, e.message); }
+    await app.close();
+  }
+}
+
 async function scenLK(browser) {
   console.log('\n== LK. Link de clip care expira ==');
   for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
@@ -1496,7 +1524,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenFO, scenPN, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenFO, scenPN, scenSD, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

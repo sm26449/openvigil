@@ -447,7 +447,7 @@
       <p class="hint ai-stare" id="ai-stare-adnot"></p>
     </header>
     <div class="ad-bar">
-      <select id="ad-split" aria-label="Sursa cadrelor"><option value="">dataset: train + val</option><option value="train">dataset: train</option><option value="val">dataset: val</option><option value="nesigure">coada: cadre nesigure</option></select>
+      <select id="ad-split" aria-label="Sursa cadrelor"><option value="">dataset: train + val</option><option value="train">dataset: train</option><option value="val">dataset: val</option><option value="nesigure">coada: cadre nesigure</option><option value="proba">set de probă: măsoară detecția</option></select>
       <label class="inline">scanează <input id="ad-scan-n" type="number" min="10" max="20000" step="100" value="500" style="width:80px" aria-label="Câte cadre brute, cele mai noi, să scaneze modelul"> cadre
         <button id="ad-scan" class="btn sm" title="Modelul activ caută în cadrele brute (data/dataset) pe cele unde nu e sigur (încredere 0,30–0,55) și le pune în coadă, pre-etichetate">Caută cadre nesigure</button></label>
       <span id="ad-scan-st" class="hint" aria-live="polite"></span>
@@ -456,6 +456,7 @@
       <span id="ad-count" class="hint"></span>
       <span class="hint ad-keys">← → cadrul · trage pe gol = chenar nou · trage chenar/colț = mută/redimensionează · Delete șterge · 1–9 clasa · Ctrl+Z anulează · Enter salvează</span>
     </div>
+    <p id="ad-proba" class="hint hidden">Cadre luate la întâmplare din înregistrări. Marchează fiecare om, vehicul și animal pe care îl vezi, și cele mici sau pe jumătate acoperite; șterge ce e greșit; apoi Confirmă, chiar dacă în cadru nu e nimic. Chenarele puse deja sunt propuneri, pot greși. Nu intră în antrenare.</p>
     <div class="ad-body">
       <aside id="ad-list" class="ad-list" aria-label="Cadrele datasetului" tabindex="0"></aside>
       <div class="ad-main">
@@ -466,6 +467,7 @@
           <div class="ad-actions">
             <button id="ad-prev" title="Cadrul anterior (←)">‹</button>
             <button id="ad-next" title="Cadrul următor (→)">›</button>
+            <button id="ad-sterge" title="Șterge chenarul ales (Delete)">Șterge chenarul</button>
             <button id="ad-ignore" class="hidden" title="Cadrul nu e de interes: iese din coadă fără să intre în dataset">Ignoră</button>
             <button id="ad-confirm" class="btn sm" title="Etichetele sunt corecte: salvează și marchează verificat (Enter)">Confirmă</button>
           </div>

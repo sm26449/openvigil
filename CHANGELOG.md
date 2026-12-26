@@ -49,6 +49,8 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   trecerile apropiate strânse într-un singur rând, plus ce vede detecția acum și de ce ignoră ceva. Un clic
   duce la moment în înregistrare. Pe telefon e o foaie de jos, cu numărul noutăților pe buton. Tot de acolo dai
   verdictul „Adevărat” / „Fals” și vezi cum e setată camera.
+- **Set de probă pentru detecție.** În AI → Adnotare marchezi cadre luate la întâmplare din înregistrări, iar
+  `scripts/set_proba.py masoara` spune câte obiecte găsește modelul, câte îi scapă și câte inventează.
 - **Lucruri fixe luate drept om.** Ce apare mereu în același loc (un brad împodobit, un stâlp) e arătat ca atare în
   panou; un „Fals” oprește anunțurile din chenarul acela, iar locul se poate scoate oricând.
 - **Foc și fum în imagine, în probă** (oprit implicit): un detector propriu se uită la camerele urmărite la câteva
