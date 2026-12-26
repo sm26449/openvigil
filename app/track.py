@@ -176,6 +176,8 @@ class Tracker(threading.Thread):
             t["ax"], t["ay"], t["at"] = ncx, ncy, now
             return
         if abs(ncx - t["ax"]) + abs(ncy - t["ay"]) > stationar.MOVE_EPS:
+            if t.get("stationar") and stationar.pe_loc(self.cam_id, tid, nbox, now):
+                return                                          # chenarul tremura, masina e pe loc
             t["ax"], t["ay"], t["at"] = ncx, ncy, now      # s-a urnit: ancora se muta
             if t.pop("stationar", None):
                 stationar.plecare(self.cam_id, tid, now)   # pleaca din parcare

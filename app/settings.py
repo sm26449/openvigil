@@ -83,6 +83,7 @@ DEFAULTS = {
     "metrics_token": "",
     "track_tampon": 0.0,         # urmarirea potriveste chenare largite cu atat (0 = ByteTrack simplu; ai_track)         # jeton doar pentru GET /metrics (Prometheus); gol = endpoint oprit
     "incident_gap_sec": 300,     # cat de departe pot fi doua cadre si tot o intamplare
+    "incident_inchide_zile": 0,  # incidentele minore netratate mai vechi de atat se inchid singure (0 = niciodata)
     # Recunoastere persoane (Face ID). Pragul e similaritate cosinus ArcFace:
     # aceeasi persoana da de regula 0.5-0.8, persoane diferite sub 0.3.
     "face_enabled": False,

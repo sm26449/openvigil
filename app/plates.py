@@ -35,6 +35,13 @@ CROP_MARGIN = 0.25
 READ_COOLDOWN = 120    # secunde: aceeasi placuta nu se jurnalizeaza de doua ori in fereastra
 CONFIRM_WINDOW = 30    # secunde: o citire nesigura e acceptata doar daca acelasi numar a mai
                        # fost citit pe aceeasi camera in fereastra asta (doua citiri consecutive)
+CADRE = 4              # cate cadre HD incercam la o trecere, pana la o citire sigura
+CADRE_PAUZA = 0.6      # secunde intre ele
+VEHICUL_MIN_PX = 60    # sub atat, placuta are cativa pixeli: nu merita cautata
+VEHICUL_MARGINE = 0.08 # cat largim decupajul masinii (placuta e des la marginea chenarului)
+VEHICULE_MAX = 4       # masini pe cadru, cele mai mari intai
+_in_lucru = set()      # camerele cu o trecere in curs de citire
+_lucru_lock = threading.Lock()
 _pending = {}          # (cam, placuta) -> momentul primei citiri nesigure
 LOG_MAX = 20000        # peste atat, jurnalul se taie la jumatate (cele mai vechi zboara)
 CROPS_MAX = 2000       # plafonul de crop-uri pe disc
@@ -302,53 +309,131 @@ def stats(zile=7):
             "necunoscute7": sum(d["necunoscute"] for d in lst)}
 
 
+def _vehicule(img):
+    """Chenarele (x1, y1, x2, y2, px) vehiculelor din cadrul HD, cele mai mari intai. Detectorul de
+    placute primeste orice imagine micsorata la 384 px: pe tot cadrul de 2688-3840 px placuta
+    ramanea de 5-10 px si nu se vedea. Pe decupajul masinii se vede (masurat 2026-12-26 pe 44 de
+    treceri: gasita la 42, fata de 4 pe cadrul intreg). [] = fara vehicule sau fara model aici."""
+    try:
+        import detect
+        with detect._lock:
+            model = detect._get_model()
+            cls = [i for i, n in detect.CLASSES.items() if n in detect.VEHICLES]
+            res = model.predict(img, imgsz=960, conf=0.35, classes=cls, device=detect._device, verbose=False)[0]
+        out = [b.xyxy[0].tolist() for b in res.boxes]
+    except Exception as e:
+        logare.info(f"[plates] vehiculele din cadrul HD: {str(e)[:80]}")
+        return []
+    return sorted(out, key=lambda b: (b[0] - b[2]) * (b[3] - b[1]))
+
+
+def _decupaje(cam_id, img):
+    """[(decupaj, dx, dy)] unde cautam placute: fiecare vehicul care nu e parcat; fara vehicule
+    vazute, cadrul intreg (ca inainte). None = sunt doar masini parcate: nimic de citit."""
+    import stationar
+    H, W = img.shape[:2]
+    toate = _vehicule(img)
+    if not toate:
+        return [(img, 0, 0)]
+    out = []
+    for x1, y1, x2, y2 in toate:
+        w, h = x2 - x1, y2 - y1
+        if w < VEHICUL_MIN_PX or stationar.suprapune(cam_id, (x1 / W, y1 / H, w / W, h / H)):
+            continue
+        dx, dy = max(0, int(x1 - w * VEHICUL_MARGINE)), max(0, int(y1 - h * VEHICUL_MARGINE))
+        out.append((img[dy:int(y2 + h * VEHICUL_MARGINE), dx:int(x2 + w * VEHICUL_MARGINE)], dx, dy))
+    return out[:VEHICULE_MAX] or None
+
+
+def _aproape(a, b):
+    """Acelasi numar, cu cel mult un caracter citit altfel?"""
+    return len(a) == len(b) and sum(x != y for x, y in zip(a, b)) <= 1
+
+
+def _citeste_cadru(cam_id, img, min_conf):
+    """[(numar, incredere, (x1, y1, x2, y2) in cadrul intreg)] din cadrul dat."""
+    import metrici
+    out = []
+    for crop, dx, dy in _decupaje(cam_id, img) or []:
+        with metrici.cronometru("lpr"), _lock:
+            results = _get_alpr().predict(crop)
+        for r in results:
+            if not r.ocr or not r.ocr.text:
+                continue
+            conf = float(np.mean(r.ocr.confidence)) if r.ocr.confidence else 0.0
+            try:
+                plate = normalize(r.ocr.text)
+            except ValueError:
+                continue
+            if conf >= min_conf:
+                bb = r.detection.bounding_box
+                out.append((plate, conf, (bb.x1 + dx, bb.y1 + dy, bb.x2 + dx, bb.y2 + dy)))
+    return out
+
+
 def process(cam_id, sub_img, cam_entry):
-    """Citeste placutele dintr-un cadru HD; intoarce numerele citite (normalizate)."""
+    """Citeste placutele dintr-o trecere: pana la CADRE cadre HD, pana cand un numar e sigur;
+    intoarce numerele citite (normalizate)."""
     if not enabled():
         return []
-    import faces  # refolosim cadrul HD de acolo — acelasi mecanism, aceeasi camera
-    img = None
-    if cam_entry and cam_entry.get("user") and cam_entry.get("pass"):
-        img = faces.hd_frame(cam_entry)
-    if img is None:
-        img = sub_img
-    if img is None:
-        return []
+    with _lucru_lock:
+        if cam_id in _in_lucru:
+            return []                    # trecerea asta e deja urmarita de alt fir
+        _in_lucru.add(cam_id)
     try:
-        import metrici
-        with metrici.cronometru("lpr"), _lock:
-            results = _get_alpr().predict(img)
-    except Exception as e:
-        logare.error(f"[plates] cam{cam_id}: inferenta esuata: {str(e)[:80]}")
-        return []
+        return _process(cam_id, sub_img, cam_entry)
+    finally:
+        with _lucru_lock:
+            _in_lucru.discard(cam_id)
+
+
+def _process(cam_id, sub_img, cam_entry):
+    import faces  # refolosim cadrul HD de acolo — acelasi mecanism, aceeasi camera
     min_conf = float(settings.get("lpr_min_conf"))
     sure = float(settings.get("lpr_sure_conf") or 0.9)
+    are_hd = bool(cam_entry and cam_entry.get("user") and cam_entry.get("pass"))
+    gasite = {}                          # numar -> (incredere, chenar, cadrul lui)
+    for i in range(CADRE if are_hd else 1):
+        if i:
+            time.sleep(CADRE_PAUZA)
+        img = faces.hd_frame(cam_entry) if are_hd else None
+        if img is None:
+            if i:
+                break
+            img = sub_img
+        if img is None:
+            return []
+        try:
+            citiri = _citeste_cadru(cam_id, img, min_conf)
+        except Exception as e:
+            logare.error(f"[plates] cam{cam_id}: inferenta esuata: {str(e)[:80]}")
+            break
+        for plate, conf, bb in citiri:
+            # sub pragul sigur: abia a doua citire identica (alt cadru) conteaza
+            if (conf >= sure or confirmata(cam_id, plate)) and conf > gasite.get(plate, (0,))[0]:
+                gasite[plate] = (conf, bb, img)
+        if gasite:
+            break
+    if not gasite:
+        return []
     kn = known()
     out = []
     now = time.time()
-    for r in results:
-        if not r.ocr or not r.ocr.text:
-            continue
-        conf = float(np.mean(r.ocr.confidence)) if r.ocr.confidence else 0.0
-        try:
-            plate = normalize(r.ocr.text)
-        except ValueError:
-            continue
-        if conf < min_conf:
-            continue
-        if conf < sure and not confirmata(cam_id, plate, now):
-            continue       # prima citire nesigura: o tinem minte si asteptam a doua
-        if now - _read_last.get(plate, 0) < READ_COOLDOWN:
+    img = max(gasite.values(), key=lambda v: v[0])[2]
+    for plate, (conf, bb, cadru) in sorted(gasite.items(), key=lambda kv: -kv[1][0]):
+        # aceeasi masina citita iar in fereastra, eventual cu un caracter gresit (un numar cunoscut
+        # e credut asa cum e: doua masini ale casei pot avea numere vecine)
+        if any(now - t0 < READ_COOLDOWN and (p == plate or (plate not in kn and _aproape(plate, p)))
+               for p, t0 in _read_last.items()):
             continue
         _read_last[plate] = now
-        bb = r.detection.bounding_box
-        crop = _save_crop(img, (bb.x1, bb.y1, bb.x2, bb.y2), plate)
+        crop = _save_crop(cadru, bb, plate)
         nume = kn.get(plate)
         _append_log({"t": time.strftime("%Y-%m-%d %H:%M:%S"), "cam": cam_id,
                      "numar": plate, "incredere": round(conf, 3),
                      **({"nume": nume} if nume else {}),
                      **({"crop": crop} if crop else {})})
-        out.append((plate, conf, nume, (bb.x1, bb.y1, bb.x2, bb.y2), crop))
+        out.append((plate, conf, nume, tuple(int(v) for v in bb), crop))
     if out:
         import cv2
         import snaps

@@ -42,6 +42,7 @@ MOVE_EPS = 0.03        # deplasare normalizata (|dx|+|dy|) sub care obiectul e "
 STATIONAR_MIN = 120    # secunde pe loc pana devine parcare
 NEVAZUT_MAX = 600      # pierdut din vedere atatea secunde -> episodul se inchide (doar consemnat)
 PASTRARE_PIERDUTE = 18 * 3600   # cat tinem minte o parcare pierduta din vedere: o noapte de iarna
+PE_LOC_IOU = 0.50      # cat acopera din locul parcarii ca sa NU fie o plecare, desi centrul s-a mutat
 ADOPT_IOU = 0.30       # suprapunere peste care un track nou E aceeasi parcare
 RO = {"car": "masina", "truck": "camion", "bus": "autobuz", "motorcycle": "motocicleta"}
 # acordul in texte: (articol+nume, participiu) — primul camion parcat a iesit
@@ -257,6 +258,19 @@ def vazut(cam, track_id, box, now=None):
         if e:
             e["box"] = list(box)
             e["last"] = now or time.time()
+
+
+def pe_loc(cam, track_id, box, now=None):
+    """Centrul s-a mutat peste MOVE_EPS, dar vehiculul acopera inca locul parcarii? Chenarul unei
+    masini taiate de marginea cadrului sau pe jumatate acoperita isi schimba inaltimea de la un
+    cadru la altul: centrul „sare”, masina nu. Locul NU se muta dupa chenar (altfel o plecare
+    lenta l-ar trage dupa ea si n-ar mai fi consemnata niciodata)."""
+    with _lock:
+        e = _reg.get(cam, {}).get(_bind.get((cam, track_id), ""))
+        if not e or _iou(e["box"], box) < PE_LOC_IOU:
+            return False
+        e["last"] = now or time.time()
+        return True
 
 
 def plecare(cam, track_id, now=None):

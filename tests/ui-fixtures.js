@@ -75,7 +75,7 @@ const SETTINGS = {
   notify_cooldown: 120, notify_labels: [], auto_siren_labels: [], reencode_enabled: false,
   retention_days: 14, events_keep_days: 30,
   backup_dir: '', backup_remote: '', backup_pastreaza: 14, backup_fete: false,
-  incident_gap_sec: 300,
+  incident_gap_sec: 300, incident_inchide_zile: 0,
   webhook_urls: [], webhook_secret: '', webhook_events: [], api_token: '',
   noise_alarm_enabled: false, noise_threshold_db: -25, noise_sustain_sec: 5, noise_spike_db: 18,
   auto_siren_sound: 'sirena', auto_siren_volume: 90, auto_siren_times: 3,
@@ -107,7 +107,7 @@ function apiDefaults() {
     // cei patru loaderi AWAITED din loadSettings care comuta incarcareOk daca arunca
     // (loadNoise / loadHooks / loadRetention / loadBackupNocturn) — forme complete, ca
     // happy-path-ul sa pastreze #s-save activ in mod determinist
-    '/api/noise': { reguli: { noise_alarm_enabled: false, incident_gap_sec: 300, noise_threshold_db: -25, noise_sustain_sec: 5, noise_spike_db: 18 }, camere: [] },
+    '/api/noise': { reguli: { noise_alarm_enabled: false, incident_gap_sec: 300, incident_inchide_zile: 3, noise_threshold_db: -25, noise_sustain_sec: 5, noise_spike_db: 18 }, camere: [] },
     '/api/noise/stats': { camere: [] },
     '/api/webhooks': { evenimente: {}, jurnal: [] },
     '/api/retention': { setari: { retention_days: 14, retention_event_days: 30, retention_snapshots_days: 30, retention_min_free_gb: 50, events_keep_days: 30, arhiva_dir: '', arhiva_zile: 0, arhiva_min_free_gb: 20 }, arhiva: { activ: false }, camere: [], total_gb: 0 },

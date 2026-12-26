@@ -37,6 +37,8 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Raportul de tură:** „Cât ai lipsit” arată și golurile de înregistrare, camerele rămase fără analiză
   AI, evenimentele recuperate târziu și ultima copie de siguranță; fiecare duce la redare, la jurnalul
   filtrat sau la Setări. Îl vede și contul de vizualizare, doar pentru camerele lui.
+- **Incidentele minore vechi se pot închide singure** (Setări → „Cum se grupează alarmele”; oprit implicit).
+  Cele critice rămân mereu omului; ce s-a închis singur se poate redeschide și nu învață filtrul.
 - **Explicația alertei:** fișa evenimentului arată modul de atunci, gravitatea, regulile pornite sau
   oprite (și de ce), verificarea AI, canalele încercate și dacă verdictul a ajuns în filtru sau
   așteaptă aprobarea. Istoricul se ține 30 de zile.
@@ -75,6 +77,12 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Mașina parcată** nu mai e anunțată la fiecare mișcare din jurul ei: căutarea pe decupajul mărit
   întreabă acum registrul de parcări, inclusiv când mașina se vede doar pe jumătate sau fusese pierdută
   din vedere la amurg. O mașină mică ce trece prin spatele ei se anunță în continuare.
+- **Plecări false din parcare:** o mașină tăiată de marginea cadrului, al cărei chenar își schimbă
+  înălțimea, era „plecată” și „parcată” din nou de zeci de ori pe zi. Acum pleacă doar când nu mai
+  acoperă locul.
+- **Numerele de înmatriculare** se caută pe decupajul mașinii, nu pe tot cadrul micșorat, și pe până la
+  patru cadre HD ale trecerii. Pe înregistrări reale, plăcuța e găsită la toate cele 42 de treceri
+  probate, față de 4 înainte; citirea ei depinde în continuare de claritatea imaginii.
 - **„Învață scena”** nu mai umple jurnalul cu ploaie, umbre, frunze și „nimic”: rămâne un exemplu pe loc
   la trei ore, restul se numără și apare în fișa camerei.
 

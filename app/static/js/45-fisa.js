@@ -49,7 +49,7 @@ function openFisa(ev) {
   $('#fisa-sev').className = 'chip sev-' + (ev.sev || 'info') + (ev.sev ? '' : ' hidden');
   $('#fisa-meta').innerHTML = html`<div><b>${t('Unde')}</b> ${cam ? cam.name : 'cam ' + ev.cam}</div>
     <div><b>${t('Când')}</b> ${zi} ${ora}</div>${ev.cine ? html`<div><b>${t('Cine')}</b> ${ev.cine}</div>` : ''}${
-    ev.stare ? html`<div><b>${t('Stare')}</b> ${ev.stare === 'confirmat' ? t('confirmat') : ev.stare === 'fals' ? t('alarmă falsă') : t('de tratat')}${ev.tratat_de ? ' ' + t('de {cine}', { cine: ev.tratat_de }) : ''}</div>` : ''}`;
+    ev.stare ? html`<div><b>${t('Stare')}</b> ${ev.tratat_de === 'auto' && ev.stare !== 'nou' ? t('închis automat') : ev.stare === 'confirmat' ? t('confirmat') : ev.stare === 'fals' ? t('alarmă falsă') : t('de tratat')}${ev.tratat_de && ev.tratat_de !== 'auto' && ev.stare !== 'nou' ? ' ' + t('de {cine}', { cine: ev.tratat_de }) : ''}</div>` : ''}`;
   const img = $('#fisa-img');
   if (ev.poza) { img.src = ev.poza; img.classList.remove('hidden'); } else { img.removeAttribute('src'); img.classList.add('hidden'); }
   $('#fisa-noimg').classList.toggle('hidden', !!ev.poza);

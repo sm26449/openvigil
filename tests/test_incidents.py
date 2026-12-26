@@ -121,3 +121,41 @@ def test_ferestrele_triajului_nu_ascund_incidentele_operatorului():
     assert "al-meu" in [e["id"] for e in incidents.feed(limit=None, visible={5})]
     assert incidents.cam_incident("al-meu") == 5
     assert incidents.cam_incident("nu-exista") is None
+
+
+def _vechi(monkeypatch, zile):
+    """Coada privita peste `zile` zile."""
+    import time
+    return time.time() + zile * 86400
+
+
+def test_inchiderea_dupa_vechime_ocoleste_criticele_si_camera_cazuta(monkeypatch):
+    _seed()
+    rules._journal("camera_offline", 5, {})
+    assert incidents.inchide_vechi(zile=0) == 0                                # oprita
+    assert incidents.inchide_vechi(zile=3) == 0                                # prea noi
+    assert incidents.inchide_vechi(zile=3, now=_vechi(monkeypatch, 4)) == 1    # doar episodul minor
+    ramase = {e["tip"] for e in incidents.feed(doar_noi=True)}
+    assert ramase == {"persoana_necunoscuta", "camera_offline"}
+    st, = incidents._load().values()
+    assert st["cine"] == "auto" and not incidents.e_verdict_uman(st)
+
+
+def test_critic_coborat_doar_de_modul_acasa_nu_se_inchide(monkeypatch):
+    rules._journal("persoana_necunoscuta", 7, {"mod": "acasa"})
+    monkeypatch.setattr(rules, "_mod_la", lambda e: "acasa")
+    e, = incidents.feed(doar_noi=True)
+    assert e["sev"] == "atentie"
+    assert incidents.inchide_vechi(zile=3, now=_vechi(monkeypatch, 4)) == 0
+
+
+def test_ce_redeschide_omul_ramane_deschis(monkeypatch):
+    _seed()
+    tarziu = _vechi(monkeypatch, 4)
+    incidents.inchide_vechi(zile=3, now=tarziu)
+    eid, = incidents._load()
+    incidents.set_state_bloc([eid], "nou", who="ana")
+    assert incidents.inchide_vechi(zile=3, now=tarziu) == 0
+    assert eid in {e["id"] for e in incidents.feed(doar_noi=True)}
+    incidents.set_state(eid, "nou", who="ana")                                 # inca o data: tot deschis
+    assert incidents.inchide_vechi(zile=3, now=tarziu) == 0

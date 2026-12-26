@@ -1,4 +1,7 @@
 {
+  "0 = niciodată. Cele critice rămân mereu în listă până le tratezi tu. Ce s-a închis singur apare ca „închis automat”, se poate redeschide și nu învață filtrul.": "0 = never. Critical ones always stay in the list until you handle them. What was closed on its own shows as “closed automatically”, can be reopened and does not teach the filter.",
+  "✓ închis automat": "✓ closed automatically",
+  "Închide singur incidentele minore netratate după": "Automatically close minor unhandled incidents after",
   "Doar numărate, în ultimele 7 zile (nu era niciun obiect)": "Only counted, in the last 7 days (no object was there)",
   "Obișnuit (2,5)": "Normal (2.5)",
   "5, pentru mașini": "5, for cars",

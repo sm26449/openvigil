@@ -117,7 +117,11 @@ Mașina doar pierdută din vedere e consemnată, fără incident.
 
 **Aceeași mașină, anunțată la fiecare mișcare.** Sute de detecții „mașină” pe zi, mai ales la răsărit
 și amurg, cu `sursa=regiune` și chenarul pe locul de parcare (des doar o jumătate de mașină). Căutarea
-pe decupajul mărit nu consulta registrul de parcări; din 2.2.3 îl consultă.
+pe decupajul mărit nu consulta registrul de parcări; din 2.3.0 îl consultă.
+
+**„A parcat / a plecat” de zeci de ori pe zi, pe același loc.** Mașina e tăiată de marginea cadrului sau
+pe jumătate acoperită, iar chenarul ei își schimbă înălțimea. Până la 2.3.0, saltul centrului era luat
+drept plecare (pe o instalație, 155 din 215 plecări în 14 zile). Acum contează cât mai acoperă din loc.
 
 ## 6. Filtrul învățat nu ajută noaptea
 
@@ -155,14 +159,19 @@ căderile pe camere se văd în jurnalul lui `ai` (`docker logs openvigil-ai-1 |
 caută un proces periodic. Un `go2rtc` repornit cu codul 2 și fără nicio eroare în jurnal înseamnă că
 a murit filtrul care îi maschează jurnalul (go2rtc moare cu el, ca să nu scrie niciodată nefiltrat).
 
-## 9. LPR rulează, dar nu citește numere (deschis)
+## 9. LPR rulează, dar nu citește numere
 
-**Simptom.** Stare → AI arată apeluri LPR, dar nu apar numere citite.
+**Simptom.** Stare → AI arată apeluri LPR, dar apar foarte puține numere.
 
-**Ce știm.** Citirea pornește și pentru vehiculele proaspete găsite prin regiunile HD (tiling), nu
-doar pentru cele de pe substream, deci explicația veche („regiunile ocolesc LPR”) nu mai e valabilă.
-Rămâne deschisă rata de reușită. **De măsurat** pe o cameră de intrare, ziua, unde se pierd: vehicule
-eligibile → încercări de citire → decupaje cu plăcuță → numere acceptate.
+**Cauza (reparată în 2.3.0).** Detectorul de plăcuțe micșorează orice imagine la 384 px. Pe un cadru
+întreg de 2688–3840 px, plăcuța rămânea de câțiva pixeli și nu se vedea. Acum se caută întâi mașina,
+apoi plăcuța pe decupajul ei, pe până la patru cadre. Măsurat pe 42 de treceri: plăcuța găsită la 42,
+față de 4.
+
+**Ce rămâne.** Găsită nu înseamnă citită: numărul se acceptă doar la încredere mare sau citit identic pe
+două cadre. Dacă o cameră tot nu dă numere, plăcuța e neclară, iar un model de citire mai mare nu ajută
+(probat). Ajută timpul de expunere scurt (1/500 s sau mai puțin, ziua), un unghi sub 30° și o plăcuță de
+cel puțin ~80 px lățime în fluxul principal.
 
 ## 10. O mașină mai mică: ce cedează primul
 

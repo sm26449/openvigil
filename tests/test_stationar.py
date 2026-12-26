@@ -559,3 +559,23 @@ def test_parcarea_pierduta_din_vedere_tace_la_detectie_nu_la_intrus(curat):
     assert stationar.parcat_in_decupaj(7, BOX, DECUPAJ) == "car"
     assert stationar.suprapune(7, BOX, refresh=True, pierdute=True) == "car"
     assert stationar.suprapune(7, BOX) is None                   # confirmarea de intrus
+
+
+# ---- chenarul care tremura (masina taiata de marginea cadrului, masurat 2026-12-26) ----
+def test_chenarul_care_isi_schimba_inaltimea_nu_e_o_plecare(curat):
+    tr = _tracker()
+    jos, tot = (0.0, 0.70, 0.073, 0.295), (0.0, 0.555, 0.073, 0.44)
+    _sta(tr, 1, 1000.0, box=jos)
+    _sta(tr, 1, 1130.0, box=jos)
+    for i in range(20):
+        _sta(tr, 1, 1140.0 + 10 * i, box=tot if i % 2 else jos)
+    assert [e[0] for e in curat] == ["parcare_inceput"]
+
+
+def test_plecarea_lenta_se_consemneaza(curat):
+    tr = _tracker()
+    _sta(tr, 1, 1000.0)
+    _sta(tr, 1, 1130.0)
+    for i in range(1, 11):                                # 1% din cadru pe secunda
+        _sta(tr, 1, 1130.0 + i, box=(BOX[0] + 0.01 * i, *BOX[1:]))
+    assert [e[0] for e in curat] == ["parcare_inceput", "parcare_sfarsit"]

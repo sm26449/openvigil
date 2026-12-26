@@ -1356,6 +1356,7 @@ def main():
     # detectie_feedback.verdict — asta recupereaza ce s-a apasat cand webul era oprit)
     __import__("threading").Thread(target=_reaplica_verdicte, daemon=True, name="verdicte-triaj").start()
     __import__("threading").Thread(target=_veghe_hw, daemon=True, name="veghe-nvenc").start()
+    __import__("incidents").porneste_inchiderea()   # incidentele minore vechi (incident_inchide_zile)
     backup_nocturn.start()    # copia criptata zilnica la backup_ora (+ trimitere externa)
     import digest
     digest.start()            # rezumatul zilei pe Telegram, la digest_ora (daca e pornit)

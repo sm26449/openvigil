@@ -248,7 +248,7 @@ async function loadIncidents(auto = false) {
       // cadere: alerta pleaca si cand verificarea AI nu a mers — spunem care e cazul
       const verif = { confirmata: t('confirmată de AI'), indisponibila: t('verificare AI indisponibilă'), dezactivata: t('verificare AI dezactivată') }[e.confirmare];
       const tratat = e.stare !== 'nou'
-        ? html`<span class="inc-done inc-${e.stare}">${e.stare === 'confirmat' ? t('✓ verificat de operator') : t('✕ fals')}${e.tratat_de ? ' · ' + e.tratat_de : ''}</span>` : '';
+        ? html`<span class="inc-done inc-${e.stare}">${e.tratat_de === 'auto' ? t('✓ închis automat') : html`${e.stare === 'confirmat' ? t('✓ verificat de operator') : t('✕ fals')}${e.tratat_de ? ' · ' + e.tratat_de : ''}`}</span>` : '';
       const propus = e.propunere ? html`<span class="inc-done">${t('așteaptă aprobarea adminului pentru filtru')}</span>` : '';
       const act = incFilter === 'propuse' ? html`
         <button class="inc-aproba" data-id="${e.id}" data-rev="${e.rev || ''}" title="${t('Verdictul intră în filtrul învățat')}">${t('✓ aprobă')}</button>

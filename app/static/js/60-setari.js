@@ -601,6 +601,7 @@ function settingsBody() {
     backup_fete: $('#bn-fete').checked,
     backup_dataset: $('#bn-dataset').checked,
     incident_gap_sec: +$('#inc-gap').value || 300,
+    incident_inchide_zile: Math.max(0, Math.round(+$('#inc-inchide').value || 0)),
     webhook_urls: $('#wh-urls').value.split('\n').map((s) => s.trim()).filter(Boolean),
     webhook_secret: $('#wh-secret').value.trim(),
     webhook_events: [...$('#wh-events').querySelectorAll('input:checked')].map((c) => c.dataset.ev),
@@ -769,6 +770,7 @@ async function loadNoise(liveOnly = false) {
     if (!liveOnly) {
       $('#noise-on').checked = d.reguli.noise_alarm_enabled;
       $('#inc-gap').value = d.reguli.incident_gap_sec ?? 300;
+      $('#inc-inchide').value = d.reguli.incident_inchide_zile ?? 0;
       $('#noise-thr').value = d.reguli.noise_threshold_db;
       $('#noise-sustain').value = d.reguli.noise_sustain_sec;
       $('#noise-spike').value = d.reguli.noise_spike_db;
@@ -803,6 +805,7 @@ async function loadNoise(liveOnly = false) {
 }
 $('#noise-on').onchange = checkDirty;
 $('#inc-gap').oninput = checkDirty;
+$('#inc-inchide').oninput = checkDirty;
 $('#wh-urls').oninput = checkDirty;
 $('#wh-secret').oninput = checkDirty;
 

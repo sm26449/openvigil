@@ -953,6 +953,10 @@
       <h2 data-ic="alarm">Cum se grupează alarmele</h2>
       <label>Cadre la mai puțin de atât distanța sunt aceeași întâmplare
         <input id="inc-gap" type="number" min="30" max="1800" step="30"> secunde</label>
+      <label>Închide singur incidentele minore netratate după
+        <input id="inc-inchide" type="number" min="0" max="365" step="1"> zile</label>
+      <p class="hint">0 = niciodată. Cele critice rămân mereu în listă până le tratezi tu. Ce s-a închis
+        singur apare ca „închis automat”, se poate redeschide și nu învață filtrul.</p>
       <p class="hint">Alarmele nu se mai afișează cadru cu cadru: cele apropiate de pe aceeași
         camera devin o singură întâmplare, cu interval și număr de cadre. Cu 300 de secunde,
         o zi de 5800 de cadre devine circa 600 de întâmplări. Prea mic și revii la lista

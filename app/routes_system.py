@@ -369,7 +369,7 @@ def api_noise():
     s = settings.load()
     return jsonify({"camere": out, "reguli": {k: s[k] for k in
                     ("noise_alarm_enabled", "noise_threshold_db",
-                     "noise_sustain_sec", "noise_spike_db", "incident_gap_sec")}})
+                     "noise_sustain_sec", "noise_spike_db", "incident_gap_sec", "incident_inchide_zile")}})
 
 
 def _gpu_mem():
