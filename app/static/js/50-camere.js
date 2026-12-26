@@ -791,6 +791,24 @@ function openCamPanel(c) {
     flashP(t('Salvat'));
   };
   aiWrap.append(cadereBtn);
+  // masini rapide: ~5 cadre/s si chenare largite doar pe camera asta (masurat pe bancul de proba)
+  const rapidaTxt = () => (c.rapida ? t('Urmărire rapidă pornită') : t('Urmărire rapidă oprită'));
+  const rapidaBtn = document.createElement('button');
+  rapidaBtn.className = 'panel-toggle' + (c.rapida ? ' on' : '');
+  rapidaBtn.title = t('Pentru o cameră spre stradă: urmărește la aproximativ 5 cadre pe secundă în loc de 2,5, ca mașinile rapide să fie numărate. Folosește mai mult placa video.');
+  rapidaBtn.innerHTML = icon('bolt', 14) + ' ' + rapidaTxt();
+  rapidaBtn.onclick = async () => {
+    const nou = !c.rapida;
+    rapidaBtn.disabled = true;
+    const r = await post(`/api/cam/${c.id}/detect`, { rapida: nou });
+    rapidaBtn.disabled = false;
+    if (!r || r.error) { flashP(t('Eroare la salvare')); return; }
+    c.rapida = nou;
+    rapidaBtn.className = 'panel-toggle' + (nou ? ' on' : '');
+    rapidaBtn.innerHTML = icon('bolt', 14) + ' ' + rapidaTxt();
+    flashP(t('Salvat'));
+  };
+  aiWrap.append(rapidaBtn);
   // filtrul invatat: locurile pe care verdictele tale (✕ în triaj sau pe Telegram) le-au aratat
   // ca false nu mai dau alarme de om, nici episoade, cat timp „omul” sta pe loc acolo
   const filtruTxt = () => (c.scorer_fp ? t('Filtru învățat pornit') : t('Filtru învățat oprit'));

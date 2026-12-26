@@ -414,3 +414,62 @@ def test_lacatul_placii_tine_minte_cine_l_a_tinut():
         with lacat:
             pass
     assert ai_track._lacat_ultimul["cine"] == "analiza-adanca"
+
+
+def test_imparte_tura():
+    """Camera rapida intra in ambele jumatati; celelalte, exact o data pe tura; fara rapide, ca inainte."""
+    ids = [1, 2, 3, 4, 5]
+    assert ai_track.impart_tura(ids, set(), 0) == ai_track.impart_tura(ids, set(), 1) == ids
+    a, b = ai_track.impart_tura(ids, {3}, 0), ai_track.impart_tura(ids, {3}, 1)
+    assert 3 in a and 3 in b
+    assert sorted([c for c in a + b if c != 3]) == [1, 2, 4, 5]
+    assert ai_track.impart_tura([3], {3}, 1) == [3]
+
+
+def test_bucla_da_camerei_rapide_de_doua_ori_mai_multe_cadre(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    b, _ = _bucla(monkeypatch, tmp_path)
+    cfg = {"1": {"rapida": True, "cadere": False}}
+    monkeypatch.setattr(ai_track.detect, "load_cfg", lambda: cfg)
+    monkeypatch.setattr(ai_track.track, "enabled_cams", lambda: {1, 2, 3, 4, 5})
+    monkeypatch.setattr(ai_track.settings, "get", lambda k: [1, 2] if k == "scena_cams" else None)
+    monkeypatch.setattr(ai_track.time, "sleep", lambda s: None)
+    monkeypatch.setattr(ai_track, "_tracker_cam", lambda c: SimpleNamespace(update=lambda boxes, f: []))
+    b._sync = lambda want: None
+    seq = {c: 0 for c in range(1, 6)}
+
+    def ultimul(c):
+        seq[c] += 1
+        return np.zeros((36, 64, 3), np.uint8), seq[c]
+    b.readers = {c: SimpleNamespace(ultimul=lambda c=c: ultimul(c)) for c in seq}
+    b.cams = {c: SimpleNamespace(update=lambda d, n: None, reid_sample=lambda f, n: None, frames=0,
+                                 expire=lambda n: [], _emit=lambda o: None) for c in seq}
+    scena_la = []
+    b._schimbare = lambda c, f, n, m: scena_la.append(c)
+    ture = []
+
+    class Model:
+        def predict(self, cadre, **k):
+            ture.append(len(cadre))
+            b.stop_flag = len(ture) >= 8                 # 4 ture intregi
+            return [SimpleNamespace(boxes=SimpleNamespace(cpu=lambda: [])) for _ in cadre]
+    b._bucla(Model())
+    assert {c: b.cams[c].frames for c in seq} == {1: 8, 2: 4, 3: 4, 4: 4, 5: 4}
+    assert sorted(scena_la) == [1] * 4 + [2] * 4         # scena isi pastreaza cadenta
+    cfg["1"]["rapida"] = False                           # oprita din interfata: tura intreaga, fara repornire
+    b.stop_flag, ture[:] = False, [0] * 7
+    b._bucla(Model())
+    assert ture[-1] == 5
+
+
+def test_trackerul_camerei_se_reface_cand_se_schimba_setarea(monkeypatch):
+    cfg = {}
+    monkeypatch.setattr(ai_track.detect, "cam_cfg", lambda c: cfg)
+    monkeypatch.setattr(ai_track.settings, "get", lambda k: 0.0)
+    monkeypatch.setattr(ai_track, "_cam_trackers", {})
+    t1 = ai_track._tracker_cam(9)
+    assert ai_track._tracker_cam(9) is t1 and t1.ov_tampon == 0.0 and ai_track.pas_cam(9) == ai_track.FRAME_INTERVAL
+    cfg["rapida"] = True
+    t2 = ai_track._tracker_cam(9)
+    assert t2 is not t1 and t2.ov_tampon == ai_track.TAMPON_RAPID and ai_track._tracker_cam(9) is t2
+    assert ai_track.pas_cam(9) == ai_track.PAS_RAPID

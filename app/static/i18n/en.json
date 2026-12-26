@@ -1,4 +1,7 @@
 {
+  "Urmărire rapidă pornită": "Fast tracking on",
+  "Urmărire rapidă oprită": "Fast tracking off",
+  "Pentru o cameră spre stradă: urmărește la aproximativ 5 cadre pe secundă în loc de 2,5, ca mașinile rapide să fie numărate. Folosește mai mult placa video.": "For a camera facing the street: tracks at about 5 frames per second instead of 2.5, so fast cars get counted. Uses more of the graphics card.",
   "acoperirea nu s-a putut citi": "coverage could not be read",
   "nicio înregistrare": "no recording",
   "înregistrat {min} min, intervale: {n}": "recorded {min} min, intervals: {n}",

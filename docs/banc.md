@@ -5,7 +5,7 @@ reale înainte să ajungă pe camere: „din 40 de treceri le numără corect pe
 
 Bancul trece clipurile prin **exact codul din producție**: modelul activ al detecției, ByteTrack,
 `CamTrack` (linii, zone, viteză), confirmarea obiectelor, episoadele, la cadența buclei
-(`track.FRAME_INTERVAL`) și la lățimea fluxului mic al camerei. Diferențe voite față de producție:
+(`track.FRAME_INTERVAL`, sau jumătate din el la o cameră cu „Urmărire rapidă”, împreună cu chenarele lărgite) și la lățimea fluxului mic al camerei. Diferențe voite față de producție:
 rulează pe procesor (placa video e a serviciului `ai`; `--gpu` doar cu memorie liberă), fără
 re-ID, fără căderi și fără „Învață scena”, iar parcările se doar numără (fără verificarea pe camera vie).
 

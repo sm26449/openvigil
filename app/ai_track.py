@@ -35,6 +35,8 @@ import logare
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONF = track.CONF
 FRAME_INTERVAL = track.FRAME_INTERVAL
+PAS_RAPID = FRAME_INTERVAL / 2      # camerele cu „Urmarire rapida”
+TAMPON_RAPID = 0.5                  # masurat pe banc, 13 si 26 dec 2026: 78/87 fata de 52/87
 RTSP = track.RTSP
 
 _model = None
@@ -216,15 +218,44 @@ def tracker_cu_tampon(args, tampon=0.0):
     return _BYTETrackerTampon(args)
 
 
-def _fresh_tracker():
-    return tracker_cu_tampon(_tracker_args(), float(settings.get("track_tampon") or 0))
+def rapida(cam_id, cfg=None):
+    """„Urmarire rapida” pornita pe camera (detect.json): ~5 cadre/s in loc de ~2,5 si chenare largite."""
+    return bool((detect.cam_cfg(cam_id) if cfg is None else cfg.get(str(cam_id), {})).get("rapida"))
+
+
+def pas_cam(cam_id):
+    """Secunde intre doua cadre date trackerului camerei (bucla si bancul de proba)."""
+    return PAS_RAPID if rapida(cam_id) else FRAME_INTERVAL
+
+
+def _tampon_cam(cam_id):
+    t = float(settings.get("track_tampon") or 0)
+    return max(t, TAMPON_RAPID) if cam_id is not None and rapida(cam_id) else t
+
+
+def _fresh_tracker(cam_id=None):
+    bt = tracker_cu_tampon(_tracker_args(), _tampon_cam(cam_id))
+    bt.ov_tampon = _tampon_cam(cam_id)
+    return bt
+
+
+def impart_tura(ids, rapide, jumatate):
+    """Pur: camerele turei. Fara camere rapide, toate (ca inainte). Cu ele, tura se face din doua
+    jumatati: camerele rapide intra in amandoua, celelalte pe rand in cate una. Asa camera rapida
+    primeste cadre de doua ori mai des, iar restul isi pastreaza ritmul (o tura intreaga pe 18
+    camere tine ~0,4 s, deci nu se putea pur si simplu injumatati pauza)."""
+    rap = [c for c in ids if c in rapide]
+    if not rap:
+        return list(ids)
+    rest = [c for c in ids if c not in rapide]
+    return sorted(rap + rest[jumatate::2])
 
 
 def _tracker_cam(cam_id):
     """Trackerul camerei, construit o singura data (setdefault il construia la FIECARE cadru)."""
     bt = _cam_trackers.get(cam_id)
-    if bt is None:
-        bt = _cam_trackers[cam_id] = _fresh_tracker()
+    if bt is None or getattr(bt, "ov_tampon", None) not in (None, _tampon_cam(cam_id)):
+        bt = _cam_trackers[cam_id] = _fresh_tracker(cam_id)      # camera noua sau setare schimbata
     return bt
 
 
@@ -456,6 +487,8 @@ class BatchLoop(threading.Thread):
         # candidatii „Invata scena” maturi -> firul ai-scena (HD + clasificare in afara buclei)
         self._scena_coada = queue.Queue(maxsize=SCENA_COADA)
         self._scena_aruncate = 0
+        self._jumatate = 0             # care jumatate de tura urmeaza (doar cu camere rapide)
+        self._tura_dt = 0.0            # cat a tinut prima jumatate
         self.tura_s = 0.0              # durata medie recenta a unei ture (EMA) -> /health
         # progresul real (time.monotonic): o bucla blocata in predict sau fara cadre pastra
         # tura_s de dinainte si parea sanatoasa (audit Codex 04); la fel firul ai-scena (18)
@@ -553,6 +586,11 @@ class BatchLoop(threading.Thread):
                 self.tura_la = time.monotonic()   # nimic de urmarit e o stare voita, nu blocaj
                 time.sleep(1)
                 continue
+            cfg = detect.load_cfg()
+            rapide = {c for c in ids if rapida(c, cfg)}
+            jumatate = self._jumatate = (1 - self._jumatate) if rapide else 0
+            ids = impart_tura(ids, rapide, jumatate)
+            pas = PAS_RAPID if rapide else FRAME_INTERVAL
             cadre = {c: self.readers[c].ultimul() for c in ids}
             now = time.time()
             valid, seq_noi = cadre_noi(cadre, self._seq_folosit)
@@ -561,7 +599,7 @@ class BatchLoop(threading.Thread):
                     for obj in self.cams[c].expire(now):
                         self.cams[c]._emit(obj)
             if not valid:
-                time.sleep(0.2)
+                time.sleep(0.05 if rapide else 0.2)
                 continue
             t_cadre = time.time()
             t_cadre_m = time.monotonic()      # acelasi ceas ca _lacat_ultimul
@@ -602,6 +640,10 @@ class BatchLoop(threading.Thread):
                         ct._emit(obj)
                 except Exception as e:
                     logare.info(f"[ai-track] cam{c} update: {str(e)[:100]}")
+                    continue
+                # caderile si scena isi numara cadrele la cadenta obisnuita: pe o camera rapida le
+                # hranim o data pe tura, altfel confirmarile lor s-ar scurta la jumatate
+                if c in rapide and jumatate == 0:
                     continue
                 # regula de cadere: pe persoanele urmarite, doar pe camerele cu `cadere` pornit
                 # (bloc propriu — o eroare aici NU are voie sa opreasca urmarirea)
@@ -651,11 +693,17 @@ class BatchLoop(threading.Thread):
                             f"incarcarea gazdei {os.getloadavg()[0]:.0f}/{os.cpu_count()}")
             # cadenta reala a buclei (/metrici -> Stare): „tracking” masoara doar inferenta;
             # tura intreaga arata daca ceva din bucla o franeaza (vezi _scena_schimbare)
-            metrici.record("tracking_tura", dt)
-            self.tura_s = dt if not self.tura_s else 0.95 * self.tura_s + 0.05 * dt
+            # cu camere rapide, tura = amandoua jumatatile (toate camerele vazute o data)
             self.tura_la = time.monotonic()
-            if dt < FRAME_INTERVAL:
-                time.sleep(FRAME_INTERVAL - dt)
+            if rapide and jumatate == 0:
+                self._tura_dt = dt
+            else:
+                tura = dt + (self._tura_dt if rapide else 0.0)
+                self._tura_dt = 0.0
+                metrici.record("tracking_tura", tura)
+                self.tura_s = tura if not self.tura_s else 0.95 * self.tura_s + 0.05 * tura
+            if dt < pas:
+                time.sleep(pas - dt)
 
 
 def _fp16():
