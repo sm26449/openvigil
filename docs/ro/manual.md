@@ -283,10 +283,10 @@ cadrele noi pulseaza o clipa. Miniaturile vin din `/api/flux/thumb/<zi>/<fn>` (2
 in memorie, aceleasi reguli de acces ca `/snapshots`); 40 de poze intregi ar fi fost ~4 MB.
 Logica in `app/static/js/15-flux.js`, categoria in `routes_analytics._flux_categorie`.
 
-**Urmarire rapida** (fisa camerei → butonul „Urmărire rapidă”, oprit implicit): pentru o camera spre strada.
-O masina rapida se muta prea mult intre doua cadre la ritmul obisnuit (~2,5 pe secunda) si nu e numarata. Cu
-butonul pornit camera primeste 4-5 cadre pe secunda (dupa cate camere sunt) si o potrivire mai larga; celelalte incetinesc putin.
-Se aplica din mers. Foloseste mai mult placa video, deci porneste-o doar unde trec masini.
+**Cadre pe secunda la urmarire** (fisa camerei → „Detecție AI”): 2,5 (obisnuit), 5 sau 7,5. O masina rapida se
+muta prea mult intre doua cadre la ritmul obisnuit si nu e numarata; peste 2,5 camera primeste cadre mai des si
+o potrivire mai larga. Sub alegere scrie cate cadre ies de fapt: placa video poate da mai putin decat s-a cerut,
+iar celelalte camere incetinesc putin. Se aplica imediat. Ridica-l doar unde trec masini.
 
 **Mai multe camere pe un interval comun** (`js/31-investigatie.js`): cu *+ camere*, sub linia de timp apare
 cate o banda de acoperire pe camera (clic = muta redarea). Ceasul comun e al camerei celei mai din urma;

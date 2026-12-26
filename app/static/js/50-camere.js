@@ -791,24 +791,6 @@ function openCamPanel(c) {
     flashP(t('Salvat'));
   };
   aiWrap.append(cadereBtn);
-  // masini rapide: ~5 cadre/s si chenare largite doar pe camera asta (masurat pe bancul de proba)
-  const rapidaTxt = () => (c.rapida ? t('Urmărire rapidă pornită') : t('Urmărire rapidă oprită'));
-  const rapidaBtn = document.createElement('button');
-  rapidaBtn.className = 'panel-toggle' + (c.rapida ? ' on' : '');
-  rapidaBtn.title = t('Pentru o cameră spre stradă: urmărește la aproximativ 5 cadre pe secundă în loc de 2,5, ca mașinile rapide să fie numărate. Folosește mai mult placa video.');
-  rapidaBtn.innerHTML = icon('bolt', 14) + ' ' + rapidaTxt();
-  rapidaBtn.onclick = async () => {
-    const nou = !c.rapida;
-    rapidaBtn.disabled = true;
-    const r = await post(`/api/cam/${c.id}/detect`, { rapida: nou });
-    rapidaBtn.disabled = false;
-    if (!r || r.error) { flashP(t('Eroare la salvare')); return; }
-    c.rapida = nou;
-    rapidaBtn.className = 'panel-toggle' + (nou ? ' on' : '');
-    rapidaBtn.innerHTML = icon('bolt', 14) + ' ' + rapidaTxt();
-    flashP(t('Salvat'));
-  };
-  aiWrap.append(rapidaBtn);
   // filtrul invatat: locurile pe care verdictele tale (✕ în triaj sau pe Telegram) le-au aratat
   // ca false nu mai dau alarme de om, nici episoade, cat timp „omul” sta pe loc acolo
   const filtruTxt = () => (c.scorer_fp ? t('Filtru învățat pornit') : t('Filtru învățat oprit'));
@@ -869,7 +851,35 @@ function openCamPanel(c) {
   const gpWrap = document.createElement('div');
   gpWrap.className = 'gp-wrap';
   gpWrap.append(gp, gpStare);
+  // cadre pe secunda la urmarire: treapta ceruta, iar dedesubt cat iese de fapt (placa poate da mai putin)
+  const cs = document.createElement('select');
+  const zec = (n) => String(n).replace('.', LIMBA === 'ro' ? ',' : '.');
+  cs.innerHTML = html`${[[2.5, t('Obișnuit (2,5)')], [5, t('5, pentru mașini')], [7.5, t('7,5, pentru mașini rapide')]].map(([v, e]) => html`<option value="${v}">${e}</option>`)}`;
+  cs.value = String(c.cadre_s || 2.5);
+  const csReal = document.createElement('span');
+  csReal.className = 'hint cadre-real'; csReal.setAttribute('aria-live', 'polite');
+  const csCiteste = async () => {
+    let d; try { d = await (await fetch(`/api/cam/${c.id}/cadre`)).json(); } catch { d = {}; }
+    csReal.textContent = d.obtinute != null ? t('Acum ies {n} pe secundă.', { n: zec(d.obtinute) }) : t('Ritmul real se măsoară în mai puțin de un minut.');
+  };
+  // panoul inchis opreste citirea
+  const csTimer = setInterval(() => { if (!csReal.isConnected) clearInterval(csTimer); else if (!document.hidden && csReal.offsetParent) csCiteste(); }, 15000);
+  csCiteste();
+  cs.onchange = async () => {
+    const nou = +cs.value;
+    cs.disabled = true;
+    const r = await post(`/api/cam/${c.id}/detect`, { cadre_s: nou });
+    cs.disabled = false;
+    if (!r || r.error) { cs.value = String(c.cadre_s || 2.5); flashP(t('Eroare la salvare')); return; }
+    c.cadre_s = nou;
+    csReal.textContent = t('Ritmul real se măsoară în mai puțin de un minut.');
+    flashP(t('Salvat'));
+  };
+  const csWrap = document.createElement('div');
+  csWrap.className = 'gp-wrap';
+  csWrap.append(cs, csReal);
   body.appendChild(section(t('Detecție AI (pe server)'), aiWrap,
+    field(t('Cadre pe secundă la urmărire'), csWrap, t('Mai multe cadre = mașinile rapide sunt numărate mai bine, dar placa video lucrează mai mult și celelalte camere încetinesc puțin. Se aplică imediat.')),
     field(t('Zona deservită'), gpWrap, t('Locurile de parcare pe care le vede camera. Camerele cu aceeași zonă deservită văd aceleași mașini: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.'))));
 
   // Detectii in firmware

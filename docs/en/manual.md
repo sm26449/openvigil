@@ -283,10 +283,10 @@ new frames pulse for a moment. Thumbnails come from `/api/flux/thumb/<day>/<fn>`
 cache, same access rules as `/snapshots`); 40 full-size photos would have been ~4 MB.
 Logic in `app/static/js/15-flux.js`, the category in `routes_analytics._flux_categorie`.
 
-**Fast tracking** (camera card → the "Fast tracking" button, off by default): for a camera facing the street. At
-the usual rate (~2.5 frames per second) a fast car moves too far between frames and is not counted. With it on,
-the camera gets 4-5 frames per second (depending on how many cameras there are) and a wider match; the others slow down slightly. It applies on the
-fly. It uses more of the graphics card, so turn it on only where cars pass.
+**Tracking frames per second** (camera card → "AI detection"): 2.5 (normal), 5 or 7.5. At the normal rate a fast
+car moves too far between frames and is not counted; above 2.5 the camera gets frames more often and a wider
+match. The rate actually reached is shown under the choice: the graphics card may deliver less than requested, and
+the other cameras slow down slightly. It applies immediately. Raise it only where cars pass.
 
 **Several cameras on a common interval** (`js/31-investigatie.js`): with *+ cameras*, a coverage band per
 camera appears under the timeline (click = move playback). The common clock follows the camera furthest

@@ -417,19 +417,40 @@ def test_lacatul_placii_tine_minte_cine_l_a_tinut():
 
 
 def test_imparte_tura():
-    """Camera rapida intra in ambele jumatati; celelalte, exact o data pe tura; fara rapide, ca inainte."""
-    ids = [1, 2, 3, 4, 5]
-    assert ai_track.impart_tura(ids, set(), 0) == ai_track.impart_tura(ids, set(), 1) == ids
-    a, b = ai_track.impart_tura(ids, {3}, 0), ai_track.impart_tura(ids, {3}, 1)
-    assert 3 in a and 3 in b
-    assert sorted([c for c in a + b if c != 3]) == [1, 2, 4, 5]
-    assert ai_track.impart_tura([3], {3}, 1) == [3]
+    """Fiecare camera intra de cate ori s-a cerut, cele obisnuite exact o data; fara cereri, tura intreaga."""
+    ids = [1, 2, 3, 4, 5, 6]
+    assert ai_track.impart_tura(ids, {}, 0) == ids
+    for ori in ({3: 2}, {3: 3}, {3: 3, 5: 2}):
+        n = max(ori.values())
+        toate = [c for p in range(n) for c in ai_track.impart_tura(ids, ori, p)]
+        assert {c: toate.count(c) for c in ids} == {c: ori.get(c, 1) for c in ids}
+        assert all(c in ai_track.impart_tura(ids, ori, 0) for c in ori)     # scena lor se hraneste in partea 0
+    assert ai_track.impart_tura([3], {3: 2}, 1) == [3]
+
+
+def test_cadre_cerute():
+    import detect
+    assert [detect.cadre_cerute(c) for c in ({}, {"rapida": True}, {"cadre_s": 7.5}, {"cadre_s": "x"}, {"cadre_s": 99})] == \
+        [2.5, 5.0, 7.5, 2.5, 7.5]
+
+
+def test_cadrele_obtinute_se_masoara(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    b, _ = _bucla(monkeypatch, tmp_path)
+    b.cams = {1: SimpleNamespace(frames=10), 2: SimpleNamespace(frames=0)}
+    b._masoara_cadre(100.0)
+    b.cams[1].frames, b.cams[2].frames = 90, 40
+    b.cams[3] = SimpleNamespace(frames=7)                # aparuta in fereastra: inca nemasurata
+    b._masoara_cadre(110.0)
+    assert b.cadre_s == {}                               # fereastra neincheiata
+    b._masoara_cadre(120.0)
+    assert b.cadre_s == {1: 4.0, 2: 2.0}
 
 
 def test_bucla_da_camerei_rapide_de_doua_ori_mai_multe_cadre(monkeypatch, tmp_path):
     from types import SimpleNamespace
     b, _ = _bucla(monkeypatch, tmp_path)
-    cfg = {"1": {"rapida": True, "cadere": False}}
+    cfg = {"1": {"cadre_s": 5.0}}
     monkeypatch.setattr(ai_track.detect, "load_cfg", lambda: cfg)
     monkeypatch.setattr(ai_track.track, "enabled_cams", lambda: {1, 2, 3, 4, 5})
     monkeypatch.setattr(ai_track.settings, "get", lambda k: [1, 2] if k == "scena_cams" else None)
@@ -456,7 +477,7 @@ def test_bucla_da_camerei_rapide_de_doua_ori_mai_multe_cadre(monkeypatch, tmp_pa
     b._bucla(Model())
     assert {c: b.cams[c].frames for c in seq} == {1: 8, 2: 4, 3: 4, 4: 4, 5: 4}
     assert sorted(scena_la) == [1] * 4 + [2] * 4         # scena isi pastreaza cadenta
-    cfg["1"]["rapida"] = False                           # oprita din interfata: tura intreaga, fara repornire
+    cfg["1"]["cadre_s"] = 2.5                           # oprita din interfata: tura intreaga, fara repornire
     b.stop_flag, ture[:] = False, [0] * 7
     b._bucla(Model())
     assert ture[-1] == 5
@@ -469,7 +490,7 @@ def test_trackerul_camerei_se_reface_cand_se_schimba_setarea(monkeypatch):
     monkeypatch.setattr(ai_track, "_cam_trackers", {})
     t1 = ai_track._tracker_cam(9)
     assert ai_track._tracker_cam(9) is t1 and t1.ov_tampon == 0.0 and ai_track.pas_cam(9) == ai_track.FRAME_INTERVAL
-    cfg["rapida"] = True
+    cfg["cadre_s"] = 7.5
     t2 = ai_track._tracker_cam(9)
     assert t2 is not t1 and t2.ov_tampon == ai_track.TAMPON_RAPID and ai_track._tracker_cam(9) is t2
-    assert ai_track.pas_cam(9) == ai_track.PAS_RAPID
+    assert ai_track.pas_cam(9) == ai_track.FRAME_INTERVAL / 3

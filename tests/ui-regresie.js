@@ -838,6 +838,35 @@ async function scenIN(browser) {
   }
 }
 
+// ---- CS: cadrele pe secunda la urmarire, din fisa camerei ----
+async function scenCS(browser) {
+  console.log('\n== CS. Fisa camerei: cadre pe secunda cerute si obtinute ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    let pica = false; const trimise = [];
+    const app = await openApp(browser, { ...opt, api: { '/api/cam/1/cadre': { cerute: 2.5, obtinute: 4.1 },
+      '/api/cam/1/detect': () => (pica ? err500() : { ok: true }) } });
+    const { page } = app;
+    page.on('request', (r) => { if (r.url().endsWith('/api/cam/1/detect')) trimise.push(r.postData()); });
+    try {
+      await page.waitForSelector('#grid .tile', { state: 'attached' });
+      await page.evaluate(() => { location.hash = '#cams'; });
+      await page.locator('#cams').getByText('Poartă').first().click();
+      const camp = page.locator('#cam-panel .panel-field', { hasText: 'Cadre pe secundă' });
+      const sel = camp.locator('select');
+      await sel.waitFor({ state: 'attached', timeout: 5000 });
+      await sel.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => /4,1/.test(document.querySelector('.cadre-real')?.textContent || ''), null, { timeout: 4000 });
+      ok(`${nume}: ritmul obtinut apare langa cel cerut`);
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'cs-' + nume + '.png' });
+      await sel.selectOption('7.5'); await page.waitForTimeout(400);
+      (trimise.length === 1 && JSON.parse(trimise[0]).cadre_s === 7.5 && await sel.inputValue() === '7.5') ? ok(`${nume}: alegerea se salveaza`) : bad('CS ' + nume, JSON.stringify(trimise));
+      pica = true;
+      await sel.selectOption('2.5'); await page.waitForTimeout(400);
+      await sel.inputValue() === '7.5' ? ok(`${nume}: salvarea picata readuce valoarea de pe server`) : bad('CS ' + nume, await sel.inputValue());
+    } finally { await app.close(); }
+  }
+}
+
 // ---- VX: verificarea dinaintea exportului ----
 async function scenVX(browser) {
   console.log('\n== VX. Export: direct cand materialul e complet; cu goluri arata ce lipseste si da bucatile continue ==');
@@ -1239,7 +1268,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

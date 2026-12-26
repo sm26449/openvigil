@@ -467,6 +467,7 @@ def health():
                     "bucla_detect": bool(dloop and dloop.is_alive()),
                     # cadenta urmaririi: tura medie recenta (s) si candidatii scenei in asteptare
                     "tura_s": round(loop.tura_s, 2) if loop else None,
+                    "cadre_s": loop.cadre_s if loop else {},
                     "scena_coada": loop._scena_coada.qsize() if loop else 0,
                     "scena_aruncate": loop._scena_aruncate if loop else 0,
                     **(loop.progres() if loop else {}),

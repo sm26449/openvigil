@@ -27,10 +27,10 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Verificare înainte de export:** dacă din interval lipsește ceva, un dialog arată golurile, protecția,
   segmentele recomprimate și pe cele fără amprentă, și oferă doar bucățile continue; la fel la ZIP-ul
   unui dosar. Manifestul și fișa probatorie spun din ce segment vine fiecare parte a clipului.
-- **Urmărire rapidă pe cameră** (fișa camerei): o cameră spre stradă e urmărită la 4–5 cadre pe secundă
-  (după câte camere sunt), cu chenare lărgite, ca mașinile rapide să fie numărate; celelalte camere
-  încetinesc puțin. Pe bancul de probă: 72 din 87 de verificări exacte la 4 cadre pe secundă, 78 la 5,
-  față de 52. Oprită implicit.
+- **Cadre pe secundă la urmărire, pe cameră** (fișa camerei): 2,5 (obișnuit), 5 sau 7,5, cu ritmul obținut
+  de fapt scris dedesubt. Peste 2,5, potrivirea se face și pe chenare lărgite, ca mașinile rapide să fie
+  numărate; celelalte camere încetinesc puțin. Pe bancul de probă: 72 din 87 de verificări exacte la
+  4 cadre reale pe secundă, față de 52 la ritmul obișnuit.
 - **Investigație pe interval comun:** la redarea mai multor camere, fiecare are banda ei de acoperire și
   toate merg pe același ceas. O cameră fără material spune până când lipsește și revine singură; adresa
   păstrează tot grupul. Din fișă, căutare sau hartă, „Înapoi” redeschide exact locul de unde ai plecat.

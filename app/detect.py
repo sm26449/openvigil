@@ -936,13 +936,26 @@ def auto_siren_on():
     return {int(k) for k, v in load_cfg().items() if v.get("auto_siren")}
 
 
+CADRE_S = (2.5, 5.0, 7.5)      # treptele de cadre/s la urmarire, multipli ai celei obisnuite (prima)
+
+
+def cadre_cerute(cfg):
+    """Pur: cadrele/s cerute pentru o camera, din configurarea ei (`rapida` = forma veche, 5/s)."""
+    try:
+        v = float(cfg.get("cadre_s") or (5.0 if cfg.get("rapida") else CADRE_S[0]))
+    except (TypeError, ValueError):
+        return CADRE_S[0]
+    return min(CADRE_S, key=lambda x: abs(x - v))
+
+
 def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=None, cadere=None,
-               scorer_fp=None, grup_parcare=None, rapida=None):
+               scorer_fp=None, grup_parcare=None, cadre_s=None):
     """None = neschimbat; conf_noapte / scena_noapte 0/False scot pragul respectiv de noapte
     (conf_noapte = YOLO pe cadru; scena_noapte = candidatii scenei trimisi pe Telegram).
     cadere = regula de cadere pe camera (pose + VLM + escaladare).
     scorer_fp = filtrul invatat din verdictele omului (detectie + urmarire; scorer_fp.py).
-    rapida = urmarire la ~5 cadre/s cu chenare largite, pentru masini rapide (ai_track.rapida)."""
+    cadre_s = cadrele pe secunda cerute la urmarire (una din CADRE_S); peste cele obisnuite,
+    potrivirea se face si pe chenare largite, pentru masini rapide."""
     cfg = load_cfg()
     entry = cfg.get(str(cam_id), {"on": False, "auto_siren": False})
     if on is not None:
@@ -953,8 +966,9 @@ def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=
         entry["cadere"] = bool(cadere)
     if scorer_fp is not None:
         entry["scorer_fp"] = bool(scorer_fp)
-    if rapida is not None:
-        entry["rapida"] = bool(rapida)
+    if cadre_s is not None:
+        entry.pop("rapida", None)             # forma dinainte (doar pornit / oprit)
+        entry["cadre_s"] = float(cadre_s)
     if grup_parcare is not None:          # camerele care vad aceleasi locuri (stationar._dublura)
         g = str(grup_parcare).strip()[:40]
         if g:
