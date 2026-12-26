@@ -1279,13 +1279,16 @@ body.no-admin #ph-fix, body.no-admin #quick-links { display: none !important; }
 .ad-row:hover { background: var(--surface); } .ad-row.on { background: var(--accent); color: var(--on-accent); }
 .ad-row .n { margin-left: auto; opacity: .8; } .ad-row .v { color: var(--ok-hi); } .ad-row.on .v { color: var(--on-accent); }
 .ad-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
-#ad-canvas { width: 100%; max-height: 62vh; background: var(--video-bg); border-radius: var(--r2); cursor: crosshair; touch-action: none; }
+#ad-canvas { display: block; max-width: 100%; background: var(--video-bg); border-radius: var(--r2); cursor: crosshair; touch-action: none; }
 .ad-foot { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .ad-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-xs); }
 .ad-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; background: var(--c); vertical-align: -1px; }
 .ad-legend span.on { outline: 1px solid var(--text); border-radius: 3px; padding: 0 3px; }
+.ad-boxes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.ad-boxes button { border-left: 4px solid var(--c); min-height: 36px; }
+.ad-boxes button.on { outline: 2px solid var(--text); }
 .ad-actions { margin-left: auto; display: flex; gap: 6px; }
-@media (max-width: 760px) { .ad-actions button, .ad-legend > * { min-height: 44px; } .ad-actions button { min-width: 44px; } .ad-bar .ad-keys { display: none; } }
+@media (max-width: 760px) { .ad-actions button, .ad-boxes button, .ad-legend > * { min-height: 44px; } .ad-actions button { min-width: 44px; } .ad-bar .ad-keys { display: none; } }
 @media (max-width: 800px) { .ad-body { flex-direction: column; } .ad-list { width: auto; max-height: 160px; } }
 /* bancul de proba (AI → Banc de proba): clipul cu liniile desenate peste el + formularul asteptarilor */
 .bc-video { position: relative; background: #000; border-radius: var(--r2); overflow: hidden; }

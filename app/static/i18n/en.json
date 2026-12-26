@@ -1,4 +1,6 @@
 {
+  "Șterge chenarul {n}: {ce}": "Delete box {n}: {ce}",
+  "Alege întâi chenarul: atinge-l pe imagine sau apasă ✕ în dreptul lui.": "Pick the box first: tap it on the image or press its ✕.",
   "{v} din {n} confirmate": "{v} of {n} confirmed",
   "Gata: toate cele {n} de cadre sunt confirmate.": "Done: all {n} frames are confirmed.",
   "set de probă: măsoară detecția": "test set: measures detection",

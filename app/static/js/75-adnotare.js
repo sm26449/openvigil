@@ -95,7 +95,18 @@ function adLegenda() {
   for (const el of document.querySelectorAll('#ad-legend span')) el.onclick = () => adSetClasa(+el.dataset.cls);
   adStare();
 }
+// cate un buton ✕ pentru fiecare chenar: se sterge si fara sa-l nimeresti pe imagine
+function adCipuri() {
+  const el = $('#ad-boxes'); if (!el) return;
+  const bs = adCur ? adCur.boxes : [];
+  el.innerHTML = html`${bs.map((b, i) => html`<button type="button" class="${i === adSel ? 'on' : ''}" style="--c:${clasaCuloare(b.cls)}" data-i="${i}" aria-label="${t('Șterge chenarul {n}: {ce}', { n: i + 1, ce: numeClasa(b.cls) })}">${i + 1}. ${numeClasa(b.cls)} ✕</button>`)}`;
+  for (const x of el.querySelectorAll('button')) {
+    x.onclick = () => { adSel = +x.dataset.i; adSterge(); };
+    x.onpointerenter = (e) => { if (e.pointerType === 'mouse' && !adDrag && adSel !== +x.dataset.i) { adSel = +x.dataset.i; for (const y of el.children) y.classList.toggle('on', y === x); adDeseneaza(); } };
+  }
+}
 function adStare() {
+  adCipuri();
   const b = $('#ad-confirm'); if (!b) return;
   b.textContent = adDirty ? t('Salvează') : t('Confirmă');
   b.title = adDirty ? t('Scrie etichetele modificate și marchează cadrul verificat (Enter)') : t('Etichetele sunt corecte: salvează și marchează verificat (Enter)');
@@ -131,7 +142,7 @@ function adDeseneaza() {
       g.fillStyle = '#fff';
       for (const [hx, hy] of [[x, y], [x + bw, y], [x, y + bh], [x + bw, y + bh]]) g.fillRect(hx - 4, hy - 4, 8, 8);
     }
-    const txt = numeClasa(b.cls) + (b.conf !== undefined ? ` ${Math.round(b.conf * 100)}%` : '');
+    const txt = (i + 1) + '. ' + numeClasa(b.cls) + (b.conf !== undefined ? ` ${Math.round(b.conf * 100)}%` : '');
     g.font = '12px sans-serif'; const tw = g.measureText(txt).width + 8;
     g.fillStyle = clasaCuloare(b.cls); g.fillRect(x, Math.max(0, y - 16), tw, 16);
     g.fillStyle = '#000'; g.fillText(txt, x + 4, Math.max(12, y - 4));
@@ -158,6 +169,12 @@ function adLoveste(p) {
     for (const k in colturi) if (Math.abs(px - colturi[k][0]) <= MANER && Math.abs(py - colturi[k][1]) <= MANER) return { i, colt: k };
     if (px >= x && px <= x2 && py >= y && py <= y2) return { i, colt: null };
   }
+  // langa chenar (cele mici se nimeresc greu) sau pe eticheta de deasupra lui
+  for (const i of ordine) {
+    const b = adCur.boxes[i], x = (b.cx - b.w / 2) * cv.width, y = (b.cy - b.h / 2) * cv.height;
+    if (px >= x - MANER && px <= x + Math.max(b.w * cv.width + MANER, 60) && py >= y - 16 && py <= Math.max(y, 16)) return { i, colt: null };
+    if (px >= x - MANER && px <= x + b.w * cv.width + MANER && py >= y - MANER && py <= y + b.h * cv.height + MANER) return { i, colt: null };
+  }
   return null;
 }
 function adAplicaDrag(p) {
@@ -181,6 +198,7 @@ function adWireCanvas() {
   cv.onpointerdown = (e) => {
     if (!adCur) return;
     e.preventDefault(); cv.setPointerCapture?.(e.pointerId);
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();   // altfel Delete ramane la lista sau bifa atinsa inainte
     const p = adPos(e), hit = adLoveste(p);
     if (hit) {
       adSel = hit.i; adClasa = adCur.boxes[hit.i].cls;
@@ -212,7 +230,9 @@ function adWireCanvas() {
   cv.onpointercancel = () => { adDrag = null; adTemp = null; adDeseneaza(); };
 }
 function adSterge() {
-  if (!adCur || adSel < 0) return;
+  if (!adCur || !adCur.boxes.length) return;
+  if (adSel < 0 && adCur.boxes.length === 1) adSel = 0;
+  if (adSel < 0) { $('#ad-msg').textContent = t('Alege întâi chenarul: atinge-l pe imagine sau apasă ✕ în dreptul lui.'); return; }
   adPush(); adCur.boxes.splice(adSel, 1); adSel = -1; adDirty = true; adLegenda(); adDeseneaza();
 }
 function adAnuleaza() {
@@ -278,7 +298,9 @@ window.addEventListener('resize', () => { if (!$('#aipane-adnot').classList.cont
 document.addEventListener('keydown', (e) => {
   if ($('#aipane-adnot').classList.contains('hidden') || $('#ai').classList.contains('hidden')) return;
   if (document.querySelector('dialog[open]')) return;   // un modal nativ e deasupra — nu confirmam cadrul din fundal (audit A4)
-  if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  const el = document.activeElement, bifa = el.type === 'checkbox', del = e.key === 'Delete' || e.key === 'Backspace';
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !(del && (bifa || el.tagName === 'SELECT'))) return;
+  if (e.key === 'Enter' && el.tagName === 'BUTTON') return;   // Enter pe un buton il apasa pe el
   if (e.key === 'ArrowRight') { adDeschide(adIdx + 1); e.preventDefault(); }
   else if (e.key === 'ArrowLeft') { adDeschide(adIdx - 1); e.preventDefault(); }
   else if (e.key === 'Enter') { adConfirma(); e.preventDefault(); }

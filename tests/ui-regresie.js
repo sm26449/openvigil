@@ -1055,8 +1055,10 @@ async function scenSD(browser) {
     const app = await openApp(browser, { ...opt, api: {
       '/api/adnotare': ({ url }) => { cereri.push(String(url)); return { cadre: [{ fn, split: 'proba', n: -1, verificat: false }], total: 1, verificate: 0, nesigure: 0, clase: ['person', 'car'], proba: { total: 3, facute: 2 } }; },
       ['/api/adnotare/cadru/proba/' + fn]: ({ method, body }) => { if (method === 'POST') { salvate.push(typeof body === 'string' ? JSON.parse(body) : body); return { ok: true, n: 0 }; }
-        return { fn, split: 'proba', w: 640, h: 360, boxes: [{ cls: 0, cx: .5, cy: .5, w: .4, h: .6 }], clase: ['person', 'car'] }; } } });
+        return { fn, split: 'proba', w: 512, h: 512, boxes: [{ cls: 0, cx: .3, cy: .5, w: .2, h: .4 }, { cls: 1, cx: .7, cy: .5, w: .02, h: .03 }, { cls: 0, cx: .5, cy: .8, w: .1, h: .1 }], clase: ['person', 'car'] }; } } });
     const { page } = app;
+    const poza = require('fs').readFileSync(require('path').join(__dirname, '../app/static/icon-512.png'));
+    await page.route('**/api/adnotare/img/**', (r) => r.fulfill({ contentType: 'image/png', body: poza }));
     try {
       await page.evaluate(() => { location.hash = '#ai/adnot'; });
       await page.waitForSelector('#ad-split', { state: 'visible', timeout: 6000 });
@@ -1065,10 +1067,18 @@ async function scenSD(browser) {
       const lat = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       (!inainte && lat <= 0) ? ok(`${nume}: se deschide pe setul neterminat, cu cat mai e, fara sa iasa din ecran`) : bad('SD ' + nume, JSON.stringify([inainte, lat]));
       await page.locator('#ad-canvas').scrollIntoViewIfNeeded();
-      const b = await page.locator('#ad-canvas').boundingBox();
-      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
-      await page.click('#ad-sterge'); await page.click('#ad-confirm'); await page.waitForTimeout(300);
-      (salvate.length === 1 && salvate[0].boxes.length === 0 && /Gata: toate cele 3/.test(await page.textContent('#ad-count'))) ? ok(`${nume}: un chenar gresit se sterge din buton, cadrul gol se confirma`) : bad('SD ' + nume, JSON.stringify(salvate));
+      const cate = () => page.locator('#ad-boxes button').count();
+      const b = await page.locator('#ad-canvas').boundingBox(), n0 = await cate();
+      await page.focus('#ad-split');                                   // Delete mergea doar daca nu atinsesei lista de sus
+      await page.mouse.click(b.x + b.width * .3, b.y + b.height * .5); await page.keyboard.press('Delete');
+      const n1 = await cate();
+      await page.locator('#ad-boxes button').first().click();          // ✕ din dreptul chenarului mic
+      const n2 = await cate();
+      await page.click('#ad-sterge');                                  // a ramas unul singur: butonul il stie
+      const n3 = await cate();
+      (Math.abs(b.width - b.height) < 2 && '3210' === [n0, n1, n2, n3].join('')) ? ok(`${nume}: chenarele se sterg cu Delete, cu ✕ si din buton`) : bad('SD ' + nume, JSON.stringify([n0, n1, n2, n3, b]));
+      await page.click('#ad-confirm'); await page.waitForTimeout(300);
+      (salvate.length === 1 && salvate[0].boxes.length === 0 && /Gata: toate cele 3/.test(await page.textContent('#ad-count'))) ? ok(`${nume}: cadrul ramas gol se confirma`) : bad('SD ' + nume, JSON.stringify(salvate));
       if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'sd-' + nume + '.png' });
     } catch (e) { bad('SD ' + nume, e.message); }
     await app.close();
