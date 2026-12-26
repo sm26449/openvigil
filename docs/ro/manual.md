@@ -140,6 +140,12 @@ PostgreSQL (tabelul `probe`, `app/probe.py`, API `/api/probe`); operatorul doar 
 lui. Retentia (`app/record.py`) citeste protectiile active o data pe tura; daca baza nu
 raspunde, amana curatarea o ora in loc sa riste o proba.
 
+**Simularea retentiei** (`app/simulare_retentie.py`, `GET /api/retention/simulare`, doar admin): in
+Setari → Inregistrare, *Simulează curățarea* arata pe fiecare camera ce ar ramane, s-ar muta in arhiva si
+s-ar sterge la urmatoarea curatare cu valorile din formular, plus ce s-ar sterge doar din cauza
+schimbarii. Foloseste aceleasi functii de decizie ca stergerea reala. La salvare, daca se pierde ceva in
+plus, se cere confirmarea; la fel pentru termenul propriu al unei camere si trecerea pe „la mișcare”.
+
 ### Tabul "Alarme" (snapshot-uri + clipuri)
 La fiecare detectie YOLO (cu chenarele desenate) si la fiecare alarma de camera (miscare,
 intruziune etc.) se salveaza o poza in `data/snapshots/YYYY-MM-DD/` (cooldown 60s per

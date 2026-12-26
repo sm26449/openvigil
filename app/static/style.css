@@ -1028,6 +1028,8 @@ body.panel-open #cams { margin-right: 420px; }
 .sp-bar u { display: block; height: 100%; background: var(--accent); }
 .sp-fix { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r1);
   padding: var(--s3); margin: var(--s3) 0; display: grid; gap: var(--s2); }
+#ret-sim-rez { margin-top: var(--s2); font-size: var(--fs-sm); } #ret-sim-rez:empty { display: none; }
+.sim-derul { overflow-x: auto; } .sim-derul td:not(:first-child) { white-space: nowrap; }
 .sp-det { margin-top: var(--s3); }
 .sp-det summary { cursor: pointer; font-size: var(--fs-sm); color: var(--text-2); }
 .sp-tab { width: 100%; border-collapse: collapse; margin-top: var(--s2); font-size: var(--fs-sm); }

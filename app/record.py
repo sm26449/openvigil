@@ -11,6 +11,7 @@ Supervizare cu restart, retentie dupa zile + garda de spatiu liber.
 Playback-ul/exportul folosesc concat demuxer (lista de fisiere + inpoint pentru pornire
 exacta in interiorul unui segment).
 """
+import bisect
 import calendar
 import collections
 import concurrent.futures
@@ -649,6 +650,55 @@ def cadru_jpeg(cam_id, ts, timeout=20):
     return r.stdout if r.returncode == 0 and r.stdout else None
 
 
+# Deciziile retentiei, pe segment. Aceleasi functii le folosesc curatarea reala (mai jos) si simularea
+# din Setari (simulare_retentie.py): ce arata simularea e ce se va intampla.
+def are_eveniment(ev, ts, now, zile_poze=None):
+    """True/False = segmentul atinge un eveniment din `ev` (epoch-uri sortate, +/- MOTION_PAD);
+    None = pozele zilei au expirat, deci nu mai stim — si nu il socotim gol."""
+    a, b = ts - MOTION_PAD, ts + SEGMENT + MOTION_PAD
+    i = bisect.bisect_left(ev, a)
+    if i < len(ev) and ev[i] <= b:
+        return True
+    return None if zile_poze and now - ts > zile_poze * 86400 else False
+
+
+def soarta(varsta, days, ev_days, eveniment, protejat, arhiva):
+    """"pastreaza" / "muta" (in arhiva) / "sterge" pentru un segment de pe discul principal."""
+    if protejat:                      # proba: niciodata stearsa; cu arhiva, se muta la termen
+        return "muta" if arhiva and varsta > days * 86400 else "pastreaza"
+    if eveniment is not False:        # si „nu stim” e tratat ca eveniment
+        if arhiva and varsta > days * 86400:
+            return "muta"
+        return "sterge" if varsta > ev_days * 86400 else "pastreaza"
+    return "sterge" if varsta > days * 86400 else "pastreaza"
+
+
+def soarta_arhiva(varsta, zile):
+    return "sterge" if varsta > zile * 86400 else "pastreaza"
+
+
+def de_sters_la_miscare(files, ev, now, protejat=None, zile_poze=None):
+    """Segmentele pe care curatarea „la miscare” le-ar sterge acum, sau None cand detectia pare
+    picata (niciun eveniment de peste 3 h desi inregistram): atunci nu se sterge nimic."""
+    import probe
+    if not files or not ev:
+        return []
+    if files[-1][0] - ev[-1] > 3 * 3600:
+        return None
+    fereastra = min(MOTION_FEREASTRA, zile_poze * 86400) if zile_poze else MOTION_FEREASTRA
+    out = []
+    for f in files[:-1]:              # ultimul = segmentul care se scrie acum
+        t = f[0]
+        if now - t > fereastra:       # judecat deja cand era recent; de aici decide retentia
+            continue
+        if now - t < SEGMENT * 2:     # prea proaspat: evenimentele pot inca sa apara
+            continue
+        if probe.acopera(protejat, t, t + SEGMENT) or are_eveniment(ev, t, now):
+            continue
+        out.append(f)
+    return out
+
+
 def _prune_arhiva(now=None, prot=None):
     """Retentia nivelului de arhiva: `arhiva_zile` dupa inregistrare, plus garda de spatiu
     `arhiva_min_free_gb` (cele mai vechi primele). Intoarce cate a sters. `prot` = protectiile
@@ -673,7 +723,7 @@ def _prune_arhiva(now=None, prot=None):
         for t, p, fn in _listeaza(ad, cid):
             if probe.acopera(pr, t, t + SEGMENT):
                 continue  # proba: nu se sterge nici din arhiva, nici de garda de spatiu
-            if now - t > zile * 86400:
+            if soarta_arhiva(now - t, zile) == "sterge":
                 try:
                     os.remove(p)
                     sterse += 1
@@ -777,35 +827,17 @@ def prune_motion(cam_id, event_times, protejat=None):
     event_times = epoch-uri ale evenimentelor camerei, citite pe cel putin MOTION_FEREASTRA.
     Segmentul in curs si cele mai vechi decat fereastra nu se ating.
     `protejat` = intervale (ts, ts_end) marcate ca proba: segmentele care le ating raman."""
-    import probe
     files = _files(cam_id, arhiva=False)
-    if not files or not event_times:
-        return 0
-    ev = sorted(event_times)
-    now = time.time()
+    sel = de_sters_la_miscare(files, sorted(event_times or []), time.time(), protejat, _zile_poze())
     # SIGURANTA: daca nu am primit NICIUN eveniment in ultimele ore desi inregistram,
     # inseamna ca detectia e picata (camera nereachable, ISAPI blocat, watcher mort) —
     # in acest caz NU stergem nimic, altfel am rade inregistrarile fara sa stim.
-    newest_seg = files[-1][0]
-    if newest_seg - max(ev) > 3 * 3600:
+    if sel is None:
         logare.info(f"[record] cam{cam_id}: fara evenimente de peste 3h — nu sterg nimic "
               f"(verifica detectia pe camera)")
         return 0
     removed = 0
-    import bisect
-    zp = _zile_poze()
-    fereastra = min(MOTION_FEREASTRA, zp * 86400) if zp else MOTION_FEREASTRA
-    for t, p, _ in files[:-1]:  # ultimul = segmentul care se scrie acum
-        if now - t > fereastra:
-            continue  # judecat deja cand era recent; de aici decide retentia
-        if now - t < SEGMENT * 2:
-            continue  # prea proaspat: evenimentele pot inca sa apara
-        if probe.acopera(protejat, t, t + SEGMENT):
-            continue  # proba -> se pastreaza, indiferent de miscare
-        a, b = t - MOTION_PAD, t + SEGMENT + MOTION_PAD
-        i = bisect.bisect_left(ev, a)
-        if i < len(ev) and ev[i] <= b:
-            continue  # atinge un eveniment -> se pastreaza
+    for _, p, _ in sel:
         try:
             os.remove(p)
             removed += 1
@@ -814,12 +846,11 @@ def prune_motion(cam_id, event_times, protejat=None):
     return removed
 
 
-def _cam_retention(cam_id):
+def _cam_retention(cam_id, setari=None):
     """Zilele de pastrare pentru o camera: setarea globala, cu posibilitate de exceptie
-    per camera (campul "retention" din registru)."""
+    per camera (campul "retention" din registru). `setari` = valori globale propuse (simulare)."""
     import settings
-    days = settings.get("retention_days")
-    ev_days = settings.get("retention_event_days")
+    days, ev_days = ((setari or {}).get(k) or settings.get(k) for k in ("retention_days", "retention_event_days"))
     try:
         with open(os.path.join(ROOT, "data", "cameras.json")) as f:
             for c in json.load(f):
@@ -905,7 +936,6 @@ def _arhiveaza(cid, t, p, fn):
 
 
 def _prune_body():
-    import bisect
     import settings
     import probe
     now = time.time()
@@ -937,34 +967,25 @@ def _prune_body():
             # proba: niciodata stearsa, niciodata data garzii de spatiu. Daca exista arhiva
             # si a depasit retentia primara, o mutam acolo (ramane accesibila + verificata la
             # hash, elibereaza primarul); altfel ramane pe primar, in afara buchetelor keep_*.
-            if probe.acopera(pr, ts, ts + SEGMENT):
-                if archive_dir() and now - ts > days * 86400:
-                    if _arhiveaza(cid, ts, p, fn):
-                        arhivate += 1
-                continue
-            a, b = ts - MOTION_PAD, ts + SEGMENT + MOTION_PAD
-            i = bisect.bisect_left(ev, a)
-            has_event = i < len(ev) and ev[i] <= b
-            if zp and now - ts > zp * 86400:
-                has_event = True         # pozele au expirat: nu stim, deci nu il socotim gol
+            protejat = probe.acopera(pr, ts, ts + SEGMENT)
+            has_event = are_eveniment(ev, ts, now, zp)
             # cu nivel de arhiva, segmentele cu evenimente parasesc primarul dupa
             # `retention_days` (ca cele goale) — dar se MUTA, nu se sterg; traiesc acolo
             # `arhiva_zile`. Fara arhiva: ca inainte, ev_days pe primar.
-            if has_event and archive_dir() and now - ts > days * 86400:
+            ce = soarta(now - ts, days, ev_days, has_event, protejat, bool(archive_dir()))
+            if ce == "muta":
                 if _arhiveaza(cid, ts, p, fn):
                     arhivate += 1
-                else:                    # ramane pe primar pana merge arhiva (sau garda de spatiu)
+                elif not protejat:       # ramane pe primar pana merge arhiva (sau garda de spatiu)
                     nearhivate += 1
                     keep_ev.append((ts, p))
-                continue
-            limit = (ev_days if has_event else days) * 86400
-            if now - ts > limit:
+            elif ce == "sterge":
                 try:
                     os.remove(p)
                 except OSError:
                     pass
-            else:
-                (keep_ev if has_event else keep_plain).append((ts, p))
+            elif not protejat:
+                (keep_plain if has_event is False else keep_ev).append((ts, p))
     if arhivate:
         logare.info(f"[record] {arhivate} segmente mutate in arhiva")
     if nearhivate:

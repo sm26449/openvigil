@@ -31,6 +31,7 @@ corecturile din 2.0.16 le-au rezolvat — ca să rămână rezolvate la fiecare 
 | TE | triajul la eroare: „indisponibil”, nu „Liniște”; alarma doar la critice noi |
 | RD | redarea: camera nouă golește contextul, eroarea nu e „Nicio probă”, viteza reală e spusă |
 | VX | exportul: direct când materialul e complet; cu goluri arată ce lipsește și dă bucățile continue |
+| SR | simularea retenției; salvarea întreabă doar când ar șterge ceva în plus |
 | LV | Live nu reconstruiește grila la filtrare; harta fără plan; selectorul de subfile |
 | UG | rezumatul „Cât ai lipsit” și glisarea în triaj |
 | NV, W | legăturile pe roluri, Înapoi, „Următorul” din fișă; criticul din afara paginii |

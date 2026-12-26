@@ -299,6 +299,28 @@ def api_retention():
                                 "arhiva_min_free_gb")}})
 
 
+@bp.route("/api/retention/simulare")
+def api_retention_simulare():
+    """Ce ar face urmatoarea curatare cu setarile din query (cele lipsa = cele salvate), fara sa atinga
+    nimic. cam=&cam_record=&cam_days=&cam_event_days= -> schimbarea propusa pe o singura camera."""
+    import simulare_retentie as sim
+    a, propus, camera = request.args, {}, None
+    try:
+        for k in sim.GLOBALE:
+            if k in a:
+                propus[k] = a[k].strip() if k == "arhiva_dir" else max(0 if "free" in k else 1, int(a[k]))
+        if a.get("cam"):
+            camera = {"id": int(a["cam"]), "record": a.get("cam_record") or None,
+                      "days": int(a.get("cam_days") or 0), "event_days": int(a.get("cam_event_days") or 0)}
+    except ValueError:
+        return jsonify({"error": t("valori invalide")}), 400
+    try:
+        return jsonify(sim.simuleaza(propus, camera))
+    except Exception as e:
+        logare.info(f"[retentie] simulare: {str(e)[:120]}")
+        return jsonify({"error": t("nu pot citi probele sau evenimentele; nici curățarea nu șterge nimic până nu se pot citi")}), 503
+
+
 @bp.route("/api/noise/export.csv")
 def api_noise_csv():
     """Orele masurate, ca CSV — pentru cine vrea sa le rasuceasca in altceva."""

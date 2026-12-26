@@ -30,7 +30,7 @@ DOMENII = [
      "gen_go2rtc stream_proxy camctl drivers onvif discover masca routes_cameras audio_level noise_stats",
      "10-live 15-flux 20-hd 50-camere"),
     ("Înregistrare, redare, probe, date",
-     "record_main record continuity lant reencode probe routes_probe marcaje routes_marcaje verificare verificare_export "
+     "record_main record continuity lant reencode probe routes_probe marcaje routes_marcaje verificare verificare_export simulare_retentie "
      "routes_media routes_date backup backup_nocturn",
      "30-redare 45-fisa 47-verifica-export"),
     ("Evenimente, reguli, notificări",
@@ -58,7 +58,7 @@ DOMENII = [
      "24-harta-metrica 25-harta 26-harta-calibrare 27-harta-limita"),
     ("Setări (interfață)",
      "",
-     "60-setari"),
+     "60-setari 62-simulare-retentie"),
 ]
 
 # Ce caută des cine intră prima dată în cod și NU e unde s-ar aștepta. Căile din `…` sunt verificate.

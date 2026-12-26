@@ -93,6 +93,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/routes_marcaje.py` | Blueprint: marcaje (bookmarks) pe inregistrari. |
 | `app/verificare.py` | Verificarea publica a probelor: un fisier exportat (sau un hash) -> „e al nostru si neatins?”. |
 | `app/verificare_export.py` | Verificarea dinaintea unui export: ce material exista in interval, din ce segmente vine si in ce stare sunt. |
+| `app/simulare_retentie.py` | Simularea retentiei: ce ar ramane, ce s-ar muta si ce s-ar sterge la urmatoarea curatare, cu alte setari. |
 | `app/routes_media.py` | Blueprint: media — clip/boxes, thumb, snapshots, recordings, play, export. |
 | `app/routes_date.py` | Blueprint: date care supravietuiesc — lantul de custodie al segmentelor si copia nocturna criptata. |
 | `app/backup.py` | Salvarea si refacerea configuratiei. |
@@ -221,3 +222,4 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | Fișier | Rol |
 |---|---|
 | `app/static/js/60-setari.js` | Setari: incarcare/salvare, semantic, card-tabs, MQTT, utilizatori, Contul meu, automatizari, continuitate, backup |
+| `app/static/js/62-simulare-retentie.js` | Simularea retentiei: ce s-ar sterge la urmatoarea curatare, inainte de a salva alte termene |

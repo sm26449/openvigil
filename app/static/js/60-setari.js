@@ -9,6 +9,7 @@ import { loadCameras, post } from './10-live.js';
 import { hdGoLive } from './20-hd.js';
 import { AL_ICO } from './40-evenimente.js';
 import { SOUND_RO } from './50-camere.js';
+import { arataSimularea, confirmaRetentia, doarRetentia, retentiaDifera } from './62-simulare-retentie.js';
 /* ---------- tabul Setari ---------- */
 const SET_LABELS = ['person', 'dog', 'cat', 'bird', 'chicken', 'pigeon',
                     'horse', 'sheep', 'cow', 'bear',
@@ -1322,6 +1323,14 @@ window.addEventListener('beforeunload', (e) => {
 $('#s-save').onclick = async () => {
   const payload = settingsBody();
   const trimis = JSON.stringify(payload);   // ce TRIMITEM acum, nu ce e in formular dupa await
+  if (savedSnapshot && retentiaDifera(JSON.parse(savedSnapshot), payload)) {
+    const b = $('#s-save');
+    b.disabled = true;
+    flash('#s-msg-save', t('Verific ce s-ar șterge…'));
+    const da = await confirmaRetentia(doarRetentia(payload));
+    b.disabled = false;
+    if (!da) { flash('#s-msg-save', t('Nesalvat')); return; }
+  }
   const d = await post('/api/settings', payload);
   if (d && !d.error) {
     // Reper = payloadul confirmat, nu formularul curent: o editare facuta in timpul salvarii
@@ -1331,6 +1340,7 @@ $('#s-save').onclick = async () => {
     flash('#s-msg-save', t('Salvat'));
   } else flash('#s-msg-save', t('Eroare la salvare'), true);
 };
+$('#ret-sim').onclick = () => arataSimularea(settingsBody(), $('#ret-sim-rez'), $('#ret-sim'));
 $('#s-revert').onclick = () => { loadSettings(true); };   // „Renunta": reincarca intentionat, peste draft
 for (const btn of document.querySelectorAll('.s-test')) {
   btn.onclick = async () => {

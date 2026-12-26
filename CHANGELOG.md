@@ -27,6 +27,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Verificare înainte de export:** dacă din interval lipsește ceva, un dialog arată golurile, protecția,
   segmentele recomprimate și pe cele fără amprentă, și oferă doar bucățile continue; la fel la ZIP-ul
   unui dosar. Manifestul și fișa probatorie spun din ce segment vine fiecare parte a clipului.
+- **Simularea retenției:** Setări → Înregistrare arată, pe camere, ce ar rămâne, s-ar muta și s-ar
+  șterge cu valorile din formular. Salvarea întreabă doar când schimbarea ar șterge ceva în plus, la
+  fel și termenul propriu al unei camere sau trecerea ei pe „la mișcare”.
 - **Starea copiei de siguranță** spune acum și „nicio copie după termen” sau „directorul nu e
   disponibil”, nu doar „veche” (alertă și metrica `backup_state`).
 - **Căderi:** alerta spune dacă verificarea AI a confirmat, nu a fost disponibilă sau e dezactivată.

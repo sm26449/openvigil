@@ -141,6 +141,12 @@ the operator only on their own cameras. Retention (`app/record.py`) reads the ac
 protections once per pass; if the database is unavailable it defers cleanup for an hour
 rather than risk an evidence range.
 
+**Retention simulation** (`app/simulare_retentie.py`, `GET /api/retention/simulare`, admin only): in
+Settings → Recording, *Simulate cleanup* shows for every camera what would stay, move to the archive and be
+deleted at the next cleanup with the values in the form, plus what would be deleted only because of the
+change. It uses the same decision functions as the real deletion. Saving asks for confirmation when
+something extra would be lost; so do a camera's own retention and switching it to motion mode.
+
 ### The "Alarms" tab (snapshots + clips)
 On every YOLO detection (with the boxes drawn) and every camera alarm (motion,
 intrusion, etc.) a photo is saved in `data/snapshots/YYYY-MM-DD/` (60 s cooldown per

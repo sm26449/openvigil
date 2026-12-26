@@ -11,6 +11,7 @@ import { openHD } from './20-hd.js';
 import { buildPbCams } from './30-redare.js';
 import { storageData } from './40-evenimente.js';
 import { flash } from './60-setari.js';
+import { confirmaRetentia } from './62-simulare-retentie.js';
 import { regulaDin } from './70-ai.js';
 /* ---------- adaugare camera ---------- */
 const addOv = $('#addcam-overlay'), addForm = $('#addcam-form'), addMsg = $('#addcam-msg');
@@ -669,6 +670,10 @@ function openCamPanel(c) {
   }
   sel.value = c.record || 'continuous';
   sel.onchange = async () => {
+    // „la miscare” sterge in cateva minute segmentele fara evenimente din ultimele zile
+    if (sel.value === 'motion' && !await confirmaRetentia({ cam: c.id, cam_record: 'motion', cam_days: rd.value || 0, cam_event_days: re.value || 0 })) {
+      sel.value = c.record || 'continuous'; return;
+    }
     const d = await post(`/api/cam/${c.id}/config`, { record: sel.value });
     if (d && !d.error) { c.record = sel.value; buildCamsTable(); flashP(t('Salvat')); }
   };
@@ -684,6 +689,9 @@ function openCamPanel(c) {
     const r = {};
     if (rd.value) r.days = +rd.value;
     if (re.value) r.event_days = +re.value;
+    if (!await confirmaRetentia({ cam: c.id, cam_days: r.days || 0, cam_event_days: r.event_days || 0 })) {
+      rd.value = (c.retention || {}).days || ''; re.value = (c.retention || {}).event_days || ''; return;
+    }
     const d = await post(`/api/cam/${c.id}/config`,
       { retention: Object.keys(r).length ? r : null });
     if (d && !d.error) { c.retention = Object.keys(r).length ? r : null; flashP(t('Salvat')); }

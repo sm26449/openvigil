@@ -789,7 +789,7 @@ async function scenVX(browser) {
       const ax = await page.evaluate(async () => (await window.axe.run('#vexp', { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.map((x) => x.id + ' ' + x.nodes[0].target));
       const lat = await page.evaluate(() => { const b = document.querySelector('#vexp').getBoundingClientRect(), c = document.querySelector('#vexp-body'); return b.left >= 0 && b.right <= innerWidth && c.scrollWidth <= c.clientWidth + 1; });
       (!ax.length && lat) ? ok(`${nume}: dialogul e accesibil si incape`) : bad('VX ' + nume, JSON.stringify([ax, lat]));
-      if (process.env.VX_POZA) await page.screenshot({ path: process.env.VX_POZA + nume + '.png' });
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'vx-' + nume + '.png' });
       await page.click('#vexp .vx-prim');
       (await asteapta(2) === 2 && /start=20260101T100500Z/.test(cereri[1]) && /end=20260101T100200Z/.test(cereri[0]))
         ? ok(`${nume}: „toate bucatile” cere cele doua intervale continue`) : bad('VX ' + nume, JSON.stringify(cereri));
@@ -808,6 +808,47 @@ async function scenVX(browser) {
       await page.click('#vexp .vx-prim');
       (await asteapta(1) === 1 && cereri[0] === 'caz?bucati=1') ? ok(`${nume}: dosarul cu goluri iese pe bucati continue`) : bad('VX ' + nume, JSON.stringify(cereri));
       app.errors.length ? bad('VX ' + nume, app.errors.slice(0, 2).join(' | ')) : ok(`${nume}: fara erori de consola`);
+    } finally { await app.close(); }
+  }
+}
+
+// ---- SR: simularea retentiei si confirmarea dinaintea salvarii ----
+async function scenSR(browser) {
+  console.log('\n== SR. Retentia: simularea arata ce s-ar sterge; salvarea intreaba doar cand sterge ceva in plus ==');
+  const x = (n, gb) => ({ n, gb });
+  const rez = (n) => { const c = { pastreaza: x(900, 1200), muta: x(3, 1), sterge: x(n, n / 5), sterge_evenimente: x(0, 0), sterge_spatiu: x(0, 0) };
+    return { acum: { total: c, camere: [] }, nou: { total: c, arhiva_lipsa: false, camere: [{ id: 1, ...c, protejate: 2, nesigure: 0, detectie_tacuta: false }] },
+      in_plus: { n, gb: n / 5, evenimente: n ? 4 : 0, camere: n ? [{ id: 1, n, gb: n / 5, evenimente: 4 }] : [] } }; };
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const cereri = [];
+    const app = await openApp(browser, { ...opt, api: { '/api/retention/simulare': ({ url }) => { const z = +url.searchParams.get('retention_days'); cereri.push(z); return rez(z < 14 ? 50 : 0); } } });
+    const { page, calls } = app;
+    const pune = (z) => page.$eval('#ret-days', (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }, z);
+    const salvari = () => calls.filter((c) => c.path === '/api/settings' && c.method === 'POST').length;
+    let mesaj = null, raspuns = false;
+    page.on('dialog', (d) => { mesaj = d.message(); raspuns ? d.accept() : d.dismiss(); });
+    try {
+      await page.evaluate(() => { location.hash = '#set/inreg'; });
+      await waitEnabled(page, '#s-save', false, 6000);
+      await page.waitForFunction(() => document.querySelector('#ret-days').value === '14', null, { timeout: 6000 });
+      await page.waitForTimeout(300);
+      await pune('7');
+      await page.click('#ret-sim');
+      await page.waitForSelector('#ret-sim-rez table', { timeout: 4000 });
+      const s = await page.evaluate(() => ({ txt: document.querySelector('#ret-sim-rez').textContent, lat: document.documentElement.scrollWidth <= innerWidth + 1 }));
+      (/în plus: 50 segmente, 10 GB/.test(s.txt) && /2 protejate/.test(s.txt) && s.lat && !salvari()) ? ok(`${nume}: simularea arata diferenta, fara salvare`) : bad('SR ' + nume, JSON.stringify(s).slice(0, 300));
+      await page.evaluate(() => document.querySelector('#s-save').click());
+      await page.waitForFunction(() => /Nesalvat/.test(document.querySelector('#s-msg-save').textContent), null, { timeout: 4000 });
+      (/50 segmente/.test(mesaj) && !salvari()) ? ok(`${nume}: refuzul opreste salvarea`) : bad('SR ' + nume, `${mesaj} / ${salvari()}`);
+      raspuns = true;
+      await page.evaluate(() => document.querySelector('#s-save').click());
+      const c = await waitForCall(calls, '/api/settings', 'POST', 4000);
+      c && c.body.retention_days === 7 ? ok(`${nume}: dupa confirmare se salveaza`) : bad('SR ' + nume, 'fara salvare');
+      mesaj = null; await page.waitForTimeout(200); await pune('30');
+      await page.evaluate(() => document.querySelector('#s-save').click());
+      for (let i = 0; i < 30 && salvari() < 2; i++) await page.waitForTimeout(100);
+      (salvari() === 2 && !mesaj) ? ok(`${nume}: marirea termenului se salveaza fara intrebare`) : bad('SR ' + nume, `${salvari()} ${mesaj}`);
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'sr-' + nume + '.png' });
     } finally { await app.close(); }
   }
 }
@@ -1076,7 +1117,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenVX, scenLV, scenTE, scenW, scenNV, scenUG, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenVX, scenSR, scenLV, scenTE, scenW, scenNV, scenUG, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }
