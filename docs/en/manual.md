@@ -285,7 +285,7 @@ Logic in `app/static/js/15-flux.js`, the category in `routes_analytics._flux_cat
 
 **Fast tracking** (camera card → the "Fast tracking" button, off by default): for a camera facing the street. At
 the usual rate (~2.5 frames per second) a fast car moves too far between frames and is not counted. With it on,
-the camera gets ~5 frames per second and a wider match; the other cameras keep their rate. It applies on the
+the camera gets 4-5 frames per second (depending on how many cameras there are) and a wider match; the others slow down slightly. It applies on the
 fly. It uses more of the graphics card, so turn it on only where cars pass.
 
 **Several cameras on a common interval** (`js/31-investigatie.js`): with *+ cameras*, a coverage band per

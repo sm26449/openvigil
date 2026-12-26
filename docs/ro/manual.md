@@ -285,7 +285,7 @@ Logica in `app/static/js/15-flux.js`, categoria in `routes_analytics._flux_categ
 
 **Urmarire rapida** (fisa camerei → butonul „Urmărire rapidă”, oprit implicit): pentru o camera spre strada.
 O masina rapida se muta prea mult intre doua cadre la ritmul obisnuit (~2,5 pe secunda) si nu e numarata. Cu
-butonul pornit camera primeste ~5 cadre pe secunda si o potrivire mai larga; celelalte isi pastreaza ritmul.
+butonul pornit camera primeste 4-5 cadre pe secunda (dupa cate camere sunt) si o potrivire mai larga; celelalte incetinesc putin.
 Se aplica din mers. Foloseste mai mult placa video, deci porneste-o doar unde trec masini.
 
 **Mai multe camere pe un interval comun** (`js/31-investigatie.js`): cu *+ camere*, sub linia de timp apare
