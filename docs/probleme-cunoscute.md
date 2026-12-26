@@ -198,8 +198,12 @@ din `.env`. Valorile pentru 32 GB sunt în `.env.example`. Un plafon pe bază sa
 strică mai mult decât apără: numără și cache-ul de fișiere, deci baza își pierde vectorii din memorie
 (semn: `max` care tot crește în `memory.events` al containerului, cu memoria proprie mică).
 
-**Rămas deschis.** Urmărirea a 18 camere ține placa ocupată ~300 ms din fiecare tură de 400: rezerva
-de cadență e mică indiferent de procesor. Mai multe camere cer fie un model mai rapid (TensorRT FP16),
+**Forme de imagine amestecate și mereu noi.** Placa plătea ~1 s la fiecare mărime de decupaj văzută prima
+oară, iar camerele 4:3 și 16:9 dintr-un lot se completau toate la pătrat. *Reparat în 2.3.0:* formă fixă
+pe decupaje și câte un lot pe formă (18 camere: 244 → 169 ms). Semn, la o versiune veche: Stare → AI
+arată „regiuni” la 2 s în loc de ~0,1 s.
+
+**Rămas deschis.** Mai multe camere sau mai multe cadre pe secundă cer fie un model mai rapid (TensorRT FP16),
 fie substream-uri cu mai puține cadre pe secundă. Semn: tura medie peste 0,4 s și alerta de mai sus.
 
 ## 11. Înregistrarea unui eveniment a dispărut înainte de termen

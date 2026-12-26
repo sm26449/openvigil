@@ -118,6 +118,10 @@ def face_retry_due(person_active, now, last_try, last_ok,
 
 _model = None
 _device = None
+# FORMA_FIXA: pe decupaje, predict(rect=False) = mereu un patrat imgsz x imgsz. Implicit, ultralytics
+# taie marginile goale, deci fiecare decupaj da o forma noua, iar placa plateste 0,9-1,4 s de pregatire
+# la fiecare forma vazuta prima oara (apoi ~25 ms). Cu forma fixa: ~22 ms mereu, aceleasi obiecte
+# (masurat 2026-12-26). Cadrele intregi au cateva forme, deci raman pe implicit.
 _lock = threading.Lock()  # incarcarea modelului + serializarea inferentelor
 
 
@@ -135,6 +139,25 @@ def _get_model():
         logare.info(f"[detect] yolo pe {'GPU' if _device == 0 else 'CPU'}, "
               f"{len(CLASSES)} clase urmarite din {len(_model.names)}")
     return _model
+
+
+def pe_forme(cadre):
+    """Pur: indicii cadrelor, grupati dupa forma (inaltime, latime), in ordinea aparitiei."""
+    grupe = {}
+    for i, f in enumerate(cadre):
+        grupe.setdefault(f.shape[:2], []).append(i)
+    return list(grupe.values())
+
+
+def predict_pe_forme(model, cadre, **kw):
+    """model.predict pe un lot cu camere 4:3 si 16:9, cate o trecere pe forma; rezultatele in ordinea
+    cadrelor. Amestecate, ultralytics le completeaza pe toate la patrat si placa lucreaza si pe
+    marginile goale: 18 camere (9 + 9) = 244 ms amestecate, 169 ms pe forme (masurat 2026-12-26)."""
+    out = [None] * len(cadre)
+    for idx in pe_forme(cadre):
+        for i, res in zip(idx, model.predict([cadre[i] for i in idx], **kw)):
+            out[i] = res
+    return out
 
 
 def chenare_json(res):
@@ -684,7 +707,7 @@ class CamState:
             with metrici.cronometru("tiling"), _lock:
                 res = _get_model().predict(crop, imgsz=640, conf=TILE_CONF,
                                            classes=list(CLASSES), device=_device,
-                                           verbose=False)[0]
+                                           verbose=False, rect=False)[0]   # forma fixa (vezi FORMA_FIXA)
             now = time.time()
             ctx = self._context()   # acelasi filtru de eligibilitate ca substream-ul (zona/invatat/praguri)
             gasit = []
@@ -871,8 +894,8 @@ class BatchLoop(threading.Thread):
                         import metrici
                         with metrici.cronometru("detect"), _lock:
                             # _get_model aici -> hot-reload dupa fine-tune
-                            results = _get_model().predict(
-                                [lot[i][1] for i in de_inferat], imgsz=640, conf=CONF,
+                            results = predict_pe_forme(
+                                _get_model(), [lot[i][1] for i in de_inferat], imgsz=640, conf=CONF,
                                 classes=list(CLASSES), device=_device, verbose=False,
                                 quantize=("fp16" if str(_device) not in ("cpu", "None") else None))   # FP16 pe GPU
                         for i, res in zip(de_inferat, results):

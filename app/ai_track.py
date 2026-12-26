@@ -627,8 +627,8 @@ class BatchLoop(threading.Thread):
                     # lock partajat cu clip_detect (nu doua predict simultan)
                     # half: FP16 pe GPU (pe placile Ada ~1,7x mai rapid, aceeasi precizie la
                     # detectie); ultralytics cade singur pe FP32 cand nu e CUDA
-                    results = model.predict([f for _, f in valid], imgsz=640, conf=CONF,
-                                            classes=list(_clase), verbose=False, quantize=_fp16())
+                    results = detect.predict_pe_forme(model, [f for _, f in valid], imgsz=640, conf=CONF,
+                                                      classes=list(_clase), verbose=False, quantize=_fp16())
             except Exception as e:
                 logare.info(f"[ai-track] predict: {str(e)[:80]}")
                 time.sleep(0.3)
@@ -943,7 +943,7 @@ def _vehicule_gasite(model, img, ox, oy, W, H, imgsz, device):
     import stationar
     ids = [i for i, n in model.names.items() if n in stationar.VEHICULE]
     rez = model.predict(img, imgsz=imgsz, conf=VERIF_CONF, classes=ids, device=device,
-                        verbose=False)[0]
+                        verbose=False, rect=False)[0]   # forma fixa: vezi detect.FORMA_FIXA
     out = []
     for b in rez.boxes:
         bx1, by1, bx2, by2 = b.xyxy[0].tolist()

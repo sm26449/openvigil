@@ -61,7 +61,7 @@ def keypoints(img, bbox, imgsz=320):
     crop = img[y1:y2, x1:x2]
     try:
         with _lock:
-            res = _get_model().predict(crop, imgsz=imgsz, verbose=False)[0]
+            res = _get_model().predict(crop, imgsz=imgsz, verbose=False, rect=False)[0]   # forma fixa: detect.FORMA_FIXA
     except Exception as e:
         logare.info(f"[cadere] pose eșuat: {str(e)[:80]}")
         return None

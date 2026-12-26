@@ -51,6 +51,10 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   disponibil”, nu doar „veche” (alertă și metrica `backup_state`).
 - **Căderi:** alerta spune dacă verificarea AI a confirmat, nu a fost disponibilă sau e dezactivată.
 
+- **Placa video lucrează mai puțin degeaba.** Decupajele merg la model cu formă fixă: fiecare mărime nouă
+  costa ~1 s de pregătire (acum ~25 ms), adică aproape orice căutare pe imaginea mărită. Camerele 4:3 și
+  16:9 nu se mai completează unele după altele: tura de urmărire a 18 camere, 244 → 169 ms.
+
 ### Corectat
 - **Înregistrări cu evenimente șterse înainte de termen** pe camerele „la mișcare”: curățarea compara
   segmente vechi cu pozele din ultimele zile. Când evenimentele sau arhiva nu se pot citi, segmentele

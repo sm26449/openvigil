@@ -151,9 +151,10 @@ def detecteaza(crop_bgr, imgsz=320, quantize=None):
             import metrici
             with metrici.cronometru("yolo_world"):
                 try:
-                    res = m.predict(crop_bgr, imgsz=imgsz, conf=CONF, verbose=False, quantize=quantize)[0]
+                    res = m.predict(crop_bgr, imgsz=imgsz, conf=CONF, verbose=False, quantize=quantize,
+                                    rect=False)[0]     # forma fixa: vezi detect.FORMA_FIXA
                 except TypeError:
-                    res = m.predict(crop_bgr, imgsz=imgsz, conf=CONF, verbose=False)[0]
+                    res = m.predict(crop_bgr, imgsz=imgsz, conf=CONF, verbose=False, rect=False)[0]
         except Exception as e:
             logare.info(f"[scena-lume] predict: {str(e)[:80]}")
             return None
@@ -183,7 +184,7 @@ def detecteaza_nume(crop_bgr, nume_en, imgsz=640, conf=0.1):
         if m.predictor:
             m.predictor.model.names = {0: nume_en}
         _clase = None
-        res = m.predict(crop_bgr, imgsz=imgsz, conf=conf, verbose=False)[0]
+        res = m.predict(crop_bgr, imgsz=imgsz, conf=conf, verbose=False, rect=False)[0]
     best = None
     for b in res.boxes:
         c = float(b.conf)
