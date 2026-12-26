@@ -188,6 +188,8 @@ DEFAULTS = {
     "mqtt_user": "",
     "mqtt_pass": "",
     "mqtt_topic": "nvr",
+    "mqtt_mod_set": True,        # <baza>/mod/set poate schimba modul acasa/plecat/noapte
+    "mqtt_ha": False,            # camerele si modul apar singure in Home Assistant (mqtt_ha.py)
     "noise_alarm_enabled": False,
     "noise_threshold_db": -25,   # peste atat inseamna "tare"
     "noise_sustain_sec": 5,      # cat trebuie sa tina ca sa fie alarma

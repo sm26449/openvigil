@@ -42,6 +42,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **„Plecat” automat, după telefoane** (oprit implicit): fiecare își înscrie telefonul din „Contul meu”, iar
   când toate lipsesc din Wi-Fi 15 minute (reglabil) modul trece pe „Plecat” și revine la primul întors.
   Un mod ales de om rămâne, iar programul săptămânal nu dezarmează o casă goală.
+- **Home Assistant prin MQTT** (oprit implicit): camerele apar singure acolo (om, vehicul, animal, conexiune),
+  împreună cu modul acasă / plecat / noapte și numărul incidentelor netratate. Schimbarea modului prin MQTT
+  se poate opri, iar o comandă veche reținută pe broker nu mai schimbă modul la reconectare.
 - **Link de clip care expiră**: din redare sau din fișa unui eveniment, administratorul dă cuiva fără cont o
   copie de cel mult 10 minute, pentru o oră, o zi sau 7 zile. Pagina nu arată nimic altceva, linkul se poate
   retrage oricând, iar la expirare copia se șterge.

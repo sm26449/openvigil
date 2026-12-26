@@ -119,6 +119,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/snaps.py` | Snapshot-uri la detectii YOLO si alarme de camera + listare pentru tabul "Alarme". |
 | `app/routes_automation.py` | Blueprint: jurnal de evenimente (+CSV), webhooks, MQTT. |
 | `app/mqtt.py` | Puntea MQTT — evenimentele sistemului, publicate pentru Home Assistant / Node-RED / orice altceva vorbeste MQTT, plus actiunea "mqtt" din m… |
+| `app/mqtt_ha.py` | Home Assistant prin MQTT: camerele si modul apar singure acolo (MQTT discovery), fara configurare de mana. |
 | `app/notify.py` | Notificari Telegram + email (text + poza) cu throttle, si watchdog pentru camerele standalone. Configurabile din UI (tabul Setari -> data/s… |
 | `app/push.py` | Web Push catre PWA: incidentele ajung pe telefon ca notificare nativa. |
 | `app/routes_push.py` | Blueprint: notificari push (Web Push) — abonarea dispozitivului curent si proba. |

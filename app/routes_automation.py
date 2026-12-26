@@ -80,7 +80,7 @@ def api_mqtt_test():
     """Salveaza setarile din body (daca vin), apoi conecteaza si publica o proba."""
     b = request.get_json(silent=True) or {}
     upd = {k: b[k] for k in ("mqtt_enabled", "mqtt_host", "mqtt_port",
-                             "mqtt_user", "mqtt_pass", "mqtt_topic") if k in b}
+                             "mqtt_user", "mqtt_pass", "mqtt_topic", "mqtt_ha", "mqtt_mod_set") if k in b}
     if upd:
         settings.update(upd)
     try:

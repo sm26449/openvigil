@@ -34,7 +34,7 @@ DOMENII = [
      "partajare routes_partajare routes_media routes_date backup backup_nocturn",
      "30-redare 31-investigatie 44-partajare 45-fisa 47-verifica-export"),
     ("Evenimente, reguli, notificări",
-     "hooks lucratori rules reguli explicatie jurnal snaps routes_automation mqtt notify push routes_push telegram_bot digest "
+     "hooks lucratori rules reguli explicatie jurnal snaps routes_automation mqtt mqtt_ha notify push routes_push telegram_bot digest "
      "escaladare mod prezenta detectie_feedback fata_feedback numar_feedback",
      "40-evenimente 65-program"),
     ("Incidente și triaj",

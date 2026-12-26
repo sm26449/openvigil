@@ -455,6 +455,16 @@ caderea serverului). Actiunea „MQTT" a unei reguli publica orice mesaj pe oric
 lumina din Home Assistant/Zigbee2MQTT/Tasmota. Conexiunea reconecteaza singura; un
 broker cazut nu opreste nimic (evenimentele raman in jurnalul local).
 
+**Home Assistant** (`app/mqtt_ha.py`, oprit implicit): cu bifa „Arată camerele în Home Assistant”, fiecare
+camera apare singura acolo ca dispozitiv (om, vehicul, animal, conexiune), iar sistemul are comutatorul
+acasa / plecat / noapte si numarul incidentelor netratate. Senzorii de miscare se sting singuri dupa 60 s.
+Camerele adaugate, redenumite sau sterse se actualizeaza intr-un minut; la debifare, totul dispare din Home
+Assistant. Nu se trimit imagini. Pasi: integrarea MQTT din Home Assistant pe acelasi broker, apoi aici
+brokerul, contul si bifa. Contul trebuie sa poata scrie pe `nvr/#` si `homeassistant/#` si citi
+`nvr/mod/set` si `homeassistant/status` (la Mosquitto cu ACL, un drept lipsa nu da nicio eroare: entitatile
+pur si simplu nu apar). Cine poate scrie pe `nvr/mod/set` poate trece sistemul pe „Acasa”: foloseste un
+broker cu parola sau debifeaza „Modul… se poate schimba prin MQTT”. O comanda retinuta pe broker e ignorata.
+
 ## Dataset si antrenament (fine-tuning YOLO, local)
 Pe langa cadrele de mai jos, **verdictele din „Invata scena"** (si cele de sub detectiile YOLO
 de pe Telegram) alimenteaza acelasi dataset — decupaje confirmate ca exemple pozitive, „doar

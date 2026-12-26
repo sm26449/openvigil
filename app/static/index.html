@@ -1184,6 +1184,11 @@
         <label>Parola <input id="mq-pass" type="password" autocomplete="off"></label>
         <label>Topic de baza <input id="mq-topic" placeholder="nvr"></label>
       </div>
+      <label class="inline"><input id="mq-ha" type="checkbox"> Arată camerele în Home Assistant (apar singure, prin MQTT)</label>
+      <label class="inline"><input id="mq-mod" type="checkbox"> Modul acasă / plecat / noapte se poate schimba prin MQTT</label>
+      <p class="hint">Pentru Home Assistant: aceeași adresă de broker în integrarea MQTT de acolo. Contul de aici trebuie
+        să poată scrie pe <code>nvr/#</code> și <code>homeassistant/#</code> și citi <code>nvr/mod/set</code> și
+        <code>homeassistant/status</code>. Nu se trimit imagini.</p>
       <div class="s-btns"><button id="mq-test">Salvează și testează</button></div>
       <div id="mq-status" class="hint"></div>
       <p class="hint">Toate evenimentele se publica pe <code>nvr/evenimente/&lt;tip&gt;</code>

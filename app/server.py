@@ -1326,6 +1326,7 @@ def main():
         faces.warmup_async()  # incarca modelul de fete daca Face ID e pornit
         plates.warmup_async() # incarca modelul LPR daca citirea numerelor e pornita
         semantic.warmup_async()  # ... si SigLIP; toate raman fallback lazy cand nvr-ai le tine
+    __import__("mqtt_ha").porneste(get_cameras)   # entitatile din Home Assistant (daca sunt cerute)
     mqtt_bridge.warmup()      # conecteaza puntea MQTT daca e pornita
 
     # VLM-ul de semnalmente se incarca ABIA DUPA SigLIP: from_pretrained(bf16)

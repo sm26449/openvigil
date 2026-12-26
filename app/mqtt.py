@@ -45,6 +45,9 @@ def _on_connect(client, userdata, flags, rc, props=None):
     if state["connected"]:
         client.publish(f"{_base()}/stare", "online", qos=1, retain=True)
         client.subscribe(f"{_base()}/mod/set", qos=1)
+        import mqtt_ha
+        client.subscribe(mqtt_ha.NASTERE, qos=1)
+        mqtt_ha.reia()
         logare.info(f"[mqtt] conectat la {state['broker']}")
         try:
             import mod
@@ -54,9 +57,18 @@ def _on_connect(client, userdata, flags, rc, props=None):
 
 
 def _on_message(client, userdata, msg):
-    """Singura intrare acceptata: <baza>/mod/set cu acasa/plecat/noapte."""
+    """Intrarile acceptate: <baza>/mod/set cu acasa/plecat/noapte (daca `mqtt_mod_set` e pornit) si
+    anuntul de pornire al lui Home Assistant."""
     try:
-        if msg.topic != f"{_base()}/mod/set":
+        import mqtt_ha
+        if msg.topic == mqtt_ha.NASTERE:
+            if msg.payload == b"online":
+                mqtt_ha.reia()
+            return
+        if msg.topic != f"{_base()}/mod/set" or not settings.get("mqtt_mod_set"):
+            return
+        if msg.retain:                   # o comanda veche, retinuta de broker, ar dezarma la fiecare reconectare
+            logare.info("[mqtt] mod/set retinut: ignorat")
             return
         import mod
         mod.set(msg.payload.decode().strip().lower(), cine="mqtt", sursa="mqtt")
@@ -95,6 +107,16 @@ def reconfigure():
     """Dupa schimbarea setarilor: inchide conexiunea veche; urmatoarea publicare
     deschide una noua cu setarile curente."""
     global _client
+    # inaintea lui _init_lock: tura() tine lacatul ei si cere clientul, invers ar fi blocaj
+    try:
+        import mqtt_ha
+        vechi = _client
+        if vechi is not None and state["connected"] and not mqtt_ha.activ():
+            r = mqtt_ha.retrage(vechi.publish)
+            if r is not None:
+                r.wait_for_publish(3)
+    except Exception as e:
+        logare.info(f"[mqtt] home assistant: {str(e)[:80]}")
     with _init_lock:
         if _client is not None:
             try:
@@ -134,6 +156,8 @@ def publish_event(eveniment, cam_id, date):
     """Chemata din hooks.emit pentru orice eveniment."""
     if not enabled():
         return
+    import mqtt_ha
+    mqtt_ha.eveniment(eveniment, cam_id, date)
     date = date or {}
     produs = float(date.get("_origine") or time.time())      # ora producerii, nu a livrarii
     payload = {"eveniment": eveniment,

@@ -459,6 +459,16 @@ that the server has gone down). The "MQTT" action of a rule publishes any messag
 the light in Home Assistant/Zigbee2MQTT/Tasmota. The connection reconnects by itself; a downed
 broker stops nothing (events stay in the local log).
 
+**Home Assistant** (`app/mqtt_ha.py`, off by default): with "Show the cameras in Home Assistant" ticked, every
+camera appears there by itself as a device (person, vehicle, animal, connection), and the system gets the
+home / away / night switch and the number of unhandled incidents. Motion sensors turn off by themselves
+after 60 s. Added, renamed or deleted cameras are updated within a minute; unticking removes everything from
+Home Assistant. No images are sent. Steps: the MQTT integration in Home Assistant on the same broker, then the
+broker, account and checkbox here. The account must be able to write to `nvr/#` and `homeassistant/#` and read
+`nvr/mod/set` and `homeassistant/status` (on Mosquitto with an ACL a missing right gives no error: the entities
+simply do not appear). Whoever can write to `nvr/mod/set` can switch the system to "Home": use a broker with a
+password or untick "The … mode can be changed over MQTT". A command retained on the broker is ignored.
+
 ## Dataset and training (YOLO fine-tuning, local)
 Besides the frames below, the **verdicts from "Learn the scene"** (and those under the YOLO detections
 on Telegram) feed the same dataset — confirmed crops as positive examples, "just

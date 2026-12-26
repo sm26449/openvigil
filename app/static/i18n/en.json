@@ -1,4 +1,10 @@
 {
+  "Incidente netratate": "Unhandled incidents",
+  "Arată camerele în Home Assistant (apar singure, prin MQTT)": "Show the cameras in Home Assistant (they appear by themselves, over MQTT)",
+  "Modul acasă / plecat / noapte se poate schimba prin MQTT": "The home / away / night mode can be changed over MQTT",
+  "Pentru Home Assistant: aceeași adresă de broker în integrarea MQTT de acolo. Contul de aici trebuie să poată scrie pe": "For Home Assistant: the same broker address in its MQTT integration. The account used here must be able to write to",
+  "și citi": "and read",
+  ". Nu se trimit imagini.": ". No images are sent.",
   "Scrie numele sistemului, al camerei și ora pe imagine": "Write the system name, the camera name and the time on the image",
   "Din afara rețelei tale merge doar dacă adresa aplicației poate fi deschisă din internet.": "From outside your network it works only if the application's address can be opened from the internet.",
   "clipul unui link are cel mult {n} minute": "a link's clip can be at most {n} minutes long",

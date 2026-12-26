@@ -207,6 +207,8 @@ function loadMqtt(s) {
   $('#mq-user').value = s.mqtt_user || '';
   $('#mq-pass').value = s.mqtt_pass || '';
   $('#mq-topic').value = s.mqtt_topic || 'nvr';
+  $('#mq-ha').checked = !!s.mqtt_ha;
+  $('#mq-mod').checked = s.mqtt_mod_set !== false;
 }
 $('#mq-test') && ($('#mq-test').onclick = async () => {
   $('#mq-status').textContent = t('Mă conectez...');
@@ -217,6 +219,8 @@ $('#mq-test') && ($('#mq-test').onclick = async () => {
     mqtt_user: $('#mq-user').value.trim(),
     mqtt_pass: $('#mq-pass').value,
     mqtt_topic: $('#mq-topic').value.trim() || 'nvr',
+    mqtt_ha: $('#mq-ha').checked,
+    mqtt_mod_set: $('#mq-mod').checked,
   });
   $('#mq-status').textContent = r && !r.error
     ? t('Conectat la {broker} ✓ — proba publicată pe „{topic}/proba”', { broker: r.broker, topic: $('#mq-topic').value || 'nvr' })
