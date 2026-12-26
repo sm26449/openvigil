@@ -130,3 +130,46 @@ def test_verdictul_si_poarta(monkeypatch):
     assert prezenta._citeste([A]) == {A: "necunoscut"}             # nici routerul nu raspunde
     monkeypatch.setattr(prezenta, "sonda", lambda ip: "prezent" if ip == "192.0.2.1" else "absent")
     assert prezenta._citeste([A]) == {A: "absent"}
+
+
+def _client(monkeypatch, rol, user):
+    import server
+    monkeypatch.setattr(users, "setup_permis", lambda: False)
+    monkeypatch.setattr(users, "load", lambda: [{"user": user, "role": rol}])
+    eu = lambda: {"user": user, "role": rol, "cameras": None}   # noqa: E731
+    monkeypatch.setattr(server, "current_user", eu)
+    try:
+        server._register_blueprints()
+    except Exception:
+        pass                                   # deja inregistrate de alt test
+    import routes_operare
+    monkeypatch.setattr(routes_operare, "current_user", eu)
+    c = server.app.test_client()
+    with c.session_transaction() as s:
+        s["csrf"] = "j"
+    return c
+
+
+def test_rutele_pe_roluri(monkeypatch):
+    H = {"X-CSRF": "j"}
+    c = _client(monkeypatch, "viewer", "ana")
+    acasa = {"environ_base": {"REMOTE_ADDR": A}}
+    vpn = {"environ_base": {"REMOTE_ADDR": "198.51.100.7"}}
+    assert c.post("/api/me/telefon", json={}, **acasa).status_code == 403          # fara CSRF
+    r = c.post("/api/me/telefon", json={}, headers=H, **vpn)
+    assert r.status_code == 400 and "198.51.100.7" in r.get_json()["error"]
+    tid = c.post("/api/me/telefon", json={"nume": "Tel"}, headers=H, **acasa).get_json()["id"]
+    assert c.post("/api/me/telefon", json={"id": tid}, headers=H, **vpn).get_json() == {"ok": True}
+    assert c.post("/api/me/telefon", json={"id": "altul"}, headers=H, **acasa).get_json()["scos"]
+    assert [x["ip"] for x in c.get("/api/me/telefon", **acasa).get_json()["telefoane"]] == [A]
+    assert c.get("/api/prezenta").status_code == 403
+    assert c.post("/api/prezenta", json={"activ": False}, headers=H).status_code == 403
+    assert _client(monkeypatch, "viewer", "dan").delete("/api/me/telefon/" + tid, headers=H).status_code == 404
+    adm = _client(monkeypatch, "admin", "sef")
+    salvat = {}
+    monkeypatch.setattr(settings, "update", salvat.update)
+    assert adm.post("/api/prezenta", json={"activ": True, "retele": ["aiurea"]}, headers=H).status_code == 400
+    assert adm.post("/api/prezenta", json={"activ": True, "minute": 1}, headers=H).status_code == 200
+    assert salvat["prezenta_activ"] is True and salvat["prezenta_minute"] == prezenta.MINUTE_MIN
+    assert adm.delete("/api/me/telefon/" + tid, headers=H).status_code == 200
+    assert adm.post("/api/prezenta", json={"activ": True}, headers=H).status_code == 400   # niciun telefon

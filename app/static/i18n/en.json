@@ -1,5 +1,5 @@
 {
-  "nu ești pe Wi-Fi-ul casei: deschide aplicația de pe telefon, conectat la Wi-Fi și fără VPN": "you are not on the home Wi-Fi: open the app on your phone, connected to Wi-Fi and without a VPN",
+  "adresa ta ({ip}) nu e în rețeaua casei: conectează telefonul la Wi-Fi, fără VPN; dacă ești deja pe Wi-Fi, administratorul adaugă rețeaua în Setări": "your address ({ip}) is not in the home network: connect the phone to Wi-Fi, without a VPN; if you already are on Wi-Fi, the administrator adds the network in Settings",
   "telefonul nu mai e înscris": "the phone is no longer registered",
   "telefonul de la adresa asta e deja înscris de alt cont": "the phone at this address is already registered by another account",
   "ai deja {n} telefoane înscrise": "you already have {n} registered phones",
@@ -22,7 +22,6 @@
   "încă neverificat": "not checked yet",
   "Scoate telefonul {n}": "Remove phone {n}",
   "Niciun telefon înscris.": "No phone registered.",
-  "Nu ești pe Wi-Fi-ul casei": "You are not on the home Wi-Fi",
   "Telefoanele nu s-au putut citi.": "The phones could not be loaded.",
   "Dispozitivul ăsta nu pare un telefon. Dacă rămâne acasă, sistemul nu va trece niciodată singur pe „Plecat”. Îl înscrii totuși?": "This device does not look like a phone. If it stays at home, the system will never switch to “Away” by itself. Register it anyway?",
   "Telefon înscris.": "Phone registered.",

@@ -140,7 +140,7 @@ def inscrie(user, ip, nume=None, tid=None):
     """Telefonul de la adresa `ip` e al contului `user`. Cu `tid` (telefon deja inscris, care a primit
     alta adresa de la router) doar i se improspateaza adresa. Intoarce telefonul."""
     if not acasa(ip):
-        raise ValueError(t("nu ești pe Wi-Fi-ul casei: deschide aplicația de pe telefon, conectat la Wi-Fi și fără VPN"))
+        raise ValueError(t("adresa ta ({ip}) nu e în rețeaua casei: conectează telefonul la Wi-Fi, fără VPN; dacă ești deja pe Wi-Fi, administratorul adaugă rețeaua în Setări", ip=ip or "?"))
     with _lock:
         d = _load()
         al_meu = next((x for x in d["telefoane"] if x["id"] == tid and x["user"] == user), None)

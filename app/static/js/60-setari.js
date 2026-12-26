@@ -400,8 +400,6 @@ async function loadTelefoane() {
     if (!r.ok) throw new Error(r.status);
     const d = await r.json();
     telRanduri(el, d.telefoane || [], false, loadTelefoane);
-    $('#tel-adauga').disabled = !d.acasa;
-    $('#tel-adauga').title = d.acasa ? '' : t('Nu ești pe Wi-Fi-ul casei');
   } catch { el.innerHTML = html`<p class="hint">${t('Telefoanele nu s-au putut citi.')}</p>`; }
 }
 function telNume() {
