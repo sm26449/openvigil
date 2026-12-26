@@ -251,6 +251,16 @@ def resolve_recent(cam_id, tip, who="auto"):
     return n
 
 
+def stare_bruta(event_id):
+    """Starea salvata a unui incident (cu propunere / aprobat_de / respins_de), sau None."""
+    return _load().get(event_id)
+
+
+def in_coada(event_id):
+    """Verdictul acestui incident asteapta inca sa intre in filtru?"""
+    return any(event_id in (x.get("ids") or []) for x in _coada_load())
+
+
 def annotate(events):
     """Adauga fiecarui eveniment starea lui de tratare (implicit 'nou')."""
     ack = _load()

@@ -313,6 +313,8 @@
         <button id="ev-filter">Filtrează</button>
         <label class="inline"><input id="ev-grup" type="checkbox" checked>
           Episoade cu durata</label>
+        <label class="inline" title="Evenimente ajunse în jurnal la peste 2 minute după ce s-au petrecut"><input id="ev-tarzii" type="checkbox">
+          Doar recuperate târziu</label>
         <a id="ev-csv" href="/api/journal.csv"><button type="button">Descarcă CSV</button></a>
       </div>
       <p class="hint">Grupate: evenimentele de același fel, pe aceeași camera, la sub
@@ -1700,6 +1702,10 @@
     <div class="fisa-body">
       <div class="fisa-media"><img id="fisa-img" alt="Cadrul evenimentului" class="hidden"><p id="fisa-noimg" class="hint">Fără poză salvată; clipul și redarea sunt mai jos.</p></div>
       <div id="fisa-meta" class="fisa-meta"></div>
+      <details id="fisa-explicatie" class="fisa-explicatie hidden">
+        <summary>De ce și unde a plecat alerta</summary>
+        <div id="fisa-explicatie-rez" aria-live="polite"></div>
+      </details>
     </div>
     <!-- ierarhia actiunilor (audit UX 2026-11-27 U18): verdictul (+ „Următorul” dupa el), apoi o
          singura actiune principala de vizionare; probele si restul intr-un meniu, nu la egalitate -->

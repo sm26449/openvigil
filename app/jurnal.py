@@ -310,10 +310,12 @@ def _tipar_text(text):
     return "%" + "".join(out) + "%"
 
 
-def query(limit=200, tip=None, cam=None, day=None, min_sev=None, since=None, until=None, text=None, cams=None):
+def query(limit=200, tip=None, cam=None, day=None, min_sev=None, since=None, until=None, text=None, cams=None,
+          cu=None):
     """Cele mai noi evenimente, cele mai noi primele, cu filtre optionale:
     tip, cam (id), day ('YYYY-MM-DD' local), min_sev ('atentie' = atentie+critic),
-    since/until (epoch, [since, until)), text (fragment cautat in campurile evenimentului).
+    since/until (epoch, [since, until)), text (fragment cautat in campurile evenimentului),
+    cu (doar evenimentele care AU campul acesta, ex. „intarziere_s”).
     `cams` = lista de camere permise (restrictie de vizibilitate): aplicata IN query, inainte de
     ORDER/LIMIT, ca un viewer sa nu primeasca o lista goala doar fiindca ultimele N evenimente sunt
     de la camere nepermise (audit #9). None = fara restrictie; evenimentele fara camera trec mereu.
@@ -334,6 +336,9 @@ def query(limit=200, tip=None, cam=None, day=None, min_sev=None, since=None, unt
     if text:
         cond.append("date ILIKE %s ESCAPE '\\'")   # PostgreSQL: LIKE e sensibil la litere mari
         args.append(_tipar_text(text))
+    if cu:
+        cond.append("strpos(date, %s) > 0")
+        args.append(json.dumps(cu) + ":")
     if cam is not None:
         cond.append("cam = %s")
         args.append(int(cam))

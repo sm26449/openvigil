@@ -131,6 +131,13 @@ def _trimite(url, secret, corp):
     return False
 
 
+def _livreaza(eid, url, secret, corp):
+    """Livrarea din coada, cu rezultatul in explicatia evenimentului (fara adresa: poate avea jeton)."""
+    import explicatie
+    ok = _trimite(url, secret, corp)
+    explicatie.noteaza(eid, "canal", "webhook", "plecat" if ok else "esuat")
+
+
 def emit(eveniment, cam_id=None, **date):
     """Trimite un eveniment catre toate adresele configurate. Nu blocheaza niciodata
     apelantul si NU ARUNCA niciodata: apelantii (detectie, Face ID, LPR...) infasoara
@@ -178,8 +185,10 @@ def _emit(eveniment, cam_id, date):
         corp["camera"] = cam
     corp.update({k: v for k, v in date.items() if k not in ("_eid", "_origine", "_mod")})
     secret = cfg.get("webhook_secret") or ""
+    vmd = eveniment == "alarma_camera" and date.get("tip") == "VMD"      # nu e in jurnal
     for u in urls:
-        if not _coada(u).pune(_trimite, u, secret, corp):
+        if not (_coada(u).pune(_trimite, u, secret, corp) if vmd else
+                _coada(u).pune(lambda *a: _livreaza(corp["id"], *a), u, secret, corp)):
             _note(u, False, t("coada adresei e plină: evenimentul nu a mai fost trimis"))
 
 

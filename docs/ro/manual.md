@@ -283,6 +283,19 @@ cadrele noi pulseaza o clipa. Miniaturile vin din `/api/flux/thumb/<zi>/<fn>` (2
 in memorie, aceleasi reguli de acces ca `/snapshots`); 40 de poze intregi ar fi fost ~4 MB.
 Logica in `app/static/js/15-flux.js`, categoria in `routes_analytics._flux_categorie`.
 
+**Raportul de tura** (`app/absenta.py`, `app/acoperire_ai.py`): cardul „Cât ai lipsit” arata si golurile
+de inregistrare (camerele continue), camerele din care urmarirea n-a primit imagine (peste 3 minute, din
+`data/fara_analiza.json`), evenimentele ajunse in jurnal cu peste 2 minute intarziere (filtrul *Doar
+recuperate târziu* din Jurnal) si, pentru admin, ultima copie. O parte care nu s-a putut citi e spusa ca
+atare. Istoricul analizei si intarzierile se noteaza de la aceasta versiune incolo.
+
+**Explicatia alertei** (`app/explicatie.py`, `GET /api/incidents/<id>/explicatie`): in fisa, *De ce și
+unde a plecat alerta* arata modul de atunci, gravitatea, regulile pornite sau oprite (pauza, mod, zi,
+ora), verificarea AI a alarmelor de perimetru, canalele incercate (push, Telegram, email, serviciul de
+alerte, webhook) si efectul verdictului asupra filtrului invatat. Pasii se scriu cand se petrec, in
+tabelul `alerta_pasi`, si se tin 30 de zile; evenimentele de dinainte de aceasta versiune nu au canale.
+Mesajele cu poza ale detectiei pleaca din serviciul `ai` si nu sunt urmarite aici.
+
 **Fisa evenimentului** (`app/static/js/45-fisa.js`, dialog nativ `#fisa`): un singur loc pentru
 orice eveniment, deschis din flux (click pe cadru), din jurnal si din incidente (butonul
 „fisa") — poza, ce / unde / cand / cine, severitatea, si actiunile: „Reda momentul"

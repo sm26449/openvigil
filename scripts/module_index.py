@@ -34,12 +34,12 @@ DOMENII = [
      "routes_media routes_date backup backup_nocturn",
      "30-redare 45-fisa 47-verifica-export"),
     ("Evenimente, reguli, notificări",
-     "hooks lucratori rules reguli jurnal snaps routes_automation mqtt notify push routes_push telegram_bot digest "
+     "hooks lucratori rules reguli explicatie jurnal snaps routes_automation mqtt notify push routes_push telegram_bot digest "
      "escaladare mod detectie_feedback fata_feedback numar_feedback",
      "40-evenimente 65-program"),
     ("Incidente și triaj",
-     "incidents routes_incidents cases absenta episoade stationar",
-     ""),
+     "incidents routes_incidents cases absenta acoperire_ai episoade stationar",
+     "43-tura"),
     ("AI: serviciul nvr-ai și percepția",
      "ai_main ai_client ai_track banc ai_analytics ai_scene detect verify track faces plates reid reid_arhiva "
      "describe cadere cadere_pose scorer_fp recomandari vreme llm routes_analytics mcp_server",

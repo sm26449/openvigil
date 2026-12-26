@@ -652,6 +652,32 @@ async function scenUG(browser) {
   } finally { await app.close(); }
 }
 
+// ---- TU: raportul de tura din „Cât ai lipsit” ----
+async function scenTU(browser) {
+  console.log('\n== TU. Raportul de tura: fiecare numar deschide locul lui; viewer-ul il vede fara actiuni ==');
+  const rez = { de_la: '2026-12-20 01:00:00', de_la_sec: 1797721200, ore: 7.5, incidente: 0, critice: 0, netratate: 0, grupuri_total: 0, grupuri: [], persoane: [], vehicule: [], camere_cazute: [],
+    tura: { goluri: [{ cam: 1, n: 1, sec: 900, primul: '2026-12-20 02:00:10' }], fara_analiza: [{ cam: null, sec: 4000, primul: '2026-12-20 03:00:00' }], tarzii: 3, copie: { la: '2026-12-18 03:30:00', ok: false } } };
+  for (const rol of ['admin', 'viewer']) {
+    const r = JSON.parse(JSON.stringify(rez)); if (rol === 'viewer') { delete r.tura.copie; r.tura.goluri = null; }
+    const app = await openApp(browser, { viewport: { width: 390, height: 844 }, mobile: true,
+      init: () => { try { for (const u of ['admin', 'viewer', 'test', '']) localStorage.setItem('ov.vazutLa.' + u, String(Math.round(Date.now() / 1000) - 5 * 3600)); } catch (e) {} },
+      api: { '/api/me': { user: 'admin', role: rol, csrf: 'test-csrf', totp: false, versiune: 'test' }, '/api/rezumat/absenta': r, '/api/journal': { events: [{ id: 'a', t: '2026-12-20 02:00:00', tip: 'detectie', cam: 1, sev: 'info', eticheta: 'person', intarziere_s: 900 }], episodes: [], types: ['detectie'] } } });
+    const { page, calls } = app;
+    try {
+      await page.waitForSelector('#absenta:not(.hidden) .abs-tura', { timeout: 6000 });
+      const a = await page.evaluate(() => ({ txt: document.querySelector('.abs-tura').textContent, pb: document.querySelector('.abs-tura a[href^="#pb/"]')?.getAttribute('href'),
+        set: !!document.querySelector('.abs-tura a[href="#set/unelte"]'), tot: !!document.querySelector('.abs-tot'), lat: document.documentElement.scrollWidth <= innerWidth + 1 }));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'tu-' + rol + '.png' });
+      if (rol === 'admin') (a.pb === '#pb/1/2026-12-20/7200' && a.set && a.tot && /toate camerele \(1 h 7 min\)/.test(a.txt) && /prea veche/.test(a.txt) && a.lat) ? ok('admin: goluri, analiza, copie, cu legaturi') : bad('TU admin', JSON.stringify(a));
+      else (!a.set && !a.tot && /Nu s-au putut citi: golurile/.test(a.txt) && a.lat) ? ok('viewer: fara copie si fara triaj; partea necitita e spusa') : bad('TU viewer', JSON.stringify(a));
+      calls.length = 0;
+      await page.click('.abs-tarzii');
+      await page.waitForFunction(() => /15min întârziere/.test(document.querySelector('#ev-list').textContent), null, { timeout: 4000 });
+      ok(`${rol}: numarul deschide jurnalul filtrat, cu intarzierea fiecarui eveniment`);
+    } finally { await app.close(); }
+  }
+}
+
 // ---- FL: un singur flux vizibil in HD, ales din „Calitate” ----
 async function scenFL(browser) {
   console.log('\n== FL. HD cu un singur strat: Flux mic / HD 720p ==');
@@ -849,6 +875,37 @@ async function scenSR(browser) {
       for (let i = 0; i < 30 && salvari() < 2; i++) await page.waitForTimeout(100);
       (salvari() === 2 && !mesaj) ? ok(`${nume}: marirea termenului se salveaza fara intrebare`) : bad('SR ' + nume, `${salvari()} ${mesaj}`);
       if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'sr-' + nume + '.png' });
+    } finally { await app.close(); }
+  }
+}
+
+// ---- EX: explicatia alertei in fisa ----
+async function scenEX(browser) {
+  console.log('\n== EX. Fisa explica alerta: motive, canale, verdict; se cere doar la deschidere ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    let cereri = 0, pica = false;
+    const app = await openApp(browser, { ...opt, api: { '/api/incidents/e1/explicatie': () => { cereri++; return pica ? { error: 'nu există' } : { nota: 'Nota <b>x</b>',
+      randuri: [{ fel: 'mod', ce: 'Modul atunci', text: 'Acasă', stare: '' }, { fel: 'regula', ce: 'Regula „a”', text: 'nu a pornit: în pauza dintre două alerte (60 s)', stare: 'oprit' },
+        { fel: 'canal', ce: 'Telegram', text: 'nu a ajuns: HTTP 401', stare: 'eroare' }, { fel: 'canal', ce: 'Notificare push', text: 'trimis pe 1 din 2 dispozitive', stare: 'ok' }] }; } } });
+    const { page } = app;
+    const deschide = (id) => page.evaluate((i) => { document.querySelector('#fisa').close(); const b = document.createElement('button');
+      b.dataset.fisa = JSON.stringify({ id: i, cam: 1, t: '2026-12-20 10:00:00', tip: 'intrus', sev: 'critic' }); document.body.append(b); b.click(); b.remove(); }, id);
+    try {
+      await page.waitForSelector('#grid .tile', { state: 'attached' });
+      await deschide('e1'); await page.waitForSelector('dialog#fisa[open]');
+      const inainte = cereri;
+      await page.click('#fisa-explicatie > summary');
+      await page.waitForSelector('#fisa-explicatie li', { timeout: 4000 });
+      const s = await page.evaluate(() => { const d = document.querySelector('#fisa'), x = document.querySelector('#fisa-explicatie-rez');
+        return { n: x.querySelectorAll('li').length, txt: x.textContent, html: !!x.querySelector('p b'), lat: d.scrollWidth <= d.clientWidth + 1 && document.querySelector('.fisa-body').scrollWidth <= document.querySelector('.fisa-body').clientWidth + 1,
+          eroare: getComputedStyle(x.querySelector('.ex-eroare span'), '::before').content }; });
+      (inainte === 0 && cereri === 1 && s.n === 4 && /HTTP 401/.test(s.txt) && !s.html && s.lat && /✕/.test(s.eroare)) ? ok(`${nume}: istoricul se vede, escapat si fara derulare laterala`) : bad('EX ' + nume, JSON.stringify({ inainte, cereri, ...s }));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'ex-' + nume + '.png' });
+      pica = true; await deschide('e1'); await page.click('#fisa-explicatie > summary');
+      await page.waitForFunction(() => /nu există/.test(document.querySelector('#fisa-explicatie-rez').textContent), null, { timeout: 4000 });
+      ok(`${nume}: eroarea se spune in fisa`);
+      await deschide(null);
+      (await page.evaluate(() => document.querySelector('#fisa-explicatie').classList.contains('hidden'))) ? ok(`${nume}: fara id, fara istoric`) : bad('EX ' + nume, 'vizibil fara id');
     } finally { await app.close(); }
   }
 }
@@ -1117,7 +1174,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenVX, scenSR, scenLV, scenTE, scenW, scenNV, scenUG, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

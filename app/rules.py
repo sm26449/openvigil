@@ -43,6 +43,7 @@ import threading
 import time
 import uuid
 
+import explicatie
 import jurnal
 import settings  # noqa: F401  (folosit indirect; pastrat pentru consecventa modulelor)
 import store
@@ -347,6 +348,7 @@ def _mod_la(e):
 
 # puse la sursa de ai_main.emit / hooks.emit; nu intra in jurnal si nu pleaca in MQTT/webhook
 TRANSPORT = ("_origine", "_eid", "_mod")
+INTARZIERE_NOTATA = 120        # de la atatea secunde evenimentul se numeste „recuperat tarziu”
 
 
 def _mod_la_origine(date):
@@ -409,6 +411,8 @@ def _journal(tip, cam_id, date):
              "sev": severity(tip, date, _is_night(ora),
                              _e_intuneric(ora, time.strftime("%Y-%m-%d", time.localtime(now))),
                              mod_acum)}
+    if origine and time.time() - now >= INTARZIERE_NOTATA:
+        entry["intarziere_s"] = int(time.time() - now)     # recuperat din spool, dupa o pana
     if mod_acum:
         entry["mod"] = mod_acum          # gravitatea se recalculeaza la citire cu modul de ATUNCI
     if cam_id is not None:
@@ -464,9 +468,10 @@ def _journal(tip, cam_id, date):
             nume = notify._cam_name(cam_id)
             legatura = notify.link(cam_id, now)
             notify.send(t("🆘 {cam}: posibilă cădere — o persoană pare căzută ({ora})",
-                          cam=nume, ora=ora) + _verificare_cadere(date) + legatura, key=(cam_id, "cadere"))
+                          cam=nume, ora=ora) + _verificare_cadere(date) + legatura, key=(cam_id, "cadere"),
+                        eid=entry["id"])
             escaladare.escaladeaza({"nume_cam": nume, "cam": cam_id, "ora": ora,
-                                    "link": (legatura or "").strip()})
+                                    "link": (legatura or "").strip()}, eid=entry["id"])
         except Exception as e:
             logare.info(f"[rules] cadere: {str(e)[:80]}")
     copie = tip_intrus(entry, mod_acum)
@@ -479,7 +484,7 @@ def _journal(tip, cam_id, date):
             nume = notify._cam_name(cam_id)
             ce = entry.get("eticheta_ro") or entry.get("nume") or t("persoană necunoscută")
             escaladare.alerta(copie, t("🚨 {cam}: {ce} ({ora})", cam=nume, ce=ce, ora=ora)
-                              + notify.link(cam_id, now), rezerva=False, cam=nume, ora=ora)
+                              + notify.link(cam_id, now), rezerva=False, cam=nume, ora=ora, eid=entry["id"])
         except Exception as e:
             logare.info(f"[rules] intrus: {str(e)[:80]}")
     return True
@@ -505,12 +510,12 @@ def tip_intrus(entry, mod_curent=None):
     return "nvr_intrus_acasa" if entry.get("sev") == "critic" else None
 
 
-def journal(limit=200, tip=None, cam=None, day=None, min_sev=None, text=None, since=None, cams=None):
+def journal(limit=200, tip=None, cam=None, day=None, min_sev=None, text=None, since=None, cams=None, cu=None):
     """Cele mai noi evenimente, filtrabile dupa tip / camera / zi / severitate
     minima / fragment de text (fara diacritice). `cams` = restrictie de vizibilitate aplicata in
     query, inainte de LIMIT (audit #9). Cele mai noi primele; citire indexata (jurnal.py)."""
     evs = jurnal.query(limit=limit, tip=tip, cam=cam, day=day, min_sev=min_sev, text=text,
-                       since=since, cams=cams)
+                       since=since, cams=cams, **({"cu": cu} if cu else {}))
     # rezumatul episoadelor e compus la creare, in romana: il refacem in limba cererii
     # (interfata engleza il arata acum tradus, iar cele vechi primesc diacriticele) — audit UX-D
     import episoade
@@ -640,30 +645,36 @@ def matches(rule, tip, cam_id, date, now_hhmm=None, weekday=None, cam_group=None
     Camerele si grupurile (zonele) se combina cu SAU: camera e potrivita daca e in
     lista de camere SAU grupul ei e in lista de grupuri; ambele goale = oriunde.
     `moduri` (acasa/plecat/noapte) restrange regula la modurile alese; gol = oricand."""
-    if not rule.get("activ", True):
-        return False
-    if rule["declansator"]["tip"] != tip:
-        return False
-    if rule.get("moduri"):
-        if mod_curent is None:
-            import mod
-            mod_curent = mod.curent()
-        if mod_curent not in rule["moduri"]:
-            return False
+    return potrivire(rule, tip, cam_id, date, now_hhmm, weekday, cam_group, mod_curent)[0]
+
+
+def potrivire(rule, tip, cam_id, date, now_hhmm=None, weekday=None, cam_group=None, mod_curent=None):
+    """(se potriveste, de ce nu): motivul e "" cand regula nu priveste evenimentul (alt tip, alta
+    camera, alta valoare) si "mod" / "zi" / "ora" cand l-ar fi prins in alt moment."""
+    if not rule.get("activ", True) or rule["declansator"]["tip"] != tip:
+        return False, ""
     camere, grupuri = rule.get("camere") or [], rule.get("grupuri") or []
     if camere or grupuri:
         in_camere = cam_id in camere
         in_grup = cam_group is not None and cam_group in grupuri
         if not (in_camere or in_grup):
-            return False
+            return False, ""
+    if not _value_match(tip, rule["declansator"].get("valoare", ""), date):
+        return False, ""
+    if rule.get("moduri"):
+        if mod_curent is None:
+            import mod
+            mod_curent = mod.curent()
+        if mod_curent not in rule["moduri"]:
+            return False, "mod"
     if rule.get("zile"):
         wd = weekday if weekday is not None else time.localtime().tm_wday  # 0 = luni
         if wd not in rule["zile"]:
-            return False
+            return False, "zi"
     if not _in_interval(rule.get("interval"),
                         now_hhmm or time.strftime("%H:%M")):
-        return False
-    return _value_match(tip, rule["declansator"].get("valoare", ""), date)
+        return False, "ora"
+    return True, ""
 
 
 # un eveniment recuperat dupa o pana e judecat dupa ora si modul LUI, dar o sirena sau un releu
@@ -698,12 +709,19 @@ def on_event(tip, cam_id, date):
     produs = time.localtime(float((date or {}).get("_origine") or now))
     mod_ev = (date or {}).get("_mod")
     grup = ((_cam_entry(cam_id) or {}).get("group") or "Altele") if cam_id else None
+    # VMD nu ajunge in jurnal, deci nici regulile oprite pe el nu au unde fi citite
+    eid = None if is_vmd else (date or {}).get("_eid")
     for rule in load():
         try:
-            if not matches(rule, tip, cam_id, date, now_hhmm=time.strftime("%H:%M", produs),
-                           weekday=produs.tm_wday, cam_group=grup, mod_curent=mod_ev):
+            da, motiv = potrivire(rule, tip, cam_id, date, now_hhmm=time.strftime("%H:%M", produs),
+                                  weekday=produs.tm_wday, cam_group=grup, mod_curent=mod_ev)
+            if not da:
+                if motiv:
+                    extra = {"mod": mod_ev or _mod_acum()} if motiv == "mod" else {}
+                    explicatie.noteaza(eid, "regula", rule.get("nume"), "oprita", motiv, **extra)
                 continue
             if now - _last_fire.get(rule["id"], 0) < rule.get("cooldown", 60):
+                explicatie.noteaza(eid, "regula", rule.get("nume"), "oprita", "pauza", n=rule.get("cooldown", 60))
                 continue
             _last_fire[rule["id"]] = now
             try:                       # persistam cooldown-ul (rar: doar cand chiar declanseaza)
@@ -712,6 +730,7 @@ def on_event(tip, cam_id, date):
                 logare.info(f"[rules] persist last_fire: {str(e)[:60]}")
             if not _actiuni.pune(_run_actions, rule, tip, cam_id, date):
                 logare.error(f"[rules] coada de acțiuni e plină: regula '{rule.get('nume')}' nu s-a executat")
+                explicatie.noteaza(eid, "regula", rule.get("nume"), "oprita", "coada")
         except Exception as e:
             logare.info(f"[rules] regula '{rule.get('nume')}': {str(e)[:80]}")
     return True
@@ -772,7 +791,7 @@ def _run_actions(rule, tip, cam_id, date):
                 import escaladare
                 legatura = notify.link(cam_id, float(date["_origine"])) if date.get("_origine") else notify.link(cam_id)
                 escaladare.alerta("nvr_regula", f"⚡ {nume_cam}: {text}" + legatura,
-                                  key=("regula", rule["id"]), cam=nume_cam)
+                                  key=("regula", rule["id"]), cam=nume_cam, eid=date.get("_eid"))
             elif at == "webhook":
                 import hooks
                 hooks.emit("regula", cam_id, regula=rule["nume"], declansator=tip,
@@ -793,7 +812,8 @@ def _run_actions(rule, tip, cam_id, date):
             rezultate.append(f"{at} ok")
         except Exception as e:
             rezultate.append(f"{at}: {str(e)[:60]}")
-    _journal("regula", cam_id, {"regula": rule["nume"], "declansator": tip,
+    explicatie.noteaza(date.get("_eid"), "regula", rule["nume"], "pornita", actiuni=rezultate)
+    _journal("regula", cam_id, {"regula": rule["nume"], "declansator": tip, "declansat_de": date.get("_eid"),
                                 "context": context, "actiuni": rezultate})
     audit.log("regula declansata", rule["nume"],
               {"declansator": tip, "context": context, "actiuni": rezultate})

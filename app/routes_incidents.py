@@ -15,6 +15,7 @@ import shutil
 import time
 import zipfile
 
+import psycopg
 from flask import Blueprint, jsonify, request
 
 import audit
@@ -82,7 +83,8 @@ def api_rezumat_absenta():
     de_la = request.args.get("de_la", type=float)
     if not de_la:
         return jsonify({"error": t("lipsește momentul ultimei vizite")}), 400
-    return jsonify(absenta.rezumat(de_la, visible=_visible_ids()))
+    return jsonify(absenta.rezumat(de_la, visible=_visible_ids(),
+                                   admin=(current_user() or {}).get("role") == "admin"))
 
 
 @bp.route("/api/incidents/stare-bloc", methods=["POST"])
@@ -128,6 +130,22 @@ def api_incidents_aproba():
     if depasite and not n:
         return jsonify({"error": t("propunerile s-au schimbat între timp"), "n": 0, "depasite": depasite}), 409
     return jsonify({"ok": True, "n": n, "depasite": depasite})
+
+
+@bp.route("/api/incidents/<eid>/explicatie")
+def api_incident_explicatie(eid):
+    """De ce a pornit sau a fost oprita alerta, pe ce canale a plecat si ce efect a avut verdictul.
+    Doar evenimentele de pe camerele contului; un eveniment necunoscut sau strain -> acelasi 404."""
+    import explicatie
+    import jurnal
+    try:
+        evs = jurnal.dupa_id([eid])
+        vis = _visible_ids()
+        if not evs or (vis is not None and evs[0].get("cam") not in vis):
+            return jsonify({"error": t("nu există")}), 404
+        return jsonify(explicatie.explica(evs[0]))
+    except psycopg.Error:
+        return jsonify({"error": t("istoricul evenimentelor nu răspunde acum")}), 503
 
 
 @bp.route("/api/incidents/<eid>/stare", methods=["POST"])

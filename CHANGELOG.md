@@ -27,6 +27,14 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Verificare înainte de export:** dacă din interval lipsește ceva, un dialog arată golurile, protecția,
   segmentele recomprimate și pe cele fără amprentă, și oferă doar bucățile continue; la fel la ZIP-ul
   unui dosar. Manifestul și fișa probatorie spun din ce segment vine fiecare parte a clipului.
+- **Raportul de tură:** „Cât ai lipsit” arată și golurile de înregistrare, camerele rămase fără analiză
+  AI, evenimentele recuperate târziu și ultima copie de siguranță; fiecare duce la redare, la jurnalul
+  filtrat sau la Setări. Îl vede și contul de vizualizare, doar pentru camerele lui.
+- **Explicația alertei:** fișa evenimentului arată modul de atunci, gravitatea, regulile pornite sau
+  oprite (și de ce), verificarea AI, canalele încercate și dacă verdictul a ajuns în filtru sau
+  așteaptă aprobarea. Istoricul se ține 30 de zile.
+- **Notificări:** un Telegram căzut nu mai oprește emailul, iar jetonul botului nu mai apare în
+  jurnalul serverului la o eroare de trimitere.
 - **Simularea retenției:** Setări → Înregistrare arată, pe camere, ce ar rămâne, s-ar muta și s-ar
   șterge cu valorile din formular. Salvarea întreabă doar când schimbarea ar șterge ceva în plus, la
   fel și termenul propriu al unei camere sau trecerea ei pe „la mișcare”.

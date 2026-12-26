@@ -374,7 +374,7 @@ def incarca_pg(dir_sursa, asteptat=None, sari=()):
 # modulele care isi creeaza schema in PostgreSQL (fiecare cu MIGRARI proprii): o baza goala le
 # primeste pe toate inainte de import, ca la prima pornire a serviciilor
 _SCHEME = (("jurnal", "_init"), ("marcaje", "_init"), ("cases", "_init"), ("jobs", "_init"),
-           ("probe", "_init"), ("lant", "_init"), ("push", "_init"), ("scorer_fp", "_init"),
+           ("probe", "_init"), ("lant", "_init"), ("push", "_init"), ("explicatie", "_init"), ("scorer_fp", "_init"),
            ("semantic_store", "init"), ("semantic_feedback", "init"))
 
 

@@ -22,9 +22,25 @@ function fisaCe(ev) {
 }
 function fisaSec(t) { const [h, m, s] = t.slice(11).split(':').map(Number); return h * 3600 + m * 60 + s; }
 
+// istoricul alertei (conditie, reguli, AI, canale, verdict): se cere abia cand e deschis; raspunsul
+// unei fise parasite intre timp nu se scrie peste cea noua
+async function incarcaExplicatia() {
+  const ev = fisaEv, el = $('#fisa-explicatie-rez');
+  el.textContent = t('se încarcă…');
+  let d;
+  try { d = await (await fetch(`/api/incidents/${encodeURIComponent(ev.id)}/explicatie`)).json(); } catch { d = null; }
+  if (fisaEv !== ev) return;
+  if (!d || d.error || !d.randuri) { el.textContent = (d && d.error) || t('Istoricul nu s-a putut citi.'); return; }
+  el.innerHTML = html`<ul>${d.randuri.map((r) => html`<li class="${'ex-' + (r.stare || 'info')}"><b>${r.ce}</b> <span>${r.text}</span></li>`)}</ul>${d.nota ? html`<p class="hint">${d.nota}</p>` : ''}`;
+}
+
 function openFisa(ev) {
   const dlg = $('#fisa'); if (!dlg || !ev || !ev.t) return;
+  const ex = $('#fisa-explicatie'), aceeasi = !!(fisaEv && ev.id && fisaEv.id === ev.id && dlg.open);
   fisaEv = ev;
+  ex.classList.toggle('hidden', !ev.id);
+  if (!aceeasi) { ex.open = false; $('#fisa-explicatie-rez').textContent = ''; }
+  else if (ex.open) incarcaExplicatia();                 // verdictul tocmai dat se vede si aici
   const cam = S.cameras.find((c) => c.id === +ev.cam);
   const zi = ev.t.slice(0, 10), ora = ev.t.slice(11, 19);
   $('#fisa-title').textContent = fisaCe(ev);
@@ -70,6 +86,7 @@ function fisaInchide() { const d = $('#fisa'); if (d && d.open) d.close(); }
 $('#fisa') && (() => {
   $('#fisa-close').onclick = fisaInchide;
   $('#fisa-print').onclick = () => window.print();
+  $('#fisa-explicatie').addEventListener('toggle', () => { if ($('#fisa-explicatie').open && fisaEv && fisaEv.id) incarcaExplicatia(); });
   // meniul „Probe și altele”: se inchide la clic in afara lui si la Escape (Escape nu mai inchide
   // toata fisa cat meniul e deschis) — audit UX V07
   const mai = $('#fisa .fisa-mai');

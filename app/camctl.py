@@ -11,6 +11,7 @@ import collections
 import re
 import threading
 import time
+import uuid
 import xml.etree.ElementTree as ET
 
 import requests
@@ -739,20 +740,27 @@ def _intrus_cooldown_ok(cam_id, lbl, now=None):
     return True
 
 
-def _confirm_intrus(cam_id, ev, tstamp):
+def _confirm_intrus(cam_id, ev, tstamp, eid=None):
     """Camera a semnalat trecere/intrare la perimetru; verificam cu YOLO pe cadrul HD
     daca e OM/vehicul (intrus real) sau doar pom/vant (fals). Doar cele reale devin
     eveniment 'intrus' — cu poza HD dovada. Asa scapam de ~90% alarme false.
     Modul per camera (settings.intrus_mode) filtreaza ce escaladeaza: implicit doar
-    oamenii (vehiculele = trafic pe camerele de intrare); 'strict' = orice."""
+    oamenii (vehiculele = trafic pe camerele de intrare); 'strict' = orice.
+    `eid` = alarma camerei: motivul opririi (sau confirmarea) intra in explicatia ei."""
+    import explicatie
     import settings
+
+    def nota(stare, cod="", **date):
+        explicatie.noteaza(eid, "ai", "", stare, cod, **date)
     mode = (settings.get("intrus_mode") or {}).get(str(cam_id), "persoane")
     if mode == "off":
+        nota("oprit", "oprit_camera")
         return
     if mode == "noapte":
         try:
             import rules
             if not rules._is_night():
+                nota("oprit", "doar_noaptea")
                 return
         except Exception as e:
             logare.error(f"[camctl] verificarea de noapte a esuat ({str(e)[:60]}) — "
@@ -780,10 +788,13 @@ def _confirm_intrus(cam_id, ev, tstamp):
             gasit, adnotat, img, chenare = detect.confirm_alarm(cam_id)
     except Exception as e:
         logare.info(f"[camctl] confirmare cam{cam_id}: {str(e)[:60]}")
+        nota("oprit", "ai_eroare")
         return
+    vazut = bool(gasit)
     if mode == "persoane":
         gasit = {"person": gasit["person"]} if "person" in gasit else {}  # doar oameni
     if not gasit:
+        nota("oprit", "doar_vehicul" if vazut else "nimic")
         return                 # nimic relevant pt. modul camerei -> suprimat (alarma ramane info)
     lbl = "person" if "person" in gasit else max(gasit, key=gasit.get)
     # gating Face ID: o PERSOANA cunoscuta (familie) nu e intrus — doar consemnare
@@ -804,9 +815,12 @@ def _confirm_intrus(cam_id, ev, tstamp):
                 pass
             logare.info(f"[camctl] cam{cam_id}: persoana cunoscuta ({nume}) la perimetru — "
                   f"nu e intrus")
+            nota("oprit", "cunoscut", cine=nume)
             return
     if not _intrus_cooldown_ok(cam_id, lbl):
+        nota("oprit", "pauza", n=INTRUS_COOLDOWN)
         return                 # aceeasi prezenta, re-declansata — prima alerta a spus deja
+    nota("confirmat")
     if adnotat is not None:
         try:
             snaps.save_frame(cam_id, "intrus", adnotat)
@@ -888,15 +902,16 @@ class EventWatcher(threading.Thread):
         if ev not in self.active or now - self.active[ev] > ACTIVE_TTL:
             self.recent.appendleft({"type": ev, "time": tstamp})
             snaps.capture(self.cam["id"], ev)  # poza pentru tabul Alarme (async, cu cooldown)
+            eid = uuid.uuid4().hex[:12]
             try:
                 import hooks
-                hooks.emit("alarma_camera", self.cam["id"], tip=ev, moment_camera=tstamp)
+                hooks.emit("alarma_camera", self.cam["id"], tip=ev, moment_camera=tstamp, _eid=eid)
             except Exception:
                 pass
             # perimetru: confirmam cu AI (om/vehicul real vs pom/vant) — async, pe HD
             if ev in PERIMETRU:
                 threading.Thread(target=_confirm_intrus,
-                                 args=(self.cam["id"], ev, tstamp), daemon=True).start()
+                                 args=(self.cam["id"], ev, tstamp, eid), daemon=True).start()
         self.active[ev] = now
 
 

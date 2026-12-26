@@ -1606,7 +1606,17 @@ dialog#vexp::backdrop { background: var(--scrim); }
 .fisa-meta { width: 220px; flex: none; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
 .fisa-meta b { display: block; font-size: var(--fs-xs); color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
 .fisa-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: var(--s3) var(--s4); border-top: 1px solid var(--line); }
-@media (max-width: 640px) { .fisa-body { flex-direction: column; } .fisa-meta { width: auto; } }
+.fisa-body { flex-wrap: wrap; }
+.fisa-explicatie { flex: none; width: 100%; font-size: var(--fs-sm); }
+.fisa-explicatie.hidden { display: none; }
+.fisa-explicatie > summary { cursor: pointer; padding: var(--s2) 0; }
+.fisa-explicatie ul { list-style: none; margin: 0; padding: 0; }
+.fisa-explicatie li { display: grid; grid-template-columns: minmax(6rem, 1fr) 2.5fr; gap: var(--s2); padding: var(--s1) 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.fisa-explicatie li b { font-weight: 500; color: var(--text-3); }
+.fisa-explicatie .ex-ok span::before { content: "✓ "; } .fisa-explicatie .ex-oprit span::before { content: "– "; }
+.fisa-explicatie .ex-eroare span::before { content: "✕ "; }
+@media (max-width: 640px) { .fisa-body { flex-direction: column; flex-wrap: nowrap; } .fisa-meta { width: auto; } }
+@media (pointer: coarse) { .fisa-explicatie > summary { min-height: var(--h-touch); } }
 .me-box { padding: var(--s5); overflow: auto; max-height: calc(100vh - 34px); }
 .me-box h2 { margin: 0 0 var(--s3); font-size: var(--fs-md); color: var(--text); }
 .me-box h2 span { color: var(--text-3); font-weight: normal; font-size: var(--fs-sm); }
@@ -2275,6 +2285,10 @@ select.bife-sursa { display: none !important; }
 .abs-item img { width: 80px; height: 45px; object-fit: cover; border-radius: var(--r1); flex: none; }
 .abs-ico { width: 80px; text-align: center; font-size: 22px; flex: none; }
 .abs-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+.abs-tura { list-style: none; margin: var(--s2) 0; padding: 0; font-size: var(--fs-sm); }
+.abs-tura li { padding: var(--s1) 0; overflow-wrap: anywhere; } .abs-tura li b { font-weight: 500; color: var(--text-2); }
+.abs-tura a { margin-right: var(--s2); } .abs-tura .rau { color: var(--alarm-text, var(--alarm)); }
+@media (pointer: coarse) { .abs-tura a, .abs-tura button { display: inline-flex; align-items: center; min-height: var(--h-touch); } }
 .abs-acts { display: flex; gap: var(--s2); margin-top: var(--s3); flex-wrap: wrap; }
 .abs-acts .abs-ok { background: var(--accent); color: var(--on-accent); }
 @media (max-width: 760px) { .abs-item img, .abs-ico { width: 64px; } }

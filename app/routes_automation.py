@@ -23,7 +23,8 @@ bp = Blueprint("automation", __name__)
 def api_events_journal():
     """?limit=&tip=&cam=&day=YYYY-MM-DD&text=&zile= — istoricul evenimentelor, cele mai noi
     primele; `text` cauta un fragment (fara diacritice) in orice camp: descrierile VLM, rezumatele
-    episoadelor, numere, nume; `zile` = doar ultimele N zile.
+    episoadelor, numere, nume; `zile` = doar ultimele N zile;
+    `de_la` = epoch; `tarzii=1` = doar evenimentele recuperate cu intarziere.
     Cu ?grup=1: episoade cu inceput/sfarsit/durata in loc de evenimente brute."""
     args = dict(limit=min(1000, max(1, request.args.get("limit", 200, type=int))),
                 tip=request.args.get("tip") or None,
@@ -41,8 +42,13 @@ def api_events_journal():
     zile = request.args.get("zile", type=int)
     if text:
         args["text"] = text[:80]
+    if request.args.get("tarzii"):
+        args["cu"] = "intarziere_s"
     if zile:
         args["since"] = time.time() - min(365, max(1, zile)) * 86400
+    de_la = request.args.get("de_la", type=float)
+    if de_la:
+        args["since"] = de_la
     return jsonify({"events": doar_vizibile(rules.journal(**args)),
                     "types": sorted(hooks.EVENIMENTE)})
 

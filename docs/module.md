@@ -110,6 +110,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/lucratori.py` | Coada de lucrari de retea lente (webhook-uri, actiuni de reguli): fire putine, coada marginita. |
 | `app/rules.py` | Motorul de reguli + jurnalul permanent de evenimente. |
 | `app/reguli.py` | Reguli de analiză: stratul subțire „ce înseamnă și pe cine anunț" peste percepție (YOLO / track / scenă / VLM). Vezi docs/reguli-analiza.md. |
+| `app/explicatie.py` | Explicatia unei alerte: de ce a pornit sau a fost oprita, pe ce canale a plecat, ce a facut verdictul. |
 | `app/jurnal.py` | Jurnalul permanent de evenimente — PostgreSQL (tabelul `events`, vezi app/db.py). |
 | `app/snaps.py` | Snapshot-uri la detectii YOLO si alarme de camera + listare pentru tabul "Alarme". |
 | `app/routes_automation.py` | Blueprint: jurnal de evenimente (+CSV), webhooks, MQTT. |
@@ -135,8 +136,10 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/routes_incidents.py` | Blueprint: incidente + dosare de caz + rezumat zilnic. |
 | `app/cases.py` | Pachetul de caz — un dosar de probe pentru un incident, gata de predat. |
 | `app/absenta.py` | „Cât ai lipsit” — ce s-a întâmplat de la ultima privire, în câteva rânduri. |
+| `app/acoperire_ai.py` | Istoricul camerelor ramase fara analiza: de cand pana cand urmarirea n-a primit imagine de la ele. |
 | `app/episoade.py` | Episoade de persoana (E2): detectiile-cadre devin povestea unei prezente. |
 | `app/stationar.py` | Registrul obiectelor stationare (episoade E1): parcarea e o STARE, nu un eveniment. |
+| `app/static/js/43-tura.js` | Raportul de tură din „Cât ai lipsit”: goluri de înregistrare, camere fără analiză, evenimente |
 
 ## AI: serviciul nvr-ai și percepția
 

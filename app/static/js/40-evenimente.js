@@ -9,6 +9,7 @@ import { $, CAN_ACT, DET_RO, EV_RO, ME, bindMore, citesteJson, clipReady, esc, h
 import { evPane, show, showEv } from './05-navigare.js';
 import { popupTile, post } from './10-live.js';
 import { closeHD } from './20-hd.js';
+import { leagaTura, turaAreCeva, turaHtml } from './43-tura.js';
 import { exportVerificat } from './47-verifica-export.js';
 import { hartaCritic } from './25-harta.js';
 import { curSegments, localDay, pad, pbSetSpeed, playFrom, renderMultiList, searchRecordings } from './30-redare.js';
@@ -1267,7 +1268,9 @@ async function loadJournal() {
     if (day) qs.set('day', day);
     if (sev) qs.set('sev', sev);
     $('#ev-csv').href = '/api/journal.csv?' + qs.toString();
-    const grup = $('#ev-grup').checked;
+    const tarzii = $('#ev-tarzii').checked;
+    if (tarzii) { qs.set('tarzii', '1'); if ($('#ev-tarzii').dataset.deLa) { qs.set('de_la', $('#ev-tarzii').dataset.deLa); qs.set('limit', '1000'); } }
+    const grup = $('#ev-grup').checked && !tarzii;       // episoadele ar ascunde intarzierea fiecaruia
     if (grup) qs.set('grup', '1');
     const d = await (await fetch('/api/journal?' + qs.toString())).json();
     if ($('#ev-tip').options.length <= 1) {
@@ -1318,7 +1321,8 @@ async function loadJournal() {
         <span class="ev-tip">${t(EV_TIP_RO[e.tip] || e.tip)}</span>
         <span class="ev-cam">${e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—'}</span>
         <span class="ev-det">${detalii}${e.context ? ' · ' + e.context : ''}${
-          e.actiuni ? ' · ' + e.actiuni.join(', ') : ''}</span>
+          e.actiuni ? ' · ' + e.actiuni.join(', ') : ''}${
+          e.intarziere_s ? ' · ' + t('ajuns cu {d} întârziere', { d: evDurata(e.intarziere_s) }) : ''}</span>
         ${clip}</div>`;
     }, `<p class="hint">${esc(t('Niciun eveniment (încă).'))}</p>`);
     wireClips($('#ev-list'));
@@ -1326,6 +1330,7 @@ async function loadJournal() {
 }
 $('#ev-filter') && ($('#ev-filter').onclick = loadJournal);
 $('#ev-grup') && ($('#ev-grup').onchange = loadJournal);
+$('#ev-tarzii') && ($('#ev-tarzii').onchange = () => { delete $('#ev-tarzii').dataset.deLa; loadJournal(); });
 
 // scrisa doar de ecranul Evenimente
 let storageData = {};
@@ -1340,14 +1345,14 @@ const absCiteste = () => { try { return +localStorage.getItem(absCheie()) || 0; 
 const absPune = (sec = Date.now() / 1000) => { try { localStorage.setItem(absCheie(), String(Math.round(sec))); } catch {} };
 const absDeschis = () => !$('#absenta').classList.contains('hidden');
 async function verificaAbsenta() {
-  if (!CAN_ACT || absDeschis()) return;
+  if (absDeschis()) return;
   const v = absCiteste(), acum = Date.now() / 1000;
   if (!v) { absPune(acum); return; }
   if (acum - v < ABS_PRAG) return;
   let d;
   try { d = await (await fetch('/api/rezumat/absenta?de_la=' + Math.round(v))).json(); } catch { return; }
   if (!d || d.error) return;
-  if (!d.incidente && !d.persoane.length && !d.vehicule.length && !d.camere_cazute.length) { absPune(acum); return; }
+  if (!d.incidente && !d.persoane.length && !d.vehicule.length && !d.camere_cazute.length && !turaAreCeva(d.tura)) { absPune(acum); return; }
   const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
   const cam = (id) => names[id] || t('cam {id}', { id });
   const bucati = [
@@ -1361,6 +1366,7 @@ async function verificaAbsenta() {
     <div class="abs-cap"><h2 id="absenta-titlu">${t('Cât ai lipsit')}</h2>
       <span class="hint">${t('de la {cand} · {ore} h', { cand: cand(d.de_la), ore: String(d.ore).replace('.', ',') })}</span></div>
     <p class="abs-rez">${bucati.join(' · ')}</p>
+    ${turaHtml(d.tura, cam, cand)}
     ${d.grupuri.length ? html`<ul class="abs-lista">${d.grupuri.map((g) => html`<li class="abs-item sev-${g.sev}">
       ${g.poza ? html`<img src="${g.poza}" alt="" loading="lazy">` : html`<span class="abs-ico" aria-hidden="true">${EV_ICO[g.tip] || '•'}</span>`}
       <span class="abs-txt"><b>${g.n > 1 ? t('{n} × {tip}', { n: g.n, tip: t(EV_TIP_RO[g.tip] || g.tip) }) : t(EV_TIP_RO[g.tip] || g.tip)}</b>${g.text ? ' · ' + g.text : ''}
@@ -1368,11 +1374,12 @@ async function verificaAbsenta() {
       <button type="button" class="link-btn" data-fisa="${JSON.stringify({ cam: g.cam, t: g.pana_la, tip: g.tip, sev: g.sev, id: g.id, det: '' })}">${t('Vezi')}</button>
     </li>`)}</ul>` : ''}
     ${d.grupuri_total > d.grupuri.length ? html`<p class="hint">${t('și încă {n} grupuri', { n: d.grupuri_total - d.grupuri.length })}</p>` : ''}
-    <div class="abs-acts"><button type="button" class="abs-tot">${t('Toate incidentele')}</button>
+    <div class="abs-acts">${CAN_ACT ? html`<button type="button" class="abs-tot">${t('Toate incidentele')}</button>` : ''}
       <button type="button" class="abs-ok">${t('Am văzut')}</button></div>`;
   box.classList.remove('hidden');
   box.querySelector('.abs-ok').onclick = () => { box.classList.add('hidden'); absPune(); };
-  box.querySelector('.abs-tot').onclick = () => { box.classList.add('hidden'); absPune(); showEv('inc'); };
+  leagaTura(box, d.de_la_sec);
+  if (CAN_ACT) box.querySelector('.abs-tot').onclick = () => { box.classList.add('hidden'); absPune(); showEv('inc'); };
 }
 // reperul „ultima privire": cand pagina iese din vedere (daca rezumatul nu asteapta sa fie citit)
 document.addEventListener('visibilitychange', () => {

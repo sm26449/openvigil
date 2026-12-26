@@ -283,6 +283,19 @@ new frames pulse for a moment. Thumbnails come from `/api/flux/thumb/<day>/<fn>`
 cache, same access rules as `/snapshots`); 40 full-size photos would have been ~4 MB.
 Logic in `app/static/js/15-flux.js`, the category in `routes_analytics._flux_categorie`.
 
+**Shift report** (`app/absenta.py`, `app/acoperire_ai.py`): the "While you were away" card also shows
+recording gaps (continuous cameras), cameras from which tracking received no image (over 3 minutes, from
+`data/fara_analiza.json`), events that reached the log more than 2 minutes late (the *Only recovered late*
+filter in the Log) and, for admins, the last backup. A part that could not be read is reported as such.
+Analysis history and delays are recorded from this version on.
+
+**Alert explanation** (`app/explicatie.py`, `GET /api/incidents/<id>/explicatie`): in the event card, *Why
+the alert fired and where it went* shows the mode at the time, the severity, the rules that fired or were
+held back (pause, mode, day, hour), the AI check of perimeter alarms, the channels tried (push, Telegram,
+email, alert service, webhook) and the effect of the verdict on the learned filter. Steps are written as
+they happen, in the `alerta_pasi` table, and kept for 30 days; events from before this version have no
+channels. Detection messages with a photo are sent by the `ai` service and are not tracked here.
+
 **The event card** (`app/static/js/45-fisa.js`, native dialog `#fisa`): a single place for
 any event, opened from the feed (click a frame), from the log and from incidents (the
 "card" button) — photo, what / where / when / who, the severity, and the actions: "Play the moment"
