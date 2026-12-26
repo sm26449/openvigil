@@ -888,6 +888,25 @@
         comparând cu fondul obișnuit al locului — deci se adaptează singură.</p>
     </div>
 
+    <div class="set-card wide" id="sun-card">
+      <h2 data-ic="listen">Recunoașterea sunetelor</h2>
+      <p class="hint">Ascultă camerele cu microfon și recunoaște geamul spart și alarma unui detector de fum.
+        Totul se face local. Se păstrează doar cele 12 secunde din jurul unei recunoașteri.</p>
+      <label class="inline"><input id="sun-activ" type="checkbox"> Ascultă și recunoaște</label>
+      <label class="inline"><input id="sun-proba" type="checkbox"> În probă: doar notează, fără alarme</label>
+      <label>Geam spart
+        <select id="sun-prag">
+          <option value="0.045">prinde mai multe, cu mai multe greșeli</option>
+          <option value="0.07">echilibrat</option>
+          <option value="0.12">doar când e foarte clar</option>
+        </select></label>
+      <div id="sun-camere"></div>
+      <p class="hint">Alarma de fum se poate proba cu butonul de test al detectorului: ține-l apăsat 15–20 de secunde.</p>
+      <h3>Ce a recunoscut</h3>
+      <p id="sun-bilant" class="hint"></p>
+      <div id="sun-lista" class="sun-lista"></div>
+    </div>
+
     <div class="set-card" data-avansat>
       <h2 data-ic="paw">Detecție pe regiuni (obiecte la distanța)</h2>
       <p class="hint">Pe substream (640px) un om la capătul străzii are ~20px și cade sub

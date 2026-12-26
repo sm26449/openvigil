@@ -469,6 +469,25 @@ broker, account and checkbox here. The account must be able to write to `nvr/#` 
 simply do not appear). Whoever can write to `nvr/mod/set` can switch the system to "Home": use a broker with a
 password or untick "The … mode can be changed over MQTT". A command retained on the broker is ignored.
 
+## Sound recognition (trial)
+
+Settings → Detection → "Sound recognition" (`app/sunete.py`, `app/sunete_model.py`; off by default). It listens
+to the cameras with a microphone and recognizes two things:
+- **the alarm of a smoke detector**, by the rhythm of beeps on one frequency between 2.7 and 3.7 kHz: three
+  beeps and a pause (the standard pattern), or equal beeps lasting at least 20 s. Computed in `web`, so it
+  works with the AI service stopped. Low-tone detectors (520 Hz) are not recognized;
+- **breaking glass**, with a model running in `ai` (~170 MB VRAM). It only gets 5 s pieces where something
+  clearly stands out from the background. Dishes in a kitchen may rarely fool it. From far away or through
+  noise many breaks are missed: it is a help, not a burglar sensor.
+
+**Trial**: while ticked, recognitions are only noted (journal + the list below the settings, with the 12 s of
+sound), without incidents or rules. Listen and press "Real" / "False"; when satisfied, untick the trial: a
+smoke alarm becomes a critical incident, breaking glass an incident (critical at night), and the "Recognized
+sound" trigger can start rules. The list keeps the last 200.
+
+"Hear nothing" = the level of a camera has not moved at all for at least 12 hours: the camera reports a
+microphone, but nothing is connected to the input. This does not replace a certified smoke detector or alarm.
+
 ## Dataset and training (YOLO fine-tuning, local)
 Besides the frames below, the **verdicts from "Learn the scene"** (and those under the YOLO detections
 on Telegram) feed the same dataset — confirmed crops as positive examples, "just

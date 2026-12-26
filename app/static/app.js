@@ -20,6 +20,7 @@ import './js/48-cauta.js';
 import './js/49-semantic-review.js';
 import './js/50-camere.js';
 import './js/60-setari.js';
+import './js/61-sunete.js';
 import './js/62-simulare-retentie.js';
 import './js/65-program.js';
 import './js/70-ai.js';

@@ -32,6 +32,7 @@ Semantica lui "valoare" dupa tipul declansatorului:
   intrus / parcare_inceput: eticheta (person, car...) sau gol
   obiect_nou / obiect_disparut: fara valoare (evenimentele de scena n-au eticheta de clasa)
   zgomot / camera_offline / camera_online: fara valoare
+  sunet:     "geam", "alarma_fum" sau gol = oricare; cat tine proba, regula nu porneste
 
 Actiunile ruleaza intr-un thread separat — detectia nu asteapta niciodata dupa o sirena.
 Evenimentul "regula" (emis cand o regula se declanseaza) nu poate declansa alte reguli,
@@ -74,6 +75,7 @@ TRIGGER_TYPES = {
     "obiect_disparut": "Obiect care era în cadru și a dispărut",
     "parcare_inceput": "Vehicul parcat (sta pe loc 2+ minute)",
     "zgomot": "Alarma de zgomot",
+    "sunet": "Sunet recunoscut (geam spart, alarmă de fum)",
     "camera_offline": "Camera a cazut",
     "camera_online": "Camera a revenit",
     "mod": "Modul s-a schimbat (acasă / plecat / noapte)",
@@ -274,6 +276,11 @@ def _gravitate(tip, date, is_night, intuneric=None):
         # confirmate separat de AI (evenimentul 'intrus'). Asa incidentele raman curate,
         # fara cele ~90% fals-pozitive de la pomi/vant.
         return "info"
+    if tip == "sunet":
+        # in proba doar se consemneaza; dupa aceea, alarma de fum e grava la orice ora
+        if d.get("proba"):
+            return "info"
+        return "critic" if d.get("eticheta") == "alarma_fum" or is_night else "atentie"
     if tip in ("zgomot", "camera_offline"):
         return "atentie"
     if tip in ("parcare_inceput", "parcare_sfarsit"):
@@ -321,7 +328,7 @@ def event_severity(e, fara_mod=False):
         date["tip"] = e["subtip"]
     # orice camp de care depinde severity() trebuie trecut aici, altfel recitirea il uita
     for k in ("eticheta", "nume", "numar", "durata_sec", "comportament", "pierdut", "vazut_ultima",
-              "confirmat_la", "dublura_de"):
+              "confirmat_la", "dublura_de", "proba"):
         if e.get(k) is not None:
             date[k] = e[k]
     hhmm = (e.get("t") or "")[11:16] or None
@@ -634,7 +641,7 @@ def _value_match(tip, valoare, date):
         return not sens or date.get("sens") == sens
     if tip in ("obiect_nou", "obiect_disparut"):
         return True                  # evenimentele de scena n-au eticheta de clasa (doar fel/unde)
-    if tip in ("intrus", "parcare_inceput"):
+    if tip in ("intrus", "parcare_inceput", "sunet"):
         return date.get("eticheta") == valoare
     return True
 
@@ -691,6 +698,11 @@ def _verificare_cadere(date):
             }.get((date or {}).get("confirmare"), "")
 
 
+def _in_proba(tip, date):
+    """Sunetele recunoscute in proba se consemneaza, dar nu pornesc nicio regula."""
+    return tip == "sunet" and bool((date or {}).get("proba"))
+
+
 def on_event(tip, cam_id, date):
     """Punctul de intrare, chemat din hooks.emit pentru ORICE eveniment.
     Jurnalizeaza (cu exceptia VMD); evalueaza regulile doar pentru tipurile declansatoare.
@@ -703,7 +715,7 @@ def on_event(tip, cam_id, date):
     if tip != "regula" and not is_vmd:   # "regula" se jurnalizeaza la declansare, cu rezultate
         if _journal(tip, cam_id, date) is False:
             return False                 # eveniment deja procesat (retry din spool) -> fara actiuni
-    if tip not in TRIGGER_TYPES:
+    if tip not in TRIGGER_TYPES or _in_proba(tip, date):
         return True
     now = time.time()
     produs = time.localtime(float((date or {}).get("_origine") or now))
@@ -752,7 +764,7 @@ def _run_actions(rule, tip, cam_id, date):
     import notify
     cam = _cam_entry(cam_id) if cam_id is not None else None
     feat = (cam or {}).get("features") or {}
-    context = date.get("nume") or date.get("numar") or date.get("eticheta") or tip
+    context = (tip == "sunet" and date.get("text")) or date.get("nume") or date.get("numar") or date.get("eticheta") or tip
     rezultate = []
     intarziere = time.time() - float(date.get("_origine") or time.time())
     for a in rule["actiuni"]:

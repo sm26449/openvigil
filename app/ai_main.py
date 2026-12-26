@@ -103,6 +103,7 @@ from i18n import t
 
 CONTRACT = 1        # versiunea contractului web<->ai (docs/ai-contract.md)
 START = time.time()
+MODELE_GATA = threading.Event()   # incarcarile de la pornire s-au terminat (ordinea bf16, vezi main)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = f"http://127.0.0.1:{C.WEB_PORT}"
@@ -740,6 +741,24 @@ def describe_text():
     return jsonify({"ok": True, "text": txt})
 
 
+@app.route("/sunet/clasifica", methods=["POST"])
+def sunet_clasifica():
+    """PCM s16le mono 16 kHz in corp (1-10 s) -> {geam, top}."""
+    err = _guard()
+    if err:
+        return err
+    if not MODELE_GATA.is_set():
+        return jsonify({"error": "modelele se incarca"}), 503
+    import sunete_model
+    try:
+        return jsonify(sunete_model.clasifica(request.get_data()))
+    except ValueError as e:
+        return jsonify({"error": str(e)[:160]}), 400
+    except Exception as e:
+        logare.error(f"[sunete] {str(e)[:120]}")
+        return jsonify({"error": str(e)[:160]}), 503
+
+
 # ---- hot-swap formal (faza 6): schimbarea modelului e o tranzactie verificata ----
 @app.route("/model/verifica", methods=["POST"])
 def model_verifica():
@@ -1218,7 +1237,7 @@ def _vram_modele():
     out = {}
     surse = {"yolo_detect": ("detect", "_model"), "yolo_track": ("ai_track", "_model"),
              "yolo_verify": ("verify", "_model"), "siglip": ("semantic", "_model"),
-             "qwen": ("describe", "_model")}
+             "qwen": ("describe", "_model"), "sunete": ("sunete_model", "_model")}
     for nume, (mod, attr) in surse.items():
         m = getattr(sys.modules.get(mod), attr, None) if mod in sys.modules else None
         if m is None:
@@ -1357,12 +1376,16 @@ def main():
             if semantic.enabled():
                 import scena_fundal           # exemplele invatate din verdicte, aliniate la feedback.jsonl
                 threading.Thread(target=scena_fundal.reconstruieste, daemon=True, name="scena-fundal").start()
+        MODELE_GATA.set()
         semantic.WORKER_READY = True
         if semantic.enabled():
             semantic._ensure_worker()        # reia si lease-urile persistente dupa restart
         ai_track.sync(emit)                   # urmaritorii dupa track_cams
         import detect
         detect.sync()                         # bucla de detectie (#9 pas 2) — AICI
+        if settings.get("sunete_activ"):      # dupa bucle: prima pornire descarca ~350 MB
+            import sunete_model
+            threading.Thread(target=sunete_model.preincarca, daemon=True, name="sunete-model").start()
         # watch-ul porneste ABIA acum: prima lui iteratie ar chema sync inainte de vreme
         threading.Thread(target=watch_settings, daemon=True).start()
 
@@ -1381,6 +1404,8 @@ def main():
             from transformers import AutoModelForImageTextToText  # noqa: F401
         if settings.get("scena_cams"):
             from transformers import CLIPTextModelWithProjection, CLIPTokenizer  # noqa: F401
+    if settings.get("sunete_activ"):
+        from transformers import ASTForAudioClassification  # noqa: F401
 
     threading.Thread(target=_modelele_apoi_buclele, daemon=True).start()
     from waitress import serve

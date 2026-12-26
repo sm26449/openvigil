@@ -184,6 +184,11 @@ def describe_vehicle(cam_id, jpeg, boxes, moment=None):
                  boxes=json.dumps(boxes), moment=moment or "")
 
 
+def sunet(pcm):
+    """PCM s16le mono 16 kHz -> {geam, top} de la modelul de sunete, sau None."""
+    return _post("/sunet/clasifica", pcm, timeout=20) if remote() else None
+
+
 def text(prompt, max_tokens=120, timeout=60):
     """Un raspuns scurt doar din text, de la Qwen-ul din nvr-ai (llm.py, spatele local)."""
     return _post_json("/describe/text", timeout=timeout, prompt=prompt, max_tokens=max_tokens)

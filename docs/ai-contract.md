@@ -58,6 +58,7 @@ indexarea curge invers, web → nvr-ai `/semantic/index`.)
 | `POST /lpr/process?cam=` | JPEG (fallback) | `{numere}` | LPR cu efecte |
 | `POST /describe/person?cam=&boxes=` | JPEG | `{ok}` | fire-and-forget (VLM lent); rezultatul vine ca eveniment |
 | `POST /describe/vehicle?cam=&boxes=&moment=` | JPEG | `{ok}` | idem |
+| `POST /sunet/clasifica` | PCM s16le mono 16 kHz, 1–10 s | `{geam, top}` | `geam` = suma claselor AudioSet „Shatter”, „Breaking”, „Smash, crash”; 503 cât se încarcă modelele |
 | `POST /warmup` | JSON `{token, face?, lpr?, describe?, semantic?}` | `{ok}` | preîncarcă async |
 | `POST /model/verifica` | JSON `{token, path}` | `{ok, clase, sha256}` sau 422 `{error}` | pre-flight pe un CANDIDAT (pe CPU): se încarcă? are person + un vehicul? inferează? |
 | `POST /model/reincarca` | JSON `{token}` | `{ok, amprenta, clase}` | reîncărcare forțată + confirmare după swap |

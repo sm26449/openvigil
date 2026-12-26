@@ -901,6 +901,44 @@ async function scenTP(browser) {
 }
 
 // ---- LK: link de clip care expira ----
+async function scenSU(browser) {
+  console.log('\n== SU. Recunoasterea sunetelor (proba) ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const trimise = [];
+    const st = { activ: false, proba: true, prag_geam: 0.07, camere: [{ id: 1, name: 'Curte <b>', mut: false }, { id: 2, name: 'Poarta', mut: true }],
+      lista: [{ id: 'abc123', ts: 1767300000, cam: 1, fel: 'geam', proba: true, scor: 0.3 }, { id: 'def456', ts: 1767200000, cam: 1, fel: 'alarma_fum', proba: true, corect: true }],
+      stare: { intrebari: 4, esecuri: 0, ultima: 1767300000 } };
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/sunete': ({ method, body }) => {
+        if (method === 'POST') { const b = typeof body === 'string' ? JSON.parse(body) : body; trimise.push(b); if (b.prag_geam) return { error: 'refuzat' }; Object.assign(st, b); }
+        return st;
+      },
+      '/api/sunete/abc123/verdict': ({ body }) => { const b = typeof body === 'string' ? JSON.parse(body) : body; trimise.push(b); if (b.corect === null) delete st.lista[0].corect; else st.lista[0].corect = b.corect; return { ok: true }; } } });
+    const { page } = app;
+    try {
+      await page.evaluate(() => { location.hash = '#set/detectie'; });
+      await page.locator('#pane-detectie button').getByText('Recunoașterea sunetelor').click({ timeout: 6000 });
+      await page.waitForSelector('#sun-lista .sun-rand', { timeout: 4000 });
+      const c = await page.textContent('#sun-camere');
+      (c.includes('Ascultă: Curte <b>') && /Nu aud nimic: Poarta/.test(c)) ? ok(`${nume}: camera fara microfon e spusa separat`) : bad('SU ' + nume, c);
+      await page.click('#sun-activ'); await page.waitForTimeout(200);
+      (trimise[0] && trimise[0].activ === true && await page.isChecked('#sun-activ')) ? ok(`${nume}: pornirea se trimite`) : bad('SU ' + nume, JSON.stringify(trimise));
+      const v = '#sun-lista .sun-rand:first-child button[data-v="0"]';
+      await page.click(v); await page.waitForTimeout(250);
+      const ap = await page.getAttribute(v, 'aria-pressed'), bil = await page.textContent('#sun-bilant');
+      (ap === 'true' && trimise.at(-1).corect === false && /2.*1/.test(bil)) ? ok(`${nume}: verdictul se vede si intra in bilant`) : bad('SU ' + nume, JSON.stringify([ap, bil, trimise]));
+      await page.click(v); await page.waitForTimeout(250);
+      (trimise.at(-1).corect === null && await page.getAttribute(v, 'aria-pressed') === 'false') ? ok(`${nume}: verdictul se poate retrage`) : bad('SU ' + nume, JSON.stringify(trimise.at(-1)));
+      await page.selectOption('#sun-prag', '0.12'); await page.waitForTimeout(250);
+      (await page.inputValue('#sun-prag')) === '0.07' ? ok(`${nume}: o alegere refuzata revine la cea de pe server`) : bad('SU ' + nume, 'pragul a ramas');
+      const [lat, h] = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.querySelector('.sun-v button').getBoundingClientRect().height]);
+      (lat <= 0 && h >= 44) ? ok(`${nume}: incape si butoanele au 44 px`) : bad('SU ' + nume, `${lat} ${h}`);
+      if (process.env.POZE) await (await page.$('#sun-card')).screenshot({ path: process.env.POZE + 'su-' + nume + '.png' });
+    } catch (e) { bad('SU ' + nume, e.message); }
+    await app.close();
+  }
+}
+
 async function scenLK(browser) {
   console.log('\n== LK. Link de clip care expira ==');
   for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
@@ -1349,7 +1387,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

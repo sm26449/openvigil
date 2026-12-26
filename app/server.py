@@ -1281,6 +1281,7 @@ def _register_blueprints():
     import routes_partajare
     import routes_probe
     import routes_push
+    import routes_sunete
     import routes_system
     app.register_blueprint(routes_auth.bp)
     app.register_blueprint(routes_incidents.bp)
@@ -1297,6 +1298,7 @@ def _register_blueprints():
     app.register_blueprint(routes_cameras.bp)
     app.register_blueprint(routes_media.bp)
     app.register_blueprint(routes_analytics.bp)
+    app.register_blueprint(routes_sunete.bp)
     app.register_blueprint(routes_system.bp)
 
 

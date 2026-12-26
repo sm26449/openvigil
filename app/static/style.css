@@ -2446,4 +2446,11 @@ body, header > nav,
 
 .tel-rand { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; }
 .tel-rand > button { flex: none; }
+.sun-lista { display: grid; gap: var(--s3); max-height: 460px; overflow-y: auto; }
+.sun-rand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+.sun-rand > span:first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.sun-rand audio { height: 40px; width: 260px; max-width: 100%; }
+.sun-v { display: flex; gap: 8px; }
+.sun-v button { min-height: 44px; }
+.sun-v button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .tel-rand > span { min-width: 0; overflow-wrap: anywhere; }

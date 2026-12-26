@@ -45,7 +45,7 @@ PREFIX = "nvr-backup-"
 FISIERE = ["cameras.json", "settings.json", "detect.json", "users.json", "rules.json",
            "incidents.json", "cases.json", "mod.json", "harta.json", "continuity.json",
            "stationar.json", "rule_last_fire.json", "noise_stats.json", "changes.jsonl",
-           "secret_key", "push_vapid.json", "vmd_backup.json", "stream_backup.json"]
+           "secret_key", "push_vapid.json", "vmd_backup.json", "stream_backup.json", "sunete/lista.json"]
 DIRECTOARE = ["plates", "harta", "cases", "semantic-feedback"]  # exemplele umane se pastreaza cu baza
 FETE = ["faces/persons", "faces/embeddings.json", "faces/log.jsonl", "faces/unknown"]
 # Detectorul propriu: modelul activ (antrenat local, ~40 MB) si etichetele puse de om (nu se pot

@@ -567,6 +567,8 @@ function buildRuleValueList() {
     dl.innerHTML = html`<option value="biciclist">${t('biciclist (om cu viteză de bicicletă)')}</option>${SET_LABELS.map((l) => html`<option value="${l}">${t(DET_RO[l] || l)}</option>`)}`;
   } else if (tip === 'detectie' || tip === 'intrus' || tip === 'parcare_inceput') {
     dl.innerHTML = html`${SET_LABELS.map((l) => html`<option value="${l}">${t(DET_RO[l] || l)}</option>`)}`;
+  } else if (tip === 'sunet') {
+    dl.innerHTML = html`<option value="geam">${t('Geam spart')}</option><option value="alarma_fum">${t('Alarmă de fum')}</option>`;
   } else if (tip === 'trecere') {
     // liniile desenate pe camere (Camere → Linii/zone): „poarta”, „poarta:intra”, „poarta:iese”
     const opts = [['intra', t('orice linie, sens intră')], ['iese', t('orice linie, sens iese')]];

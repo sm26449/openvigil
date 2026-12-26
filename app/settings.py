@@ -194,6 +194,10 @@ DEFAULTS = {
     "noise_threshold_db": -25,   # peste atat inseamna "tare"
     "noise_sustain_sec": 5,      # cat trebuie sa tina ca sa fie alarma
     "noise_spike_db": 18,        # crestere fata de fondul obisnuit = varf brusc
+    # Recunoasterea sunetelor (sunete.py): geam spart si alarma de fum, pe camerele cu microfon
+    "sunete_activ": False,
+    "sunete_proba": True,        # doar consemnate in jurnal si in lista din Setari, fara alarma
+    "sunete_prag_geam": 0.07,    # suma scorurilor „spart” de la care e geam spart
     # Serverul de timp pentru camere (gol = doar setam ora direct, fara NTP)
     "ntp_server": "",
     "views": [],

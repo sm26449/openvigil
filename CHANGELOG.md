@@ -42,6 +42,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **„Plecat” automat, după telefoane** (oprit implicit): fiecare își înscrie telefonul din „Contul meu”, iar
   când toate lipsesc din Wi-Fi 15 minute (reglabil) modul trece pe „Plecat” și revine la primul întors.
   Un mod ales de om rămâne, iar programul săptămânal nu dezarmează o casă goală.
+- **Recunoașterea sunetelor, în probă** (oprită implicit): alarma unui detector de fum, după ritmul bipurilor, și
+  geamul spart, cu un model local. Cât ține proba doar notează, cu sunetul alături, iar tu spui ce a fost
+  adevărat. Spune și care camere anunță microfon, dar nu aud nimic.
 - **Home Assistant prin MQTT** (oprit implicit): camerele apar singure acolo (om, vehicul, animal, conexiune),
   împreună cu modul acasă / plecat / noapte și numărul incidentelor netratate. Schimbarea modului prin MQTT
   se poate opri, iar o comandă veche reținută pe broker nu mai schimbă modul la reconectare.

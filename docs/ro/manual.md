@@ -465,6 +465,25 @@ brokerul, contul si bifa. Contul trebuie sa poata scrie pe `nvr/#` si `homeassis
 pur si simplu nu apar). Cine poate scrie pe `nvr/mod/set` poate trece sistemul pe „Acasa”: foloseste un
 broker cu parola sau debifeaza „Modul… se poate schimba prin MQTT”. O comanda retinuta pe broker e ignorata.
 
+## Recunoasterea sunetelor (in proba)
+
+Setari → Detectie → „Recunoașterea sunetelor” (`app/sunete.py`, `app/sunete_model.py`; oprita implicit).
+Asculta camerele cu microfon si recunoaste doua lucruri:
+- **alarma unui detector de fum**, dupa ritmul bipurilor pe o singura frecventa intre 2,7 si 3,7 kHz: trei
+  bipuri si pauza (ritmul standard), sau bipuri egale care tin cel putin 20 s. Se calculeaza in `web`,
+  deci merge si cu serviciul AI oprit. Detectoarele cu ton jos (520 Hz) nu sunt recunoscute;
+- **geamul spart**, cu un model care ruleaza in `ai` (~170 MB VRAM). Primeste doar bucati de 5 s in care ceva
+  iese clar din fondul locului. Vesela dintr-o bucatarie poate insela rar. De departe sau prin zgomot, multe
+  geamuri sparte scapa: e un ajutor, nu un senzor de efractie.
+
+**Proba**: cat e bifata, recunoasterile sunt doar notate (jurnal + lista de sub setari, cu sunetul de 12 s),
+fara incidente si fara reguli. Asculta-le si apasa „Adevărat” / „Fals”; cand esti multumit, debifeaza proba:
+alarma de fum devine incident grav, geamul spart incident (grav noaptea), iar declansatorul „Sunet
+recunoscut” poate porni reguli. Lista tine ultimele 200.
+
+„Nu aud nimic” = nivelul unei camere nu s-a miscat deloc in cel putin 12 ore: camera anunta microfon, dar
+la intrare nu e conectat nimic. Recunoasterea nu inlocuieste un detector de fum sau o alarma certificata.
+
 ## Dataset si antrenament (fine-tuning YOLO, local)
 Pe langa cadrele de mai jos, **verdictele din „Invata scena"** (si cele de sub detectiile YOLO
 de pe Telegram) alimenteaza acelasi dataset — decupaje confirmate ca exemple pozitive, „doar
