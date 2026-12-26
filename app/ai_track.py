@@ -24,6 +24,7 @@ import time
 import ai_analytics
 import ai_scene
 import detect
+import locuri_fixe
 import metrici
 import scena
 import scena_clasa
@@ -646,7 +647,8 @@ class BatchLoop(threading.Thread):
                 except Exception as e:
                     logare.info(f"[ai-track] cam{c} track: {str(e)[:70]}")
                     continue
-                dets = detectii(tracked, frame.shape, _clase)
+                # un lucru fix (brad, stalp) nu deschide episoade; caderea de mai jos vede totul
+                dets = [d for d in detectii(tracked, frame.shape, _clase) if not locuri_fixe.ignorat(c, d[4])]
                 # o eroare pe o camera nu are voie sa omoare urmarirea TUTUROR:
                 # exact asta s-a intamplat pe 2026-09-09 (un unpack gresit a ucis
                 # tacut firul ai-batch pentru o zi intreaga, cu /health verde)

@@ -147,6 +147,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/cases.py` | Pachetul de caz — un dosar de probe pentru un incident, gata de predat. |
 | `app/absenta.py` | „Cât ai lipsit” — ce s-a întâmplat de la ultima privire, în câteva rânduri. |
 | `app/vizite.py` | Ce s-a intamplat pe o camera de cand te-ai uitat ultima data: vizitele fiecarui cont si sumarul lor. |
+| `app/locuri_fixe.py` | Locurile fixe ale unei camere: un lucru care nu se misca (brad, papusa, stalp) si e luat mereu drept om. |
 | `app/acoperire_ai.py` | Istoricul camerelor ramase fara analiza: de cand pana cand urmarirea n-a primit imagine de la ele. |
 | `app/episoade.py` | Episoade de persoana (E2): detectiile-cadre devin povestea unei prezente. |
 | `app/stationar.py` | Registrul obiectelor stationare (episoade E1): parcarea e o STARE, nu un eveniment. |

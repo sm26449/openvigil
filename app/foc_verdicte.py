@@ -34,7 +34,8 @@ def pune(foc_id, cam, box, corect):
 def respinse():
     """{cam: [chenare spuse „fals”]}, recitit doar cand se schimba fisierul."""
     try:
-        m = os.stat(FILE).st_mtime_ns
+        s = os.stat(FILE)
+        m = (s.st_mtime_ns, s.st_ino, s.st_size)      # doua scrieri in aceeasi clipa au aceeasi ora, nu acelasi inod
     except OSError:
         return {}
     if m != _cache["m"]:

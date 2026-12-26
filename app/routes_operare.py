@@ -6,7 +6,7 @@ operatorul pe /api/mod). Harta: GET pentru oricine (filtrata pe camerele permise
 modificarile doar admin. Imaginea planului vine in corpul cererii (fetch cu Blob),
 nu multipart — simplu si fara biblioteci.
 """
-from flask import Blueprint, jsonify, request, send_file
+from flask import Blueprint, Response, jsonify, request, send_file
 
 import audit
 import harta
@@ -69,7 +69,45 @@ def api_me_camera():
     if request.method == "POST":
         vizite.pune(u, cam, la)
         return jsonify({"ok": True})
-    return jsonify(vizite.sumar(u, cam))
+    return jsonify(vizite.sumar(u, cam, admin=current_user().get("role") == "admin"))
+
+
+@bp.route("/api/me/camera/decupaj")
+def api_me_camera_decupaj():
+    """?cam=&p=<zi>/<fisier>: obiectul decupat din cadrul salvat (scoping.permisa a verificat `cam`)."""
+    import vizite
+    zi, _, fn = (request.args.get("p") or "").partition("/")
+    try:
+        jpg = vizite.decupaj(int(request.args.get("cam")), zi, fn)
+    except (TypeError, ValueError):
+        return jsonify({"error": t("valoare invalidă")}), 400
+    if jpg is None:
+        return jsonify({"error": t("nu există")}), 404
+    return Response(jpg, mimetype="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# Doar admin (garda): „Fals” pe ceva fix schimba ce anunta camera
+@bp.route("/api/cam/<int:cam_id>/verdict", methods=["POST"])
+def api_cam_verdict(cam_id):
+    """{id, corect}: verdictul pe o intamplare din panou. Raspuns {ok, loc?}: `loc` = locul fix ignorat de acum."""
+    import vizite
+    b = request.get_json(silent=True) or {}
+    if not isinstance(b.get("corect"), bool) or not isinstance(b.get("id"), str):
+        return jsonify({"error": t("valoare invalidă")}), 400
+    r = vizite.verdict(cam_id, b["id"], b["corect"], current_user()["user"])
+    if r is None:
+        return jsonify({"error": t("nu există")}), 404
+    audit.log("verdict din panoul camerei", cam_id, {"id": b["id"], "corect": b["corect"], "loc": (r.get("loc") or {}).get("id")})
+    return jsonify(r)
+
+
+@bp.route("/api/cam/<int:cam_id>/loc-fix/<lid>", methods=["DELETE"])
+def api_cam_loc_fix(cam_id, lid):
+    import locuri_fixe
+    if not locuri_fixe.scoate(cam_id, lid):
+        return jsonify({"error": t("nu există")}), 404
+    audit.log("loc fix scos", cam_id, {"id": lid})
+    return jsonify({"ok": True})
 
 
 # ---- prezenta dupa telefoane (prezenta.py): fiecare isi inscrie telefonul, adminul porneste functia ----

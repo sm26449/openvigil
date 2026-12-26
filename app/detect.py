@@ -24,6 +24,7 @@ import config as C
 import describe
 import ai_client
 import faces
+import locuri_fixe
 import notify
 import plates
 import settings
@@ -223,6 +224,11 @@ def amprenta():
 INTRUS_CLASE = {"person", "car", "truck", "bus", "motorcycle"}
 
 
+def _cadru(poza):
+    """Campul `cadru` al evenimentului: poza salvata chiar de aparitia asta (nimic in racordul de 60 s)."""
+    return {"cadru": "/".join(poza)} if poza else {}
+
+
 OAMENI = "oameni"      # cheia din chenarele confirmarii cu TOTI oamenii din zona (Face ID)
 
 
@@ -262,6 +268,8 @@ def _run_confirm(img, imgsz, cam_id=None):
         if bx["lbl"] not in INTRUS_CLASE:
             continue
         if zona and not _in_zone(zona, bx["x"] + bx["w"] / 2, bx["y"] + bx["h"]):
+            continue
+        if cam_id is not None and locuri_fixe.ignorat(cam_id, (bx["x"], bx["y"], bx["w"], bx["h"])):
             continue
         # vehiculul PARCAT (registrul de stationare) nu e un intrus nou — el a
         # declansat "intrus masina" la fiecare miscare din cadru, toata noaptea
@@ -562,6 +570,8 @@ class CamState:
             return "margine"
         if ctx["zone"] and not _in_zone(ctx["zone"], (nx1 + nx2) / 2, (ny1 + ny2) / 2):
             return "zona"
+        if locuri_fixe.ignorat(self.cam_id, (nx1, ny1, box["w"], box["h"])):
+            return "loc_fix"       # omul a spus ca acolo sta un lucru fix (brad, stalp)
         if ctx["invata"] and self._mut_invatat(box, ctx["noapte"], img, ctx["semantic"]):
             return "invatat"       # patratel invatat ca fals din verdictele omului
         return None
@@ -650,7 +660,7 @@ class CamState:
                     # regiune din Inregistrari il compara cu dreptunghiul desenat
                     hooks.emit("detectie", self.cam_id, eticheta=lbl,
                                eticheta_ro=RO.get(lbl, lbl), moment=moment,
-                               model=amprenta(), chenar=_chenar(vazute, lbl))
+                               model=amprenta(), chenar=_chenar(vazute, lbl), **_cadru(poza))
                 except Exception:
                     pass
             self._maybe_siren(fresh)
@@ -759,7 +769,7 @@ class CamState:
                         import hooks
                         hooks.emit("detectie", self.cam_id, eticheta=lbl,
                                    eticheta_ro=RO.get(lbl, lbl), sursa="regiune",
-                                   model=amprenta(), chenar=chenare.get(lbl))
+                                   model=amprenta(), chenar=chenare.get(lbl), **_cadru(poza))
                     except Exception:
                         pass
                 self.active[lbl] = now

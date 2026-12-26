@@ -990,10 +990,14 @@ async function scenPN(browser) {
   const gr = (o) => ({ fel: 'om', n: 1, de_la: acum - 300, pana_la: acum - 300, nou: true, sev: 'info', detalii: [], poza: svg, proba: false, ...o });
   for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
     const tel = nume === 'telefon', vizite = [], redari = [];
-    const st = { vazut: acum - 3600, noi: 2, acum, intamplari: [gr({ detalii: ['<b>curier</b>'], sev: 'critic' }), gr({ fel: 'vehicul', n: 12, de_la: acum - 1800, pana_la: acum - 600 }),
+    const verd = [], scoase = [];
+    const st = { vazut: acum - 3600, noi: 2, acum, setari: { detectie: true, zona: true, urmarire: true, cadre_s: 7.5, prag_noapte: 0.65, filtru: false, cadere: false, sirena: false, foc: true, foc_proba: true, sunete: false, sunete_proba: true, scena: true, locuri: [] },
+      intamplari: [gr({ id: 'aaa', verdict: true, corect: null, fix: true, detalii: ['<b>curier</b>'], sev: 'critic' }), gr({ fel: 'vehicul', n: 12, de_la: acum - 1800, pana_la: acum - 600 }),
       gr({ fel: 'foc', nou: false, proba: true, de_la: acum - 90000, pana_la: acum - 90000, poza: null })] };
     const app = await openApp(browser, { ...opt, api: {
       '/api/me/camera': ({ method, body }) => { if (method === 'POST') { vizite.push(typeof body === 'string' ? JSON.parse(body) : body); return { ok: true }; } return st; },
+      '/api/cam/1/verdict': ({ body }) => { verd.push(typeof body === 'string' ? JSON.parse(body) : body); st.setari.locuri = [{ id: 'l1', box: [.1, .1, .1, .1], eticheta: 'person', la: acum }]; st.intamplari[0].corect = false; return { ok: true, loc: { id: 'l1' } }; },
+      '/api/cam/1/loc-fix/l1': ({ method }) => { scoase.push(method); st.setari.locuri = []; return { ok: true }; },
       '/api/play': ({ url }) => { redari.push(String(url || '')); return { error: 'demo' }; },
       '/api/events': { alarms: {}, detect: { 1: { labels: ['person'], boxes_age: 1, boxes: [{ x: .1, y: .1, w: .1, h: .2, lbl: 'person', conf: .82 }, { x: .5, y: .1, w: .1, h: .2, lbl: 'car', conf: .41, filtru: 'noapte' }] } }, stationare: { 1: [{ lbl: 'car', box: [.2, .2, .1, .1], minute: 190 }] } } } });
     const { page } = app;
@@ -1014,11 +1018,18 @@ async function scenPN(browser) {
       (/Noi de la/.test(l) && /Vehicul × 12/.test(l) && l.includes('<b>curier</b>') && /Văzute deja/.test(l) && /probă/.test(l)) ? ok(`${nume}: noul e despartit de ce ai vazut`) : bad('PN ' + nume, l);
       (/Om 82% · luat în seamă/.test(a) && /Mașină 41% · ignorat: prea nesigur pentru noapte/.test(a) && /Mașină pe loc de 3h/.test(a)) ? ok(`${nume}: spune ce vede acum si de ce ignora`) : bad('PN ' + nume, a);
       const m = await page.evaluate(() => { const p = document.querySelector('#hd-player').getBoundingClientRect(), a = document.querySelector('#hd-panou').getBoundingClientRect();
-        return { lat: document.documentElement.scrollWidth - innerWidth, acopera: a.left < p.right - 1, jos: a.bottom <= document.querySelector('#hd-tl-wrap').getBoundingClientRect().top + 1, sus: a.top > 100, inchide: document.querySelector('#hd-close').getBoundingClientRect().right <= innerWidth }; });
-      (m.lat <= 0 && m.inchide && m.jos && (tel ? m.sus : !m.acopera)) ? ok(`${nume}: ${tel ? 'foaie de jos, imaginea se vede deasupra' : 'nu acopera imaginea'}`) : bad('PN ' + nume, JSON.stringify(m));
+        return { lat: document.documentElement.scrollWidth - innerWidth, intreaga: p.width >= innerWidth - 1, prin: getComputedStyle(document.querySelector('#hd-panou')).backgroundColor, jos: a.bottom <= document.querySelector('#hd-tl-wrap').getBoundingClientRect().top + 1, sus: a.top > 100, inchide: document.querySelector('#hd-close').getBoundingClientRect().right <= innerWidth }; });
+      (m.lat <= 0 && m.inchide && m.jos && m.intreaga && /0\.\d+\)/.test(m.prin) && (!tel || m.sus)) ? ok(`${nume}: strat transparent, imaginea ramane intreaga`) : bad('PN ' + nume, JSON.stringify(m));
       if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'pn-' + nume + '.png' });
+      const s = await page.textContent('#hd-panou-setari');
+      (/7,5 cadre pe secundă/.test(s) && /de la 65%/.test(s) && /Foc și fumpornit, în probă/.test(s) && !/Locuri ignorate/.test(s)) ? ok(`${nume}: spune cum e setata camera`) : bad('PN ' + nume, s);
+      const h = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.pan-v button')].map((b) => b.getBoundingClientRect().height)));
+      await page.click('.pan-v [data-v="0"]'); await page.waitForSelector('[data-loc]', { timeout: 4000 });
+      (verd.length === 1 && verd[0].id === 'aaa' && verd[0].corect === false && (!tel || h >= 44) && await page.getAttribute('.pan-v [data-v="0"]', 'aria-pressed') === 'true') ? ok(`${nume}: „Fals” din panou opreste locul fix`) : bad('PN ' + nume, JSON.stringify([verd, h]));
+      await page.click('[data-loc]'); await page.waitForFunction(() => !document.querySelector('[data-loc]'), null, { timeout: 4000 });
+      scoase[0] === 'DELETE' ? ok(`${nume}: locul ignorat se poate scoate`) : bad('PN ' + nume, JSON.stringify(scoase));
       const n0 = redari.length;
-      await page.click('#hd-panou-lista .pan-rand:first-of-type'); await page.waitForTimeout(400);
+      await page.click('#hd-panou-lista .pan-mergi'); await page.waitForTimeout(400);
       (redari.length === n0 + 1 && /înregistrare/.test(await page.textContent('#hd-when')) && await page.isVisible('#hd-panou') === !tel) ? ok(`${nume}: un clic duce la moment`) : bad('PN ' + nume, JSON.stringify(redari));
       if (tel) await page.click('#hd-panou-btn');
       await page.waitForFunction(() => /Înapoi la live/.test(document.querySelector('#hd-panou-acum').textContent), null, { timeout: 4000 });

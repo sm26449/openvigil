@@ -347,7 +347,7 @@ async function hdPlayAt(when) {
    o mica nepotrivire pe obiecte rapide e normala. */
 let hdBoxTimer = null;
 const FILTRU_RO = { marime: 'marime', margine: 'margine', zona: 'în afara zonei',
-                    neconfirmat: 'neconfirmat încă', stationar: 'parcat (suprimat)' };
+                    neconfirmat: 'neconfirmat încă', stationar: 'parcat (suprimat)', loc_fix: 'loc ignorat' };
 
 function stopHdBoxes() {
   if (hdBoxTimer) { clearInterval(hdBoxTimer); hdBoxTimer = null; }

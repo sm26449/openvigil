@@ -254,20 +254,33 @@ main > .view { scroll-margin-top: 100vh; }
 #hd-close:hover { background: var(--accent); color: var(--on-accent); }
 #hd-player { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; color: var(--text-3); font-size: var(--fs-md); position: relative; overflow: hidden; }
 
-/* panoul camerei: langa imagine pe ecran lat (o ingusteaza, nu o acopera), foaie de jos pe telefon */
+/* panoul camerei: strat transparent peste marginea imaginii (imaginea ramane intreaga), foaie de jos pe telefon */
 #hd-mijloc { flex: 1; display: flex; min-height: 0; position: relative; }
 #hd-mijloc > #hd-player { min-width: 0; }
-#hd-panou { width: 330px; flex: none; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-left: 1px solid var(--line); padding: 0 var(--s3) var(--s4); }
+#hd-panou { position: absolute; inset: 0 0 0 auto; width: 340px; z-index: 6; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s3) var(--s4);
+  background: rgba(14, 17, 22, .7); backdrop-filter: blur(5px); border-left: 1px solid rgba(255, 255, 255, .12);
+  --text: #fff; --text-2: #dfe5ea; --text-3: #c3ccd4; color: var(--text); text-shadow: 0 1px 2px rgba(0, 0, 0, .75); }
+#hd-mijloc:has(#hd-panou:not([hidden])) #hd-next { right: 352px; }
 #hd-panou[hidden], #hd-panou-nr[hidden] { display: none; }
 #hd-panou h2 { font-size: var(--fs-lg); margin: 0; }
 #hd-panou h3 { font-size: var(--fs-sm); color: var(--text-2); margin: var(--s4) 0 var(--s2); }
-.pan-cap { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; background: var(--surface); padding: var(--s2) 0; }
+.pan-cap { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; background: rgba(14, 17, 22, .8); margin: 0 calc(-1 * var(--s3)); padding: var(--s2) var(--s3); }
 #hd-panou-x { min-width: var(--h-ctl); min-height: var(--h-ctl); }
 #hd-panou-btn { flex: none; white-space: nowrap; min-height: var(--h-ctl); }
 #hd-panou-btn[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
 #hd-panou-nr { margin-left: var(--s2); padding: 1px 7px; border-radius: var(--r-pill); background: var(--alarm); color: var(--on-accent); font-size: var(--fs-xs); }
-.pan-rand { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s3); align-items: center; width: 100%; min-height: var(--h-touch); text-align: left; background: none; border: 0; border-left: 3px solid transparent; border-radius: 0; padding: var(--s2); }
-.pan-rand:hover { background: var(--surface-2); }
+.pan-rand { border-left: 3px solid transparent; }
+.pan-mergi { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s3); align-items: center; width: 100%; min-height: var(--h-touch); text-align: left; background: none; border: 0; border-radius: 0; padding: var(--s2); }
+.pan-mergi:hover { background: rgba(255, 255, 255, .1); }
+.pan-fix { margin: 0; padding: 0 var(--s2) var(--s2); font-size: var(--fs-xs); color: var(--text-2); }
+.pan-v { display: flex; gap: var(--s2); padding: 0 var(--s2) var(--s3) calc(88px + var(--s2) + var(--s3)); }
+.pan-v button, .pan-loc button, #hd-panou-cfg { min-height: 32px; padding: 2px var(--s3); font-size: var(--fs-xs); background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .2); }
+.pan-v button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.pan-loc { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); padding: var(--s2) 0; font-size: var(--fs-sm); }
+#hd-panou-setari dl { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--s3); margin: 0; font-size: var(--fs-sm); }
+#hd-panou-setari dd { margin: 0; text-align: right; color: var(--text-3); }
+#hd-panou-setari dd.da { color: var(--text); }
+#hd-panou-cfg { width: 100%; margin-top: var(--s3); min-height: var(--h-ctl); }
 .pan-rand.nou { border-left-color: var(--accent-hi); }
 .pan-rand.sev-atentie { border-left-color: var(--warn); }
 .pan-rand.sev-critic { border-left-color: var(--alarm-hi); }
@@ -2089,7 +2102,10 @@ dialog#reid::backdrop { background: var(--scrim); }
   #hd-close { min-width: 44px; min-height: 44px; }
   #hd-close .hd-close-txt, #hd-panou-btn .hd-close-txt { display: none; }
   #hd-panou-btn, #hd-panou-x { min-width: 44px; min-height: 44px; }
-  #hd-panou { position: absolute; inset: auto 0 0; width: auto; height: 62%; z-index: 6; border-left: 0; border-top: 1px solid var(--line);
+  .pan-v button, .pan-loc button, #hd-panou-cfg { min-height: 44px; }
+  #hd-mijloc:has(#hd-panou:not([hidden])) #hd-player { flex: 1; align-self: flex-start; height: 38%; }
+  #hd-mijloc:has(#hd-panou:not([hidden])) #hd-next { right: 8px; }
+  #hd-panou { inset: auto 0 0; width: auto; height: 62%; border-left: 0; border-top: 1px solid rgba(255, 255, 255, .12);
     border-radius: var(--r2) var(--r2) 0 0; box-shadow: var(--shadow-panel); }
   #hd-overlay { background: var(--video-bg); }   /* pe telefon nu lasam grila sa se vada prin overlay */
   #hd-shift { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

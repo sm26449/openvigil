@@ -495,6 +495,13 @@ Open a camera from Live: its panel sits to the right of the picture (on a phone,
 - **New since your last visit**: appearances close together (pause under 10 minutes) are one row, with a picture
   and details; a click opens the recording at that moment. Below, what you already saw in the last 24 hours.
 
+- **True / False** (administrator): the verdict applies to the picture in the row and teaches detection, like the
+  Telegram buttons. When something **always appears in the same place** (a decorated tree, a post mistaken for a person),
+  the panel says so, and "False" stops all announcements from that exact box, whatever the label. People passing by are
+  still seen; someone standing right in front of it, covering it at the same size, is not announced while there. Undo it
+  under **Ignored places → Announce again**, further down the panel. If you move the thing, remove the place.
+- **How the camera is set up** (administrator): what runs on it, with a link to its settings.
+
 The visit is per account and camera, the same on all devices. It ends when you close the camera, switch to another,
 hide the window or leave the screen (3 minutes without any movement). With the panel closed and unseen news, they
 stay new. On a computer, hiding the panel is remembered. "Learn the scene" candidates and raw camera alarms are left out.

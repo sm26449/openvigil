@@ -77,6 +77,12 @@ loc învățat ca fals nu intră în episod; dacă se mișcă, e om de atunci î
 Filtrul ține minte și regimul: falsurile marcate ziua taie doar ziua. Dacă obiectul dă alarme și
 noaptea (în infraroșu arată altfel), marchează și câteva falsuri de noapte.
 
+**Calea scurtă (din 2.3.0).** În panoul camerei (☰ „Ce s-a întâmplat”), ce apare mereu în același loc are rândul
+lui și mesajul „Apare mereu în același loc”. Un singur **Fals** oprește detecția, episoadele și intrusul din chenarul
+acela, zi și noapte, pe orice etichetă, fără să pornești filtrul învățat; se anulează din „Locuri ignorate”. Tipic: un
+brad împodobit, luat drept om ziua și drept mașină noaptea. De ce nu se face singur: pe siluete mici, nici un al doilea
+model, nici comparația imaginii cu o descriere nu despart sigur bradul de oameni; locul da, dar îl confirmă omul.
+
 Un om real care stă nemișcat nu e tăiat automat: noaptea, un om care stă pe loc în curte e exact
 ce trebuie prins. Doar memoria locului (verdictele tale) poate spune că acolo nu e om.
 

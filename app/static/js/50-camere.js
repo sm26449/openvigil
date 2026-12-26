@@ -1217,7 +1217,7 @@ async function renderScena(c, box) {
   }
 }
 
-export { SOUND_RO, buildCamsTable, closeCamPanel, openCountEditor, openZoneEditor, pulseData };
+export { SOUND_RO, buildCamsTable, closeCamPanel, openCountEditor, openCamPanel, openZoneEditor, pulseData };
 
 /* ---------- sanatatea fiecarei camere in lista: ultimul segment, reporniri, golurile de azi ----------
    Datele vin din /api/continuity (un singur apel pentru toata lista), dupa ce randurile exista;

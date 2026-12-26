@@ -38,7 +38,7 @@ DOMENII = [
      "escaladare mod prezenta detectie_feedback fata_feedback numar_feedback",
      "40-evenimente 65-program"),
     ("Incidente și triaj",
-     "incidents routes_incidents cases absenta vizite acoperire_ai episoade stationar",
+     "incidents routes_incidents cases absenta vizite locuri_fixe acoperire_ai episoade stationar",
      "43-tura"),
     ("AI: serviciul nvr-ai și percepția",
      "ai_main ai_client sunete_model foc foc_verdicte ai_track banc ai_analytics ai_scene detect verify track faces plates reid reid_arhiva "

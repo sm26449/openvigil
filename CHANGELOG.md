@@ -47,7 +47,10 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   adevărat. Spune și care camere anunță microfon, dar nu aud nimic.
 - **Panoul camerei.** Lângă imaginea unei camere vezi ce s-a întâmplat de la ultima ta vizită, cu poze și cu
   trecerile apropiate strânse într-un singur rând, plus ce vede detecția acum și de ce ignoră ceva. Un clic
-  duce la moment în înregistrare. Pe telefon e o foaie de jos, cu numărul noutăților pe buton.
+  duce la moment în înregistrare. Pe telefon e o foaie de jos, cu numărul noutăților pe buton. Tot de acolo dai
+  verdictul „Adevărat” / „Fals” și vezi cum e setată camera.
+- **Lucruri fixe luate drept om.** Ce apare mereu în același loc (un brad împodobit, un stâlp) e arătat ca atare în
+  panou; un „Fals” oprește anunțurile din chenarul acela, iar locul se poate scoate oricând.
 - **Foc și fum în imagine, în probă** (oprit implicit): un detector propriu se uită la camerele urmărite la câteva
   secunde și notează, cu poză, ce vede de mai multe ori în același loc; dacă descrierile AI sunt pornite, modelul
   lor dă a doua părere. „Fals” ridică pragul în acel loc. Modelul se antrenează local, din imagini publice

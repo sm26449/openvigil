@@ -491,6 +491,13 @@ Deschide o camera din Live: in dreapta imaginii (pe telefon, din butonul ☰ de 
 - **Noi de la ultima ta vizita**: aparitiile apropiate (pauza sub 10 minute) sunt un singur rand, cu poza si
   detaliile lor; un clic deschide inregistrarea la acel moment. Mai jos, ce ai vazut deja in ultimele 24 de ore.
 
+- **Adevarat / Fals** (administrator): verdictul se da pe poza din rand si invata detectia, ca butoanele din Telegram.
+  Cand ceva **apare mereu in acelasi loc** (un brad impodobit, un stalp luat drept om), panoul o spune, iar „Fals”
+  opreste de tot anunturile din chenarul acela, pe orice eticheta. Cine trece pe langa se vede in continuare; cine sta
+  fix in fata lucrului, acoperindu-l la aceeasi marime, nu se mai anunta cat sta acolo. Locul se scoate din
+  **Locuri ignorate → Anunta din nou**, mai jos in panou. Daca muti lucrul, scoate locul.
+- **Cum e setata camera** (administrator): ce ruleaza pe ea si legatura spre setarile ei.
+
 Vizita e pe cont si pe camera, aceeasi pe toate dispozitivele. Se incheie cand inchizi camera, treci la alta,
 ascunzi fereastra sau pleci de la ecran (3 minute fara nicio miscare). Cu panoul inchis si noutati nevazute, ele raman noi. Pe
 calculator, ascunderea panoului se tine minte. Candidatii „Invata scena” si alarmele brute ale camerei nu apar.
