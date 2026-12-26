@@ -112,6 +112,14 @@ din dreapta-jos (progres din ffmpeg, anulare) si descarca fisierul din
 Click pe timeline pre-completeaza intervalul (+2 min). Local = taiere instant (`-c copy`);
 NVR = pull RTSP in timp real (dureaza ~cat clipul; HEVC, tag hvc1). `GET /api/export`.
 
+**Verificarea dinaintea exportului** (`app/verificare_export.py`, `GET /api/export/verificare`): cand
+intervalul e complet, fisierul se descarca direct. Daca lipseste ceva, un dialog arata golurile,
+protectia de retentie, segmentele recomprimate si cele fara amprenta, si ofera bucatile continue (peste
+un gol filigranul ar arata o ora gresita). Butonul *Verifică* il deschide oricand, iar *Verifică
+amprentele* recalculeaza SHA-256 pe fiecare segment-sursa. La dosare (`GET /api/cases/<id>/verificare`),
+ZIP-ul cu `?bucati=1` contine cate un clip pe bucata continua; manifestul listeaza pentru fiecare clip
+segmentele-sursa si starea lor.
+
 ## Evenimente pe timeline
 Punctele de pe bara de playback = detectiile (verde) si alarmele (rosu) din ziua cautata
 (din snapshot-uri); click pe punct = redare de la acel moment.

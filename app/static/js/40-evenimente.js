@@ -9,6 +9,7 @@ import { $, CAN_ACT, DET_RO, EV_RO, ME, bindMore, citesteJson, clipReady, esc, h
 import { evPane, show, showEv } from './05-navigare.js';
 import { popupTile, post } from './10-live.js';
 import { closeHD } from './20-hd.js';
+import { exportVerificat } from './47-verifica-export.js';
 import { hartaCritic } from './25-harta.js';
 import { curSegments, localDay, pad, pbSetSpeed, playFrom, renderMultiList, searchRecordings } from './30-redare.js';
 import { buildCamsTable } from './50-camere.js';
@@ -392,7 +393,7 @@ async function renderCases() {
           <span class="caz-acts">
             ${pick ? html`<button class="caz-add link-btn" data-id="${c.id}">${t('+ adaugă aici')}</button>` : ''}
             <button class="caz-view link-btn" data-id="${c.id}">${t('vezi')}</button>
-            ${c.nr_probe ? html`<a class="link-btn job-link" href="/api/cases/${c.id}/export" title="${t('Descarcă dosarul ZIP (clipuri cu filigran + manifest SHA-256)')}">⬇ ZIP</a>` : ''}
+            ${c.nr_probe ? html`<button class="caz-verif link-btn" data-id="${c.id}" title="${t('Arată golurile, protecția și amprentele înainte de descărcare')}">${t('verifică')}</button><a class="link-btn job-link" href="/api/cases/${c.id}/export" title="${t('Descarcă dosarul ZIP (clipuri cu filigran + manifest SHA-256)')}">⬇ ZIP</a>` : ''}
             <button class="caz-del link-btn" data-id="${c.id}" title="${t('Șterge dosarul')}">🗑</button>
           </span>
         </div>
@@ -403,6 +404,8 @@ async function renderCases() {
       b.onclick = () => addPending(b.dataset.id);
     for (const b of $('#cases-body').querySelectorAll('.caz-view'))
       b.onclick = () => toggleProbe(b.dataset.id);
+    for (const b of $('#cases-body').querySelectorAll('.caz-verif'))
+      b.onclick = () => exportVerificat(`/api/cases/${b.dataset.id}/export`, { mereu: true });
     for (const b of $('#cases-body').querySelectorAll('.caz-del'))
       b.onclick = async () => {
         if (!confirm(t('Ștergi dosarul și toate probele lui?'))) return;

@@ -22,6 +22,7 @@ import jobs
 import logare
 import masca
 import record
+import verificare_export
 from i18n import t
 from server import (hw, ROOT, _build_clip, _cam_entry, _ts, _visible_ids,
                     ai_token, current_user, get_cameras, go2rtc_src, hik_rtsp,
@@ -427,12 +428,17 @@ def _job_raport(job):
     # tabelul `segmente` din PostgreSQL) si verificarea lor acum — dovedeste ca materialul brut e neatins
     import lant
     surse = []
+    in_clip = {s["nume"]: s for s in verificare_export.analiza(ch, t0, t1)["segmente"]}
     for sg in lant.lista(ch, since=t0, until=t1):
         v = lant.verifica(ch, sg["nume"])
         sursa_seg = {"segment": sg["nume"], "octeti": sg["octeti"],
                      "sha256_la_inchidere": sg["sha256_orig"] or sg["sha256"],
                      "calculat_la": lt(sg["calculat"]), "recodat": bool(sg["recodat"]),
                      "neatins_acum": v.get("ok")}
+        loc = in_clip.get(sg["nume"])
+        if loc:                         # ce parte din clip vine din segmentul asta
+            sursa_seg.update(de_la=lt(loc["de_la"]), pana_la=lt(loc["pana_la"]),
+                             secunda_in_clip=loc["secunda_in_clip"])
         if sg["recodat"]:
             # materialul de pe disc e o copie recomprimata: originalul nu mai exista
             sursa_seg.update(recodat_la=lt(sg["recodat"]), sha256_copie_recodata=sg["sha256"])
@@ -462,6 +468,19 @@ def _job_raport(job):
         json.dump(raport, f, indent=2, ensure_ascii=False)
     job.fisier(out, f"raport_cam{ch}_{start}.json", "application/json")
     return {"sha256": h.hexdigest(), "octeti": octeti}
+
+
+@bp.route("/api/export/verificare")
+def api_export_verificare():
+    """?channel=&start=&end= -> ce ar iesi din export: goluri, bucati continue, protectie si starea
+    fiecarui segment-sursa. Nu randeaza nimic si nu recalculeaza amprente."""
+    ch = int(request.args["channel"])
+    t0, t1 = _ts(request.args["start"]), _ts(request.args["end"])
+    if not 0 < t1 - t0 <= 1800:
+        return jsonify({"error": t("interval invalid (între 1 sec și 30 min)")}), 400
+    r = verificare_export.analiza(ch, t0, t1)
+    r["pe_nvr"] = not r["segmente"] and bool(nvr_history_cam(ch))
+    return jsonify(r)
 
 
 @bp.route("/api/export")

@@ -30,9 +30,9 @@ DOMENII = [
      "gen_go2rtc stream_proxy camctl drivers onvif discover masca routes_cameras audio_level noise_stats",
      "10-live 15-flux 20-hd 50-camere"),
     ("Înregistrare, redare, probe, date",
-     "record_main record continuity lant reencode probe routes_probe marcaje routes_marcaje verificare "
+     "record_main record continuity lant reencode probe routes_probe marcaje routes_marcaje verificare verificare_export "
      "routes_media routes_date backup backup_nocturn",
-     "30-redare 45-fisa"),
+     "30-redare 45-fisa 47-verifica-export"),
     ("Evenimente, reguli, notificări",
      "hooks lucratori rules reguli jurnal snaps routes_automation mqtt notify push routes_push telegram_bot digest "
      "escaladare mod detectie_feedback fata_feedback numar_feedback",

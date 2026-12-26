@@ -476,22 +476,52 @@ def list_segments(cam_id, day):
     return [{"start": iso(a), "end": iso(b), "type": "continuous"} for a, b in runs]
 
 
+def _selectie(cam_id, start_ts, end_ts=None):
+    """Segmentele care ating intervalul: [(inceput, sfarsit, cale, nume, sigur)]. Sfarsitul e inceputul
+    segmentului urmator cat timp sunt lipite: taierea se face la cadru-cheie, deci un segment continuu
+    are 285–315 s, nu fix SEGMENT. `sigur` = False cand urmeaza un gol: durata reala trebuie masurata."""
+    files = _files(cam_id)
+    out = []
+    for i, (t, p, fn) in enumerate(files):
+        d = files[i + 1][0] - t if i + 1 < len(files) else None
+        sigur = d is not None and abs(d - SEGMENT) <= GOL_MIN
+        capat = t + (SEGMENT + GOL_MIN if d is None else d)      # limita de sus, cand nu e `sigur`
+        if min(capat, t + SEGMENT + GOL_MIN) > start_ts and (end_ts is None or t < end_ts):
+            out.append((t, capat, p, fn, sigur))
+    return out
+
+
+def _cu_durate(sel, ultimul=True):
+    """Aceeasi lista, cu sfarsitul REAL al segmentelor dinaintea unui gol (ffprobe, mai multe odata:
+    redarea asteapta raspunsul). Segmentul in curs de scriere nu se masoara. ultimul=False: nici cel
+    din coada listei (la redare durata lui nu schimba nimic)."""
+    now = time.time()
+    lista = sel if ultimul else sel[:-1]
+    taiate = [p for t, _, p, _, sigur in lista
+              if not sigur and now - t > SEGMENT + GOL_MIN][:SONDE_MAX]
+    masurate = {}
+    if taiate:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            masurate = dict(zip(taiate, ex.map(_durata, taiate)))
+    return [(t, min(t + masurate[p], capat) if masurate.get(p) else min(capat, t + SEGMENT)
+             if not sigur else capat, p, fn, sigur) for t, capat, p, fn, sigur in sel]
+
+
 def build_playlist(cam_id, start_ts, end_ts=None):
     """Scrie fisierul concat (cu inpoint in primul segment) pentru redare/export de la
     start_ts (epoch). Intoarce calea listei sau None daca nu exista inregistrari."""
-    files = _files(cam_id)
-    sel = [(t, p) for t, p, _ in files if t + SEGMENT > start_ts
-           and (end_ts is None or t < end_ts)]
+    # un segment oprit INAINTE de start_ts n-are ce cauta in lista: ar aduce cadre din alt moment
+    sel = [s for s in _cu_durate(_selectie(cam_id, start_ts, end_ts)) if s[1] > start_ts]
     if not sel:
         return None
     os.makedirs(TMP_DIR, exist_ok=True)
     path = os.path.join(TMP_DIR, f"play_{cam_id}_{int(start_ts)}_{int(end_ts or 0)}.txt")
     with open(path, "w") as f:
-        for i, (t, p) in enumerate(sel):
+        for i, (t, capat, p, _, _) in enumerate(sel):
             f.write(f"file '{p}'\n")
             if i == 0 and start_ts > t:
                 f.write(f"inpoint {start_ts - t:.2f}\n")
-            if end_ts and i == len(sel) - 1 and end_ts < t + SEGMENT:
+            if end_ts and i == len(sel) - 1 and end_ts < capat:
                 f.write(f"outpoint {end_ts - t:.2f}\n")
     return path
 
@@ -530,45 +560,40 @@ def harta_redare(cam_id, start_ts, end_ts=None):
     """Corespondenta dintre timpul MATERIALULUI din lista concat (build_playlist) si ora reala:
     [(secunda in material, epoch)], cate o pereche la inceput si dupa fiecare gol. Lista lipeste
     fisierele cap la cap, deci fara harta cursorul ramanea in urma cu durata golurilor sarite."""
-    sel = [(t, p) for t, p, _ in _files(cam_id) if t + SEGMENT > start_ts
-           and (end_ts is None or t < end_ts)]
-    # taierea se face la cadru-cheie, deci un segment continuu are 285–315 s, nu fix 300; se masoara
-    # doar cele dinaintea unui gol, mai multe odata: redarea asteapta raspunsul
-    pana = [(sel[i + 1][0] - t if i + 1 < len(sel) else SEGMENT) for i, (t, _) in enumerate(sel)]
-    taiate = [p for (_, p), d in zip(sel, pana) if abs(d - SEGMENT) > GOL_MIN][:SONDE_MAX]
-    masurate = {}
-    if taiate:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-            masurate = dict(zip(taiate, ex.map(_durata, taiate)))
+    sel = [s for s in _cu_durate(_selectie(cam_id, start_ts, end_ts), ultimul=False) if s[1] > start_ts]
     out, material = [], 0.0
-    for i, (t, p) in enumerate(sel):
+    for i, (t, capat, _, _, _) in enumerate(sel):
         inceput = max(t, start_ts) if i == 0 else t
         if not out or abs(out[-1][1] + (material - out[-1][0]) - inceput) > 1.5:
             out.append((round(material, 2), inceput))
-        if abs(pana[i] - SEGMENT) <= GOL_MIN:
-            durata = pana[i]
-        else:
-            durata = min(masurate.get(p) or SEGMENT, pana[i])
-        material += max(0.0, t + durata - inceput)
+        material += max(0.0, capat - inceput)
     return out
 
 
 GOL_MIN = 15   # sub atat intre doua segmente e doar granita dintre fisiere, nu un gol
 
 
-def goluri(cam_id, start_ts, end_ts):
+def acoperire(cam_id, start_ts, end_ts):
+    """Ce material exista in [start_ts, end_ts) si din ce fisier vine fiecare secunda:
+    [(de_la, pana_la, cale, nume)], cu duratele reale ale segmentelor intrerupte."""
+    now = time.time()      # segmentul in curs acopera pana acum, nu pana la t+SEGMENT (in viitor)
+    out = []
+    for t, capat, p, fn, _ in _cu_durate(_selectie(cam_id, start_ts, end_ts)):
+        a, b = max(t, start_ts), min(capat, end_ts, now)
+        if b > a:
+            out.append((a, b, p, fn))
+    return out
+
+
+def goluri(cam_id, start_ts, end_ts, material=None):
     """Golurile de inregistrare din [start_ts, end_ts): [(de_la, pana_la)] epoch, inclusiv
     lipsa materialului la inceput/sfarsit. Lista concat lipeste segmentele cap la cap, deci
     un gol INTOARCE timpul in clip: filigranul (pts:localtime) ar arata o ora gresita, iar
-    timeline-ul s-ar desincroniza — apelantii refuza filigranul peste un gol sau il declara."""
-    # capat la `now`: segmentul in curs de scriere nu acopera pana la t+SEGMENT (in viitor),
-    # ci doar pana acum — altfel un gol la marginea live ar fi ascuns (simetric cu `coverage`)
-    now = time.time()
-    sel = sorted((t, min(t + SEGMENT, now)) for t, _, _ in _files(cam_id)
-                 if t + SEGMENT > start_ts and t < end_ts)
+    timeline-ul s-ar desincroniza — apelantii refuza filigranul peste un gol sau il declara.
+    `material` = rezultatul lui acoperire(), daca apelantul il are deja."""
     out = []
     cursor = start_ts
-    for a, b in sel:
+    for a, b, *_ in (acoperire(cam_id, start_ts, end_ts) if material is None else material):
         if a - cursor > GOL_MIN:
             out.append((cursor, a))
         cursor = max(cursor, b)

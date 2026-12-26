@@ -22,8 +22,10 @@ import cases as cases_mod
 import jobs
 import digest as digest_mod
 import incidents as incidents_mod
+import verificare_export
 from i18n import t
-from server import ROOT, _visible_ids, current_user, get_cameras, render_clip
+from server import (ROOT, _ts, _visible_ids, current_user, get_cameras,
+                    nvr_history_cam, render_clip)
 
 bp = Blueprint("incidents", __name__)
 
@@ -259,11 +261,36 @@ def api_case_del(cid, pid):
     return jsonify({"ok": ok})
 
 
+def _verifica_proba(p):
+    """verificare_export.analiza pe intervalul unei probe; {"eroare"} daca intervalul nu se poate citi."""
+    try:
+        r = verificare_export.analiza(p["cam"], _ts(p["start"]), _ts(p["end"]))
+    except (ValueError, TypeError, OverflowError):
+        return {"camera": p.get("cam"), "start": p.get("start"), "end": p.get("end"),
+                "eroare": t("interval invalid")}
+    r["pe_nvr"] = not r["segmente"] and bool(nvr_history_cam(p["cam"]))
+    return r
+
+
+@bp.route("/api/cases/<cid>/verificare")
+def api_case_verificare(cid):
+    """Ce ar iesi din ZIP-ul dosarului, proba cu proba, inainte de randare."""
+    c = cases_mod.get(cid)
+    if not c:
+        return jsonify({"error": t("caz inexistent")}), 404
+    if not _case_visible(c, _visible_ids()):
+        return jsonify({"error": t("nu ai acces la acest caz")}), 403
+    return jsonify({"id": cid, "titlu": c["titlu"],
+                    "probe": [{"id": p["id"], "nota": p["nota"], **_verifica_proba(p)} for p in c["probe"]]})
+
+
 @bp.route("/api/cases/<cid>/export")
 def api_case_export(cid):
     """Dosarul complet ca ZIP: fiecare proba = clip cu watermark + manifest.json cu
     descrierea si suma SHA-256 a fiecarui fisier (dosar verificabil, gata de predat).
-    Dureaza (un ffmpeg per proba), deci 202 + job; ZIP-ul vine din /api/jobs/<id>/fisier."""
+    &bucati=1: o proba cu goluri iese ca mai multe clipuri, cate unul pe bucata continua (peste un gol
+    filigranul ar arata o ora gresita, deci fara asta proba e refuzata).
+    Dureaza (un ffmpeg per clip), deci 202 + job; ZIP-ul vine din /api/jobs/<id>/fisier."""
     c = cases_mod.get(cid)
     if not c:
         return jsonify({"error": t("caz inexistent")}), 404
@@ -272,7 +299,8 @@ def api_case_export(cid):
     vis = _visible_ids()
     if not _case_visible(c, vis):
         return jsonify({"error": t("nu ai acces la acest caz")}), 403
-    return jsonify(jobs.submit("dosar", {"cid": cid, "vis": sorted(vis) if vis is not None else None},
+    return jsonify(jobs.submit("dosar", {"cid": cid, "vis": sorted(vis) if vis is not None else None,
+                                         "bucati": request.args.get("bucati") == "1"},
                                who=(current_user() or {}).get("user"))), 202
 
 
@@ -288,6 +316,7 @@ def _job_dosar(job):
                 "exportat": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "exportat_de": job.creat_de, "probe": []}
     fisiere = []
+    reusite = 0          # probe iesite intregi (toate bucatile lor)
     n = len(c["probe"])
     try:
         for i, p in enumerate(c["probe"], 1):
@@ -299,26 +328,41 @@ def _job_dosar(job):
                 continue   # operator restrans: sare probele din camere fara acces
             cam = next((x for x in get_cameras() if x["id"] == ch), {})
             nume = re.sub(r"[^\w-]", "_", cam.get("name") or f"cam{ch}")[:30]
-            fn = f"{i:02d}_cam{ch}_{nume}.mp4"
-            out = os.path.join(tmpdir, fn)
-            ok, err = render_clip(ch, p["start"], p["end"], out, wm=True)
-            if not ok:
-                manifest["probe"].append({**p, "fisier": None, "eroare": err})
-                continue
-            with open(out, "rb") as fh:
-                sha = hashlib.sha256(fh.read()).hexdigest()
-            manifest["probe"].append({
-                "fisier": fn, "cam": ch, "camera": cam.get("name"),
-                "start": p["start"], "end": p["end"], "nota": p.get("nota"),
-                "sha256": sha, "octeti": os.path.getsize(out)})
-            fisiere.append((out, fn, ch))
+            v = _verifica_proba(p)
+            bucati = [(p["start"], p["end"])]
+            if job.parametri.get("bucati") and v.get("goluri") and v.get("bucati"):
+                bucati = [(b["start"], b["end"]) for b in v["bucati"]]
+            iesite = 0
+            for k, (start, end) in enumerate(bucati, 1):
+                if job.anulat:
+                    raise jobs.JobError(t("anulat"))
+                fn = f"{i:02d}_cam{ch}_{nume}" + (f"_{k}" if len(bucati) > 1 else "") + ".mp4"
+                out = os.path.join(tmpdir, fn)
+                ok, err = render_clip(ch, start, end, out, wm=True)
+                if not ok:
+                    manifest["probe"].append({**p, "start": start, "end": end, "fisier": None, "eroare": err})
+                    continue
+                with open(out, "rb") as fh:
+                    sha = hashlib.sha256(fh.read()).hexdigest()
+                intrare = {
+                    "fisier": fn, "cam": ch, "camera": cam.get("name"),
+                    "start": start, "end": end, "nota": p.get("nota"),
+                    "sha256": sha, "octeti": os.path.getsize(out),
+                    # din ce fisiere brute vine clipul si in ce stare erau la export
+                    "segmente_sursa": _verifica_proba({**p, "start": start, "end": end}).get("segmente", [])}
+                if len(bucati) > 1:
+                    intrare.update(interval_cerut={"start": p["start"], "end": p["end"]}, bucata=k,
+                                   din_bucati=len(bucati), goluri=v["goluri"])
+                manifest["probe"].append(intrare)
+                fisiere.append((out, fn, ch))
+                iesite += 1
+            reusite += iesite == len(bucati)
         # Integritatea dosarului: nu livram un ZIP „gata" fara niciun clip. Daca omul avea
         # probe de redat (nu doar sarite din lipsa de acces) dar niciuna n-a iesit, esuam explicit
         # in loc sa dam un ZIP numai cu manifestul (audit #7). Daca unele au iesit si altele nu,
         # starea spune „parțial — X din Y", vizibila inainte de descarcare.
-        reusite = len(fisiere)
         incercate = sum(1 for p in c["probe"] if vis is None or int(p["cam"]) in vis)
-        if incercate and not reusite:
+        if incercate and not fisiere:
             raise jobs.JobError(t("niciun clip nu a putut fi redat ({n} probe) — export oprit", n=incercate))
         job.progres(92, t("export parțial — {r} din {n} probe", r=reusite, n=incercate)
                     if reusite < incercate else t("impachetez"))

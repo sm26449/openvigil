@@ -227,3 +227,14 @@ iar fără accelerare video serverul reda la 2× în timp ce interfața socotea 
 **Ce face acum.** `/api/play` întoarce viteza reală și corespondența dintre material și oră, iar
 interfața le folosește la cursor, marcaje și legături. Dacă momentul cerut e într-un gol, spune de
 unde începe redarea.
+
+## 14. Exportul cu filigran arată o oră greșită sau e refuzat
+
+**Simptom.** În clipul exportat ora gravată nu se potrivește cu ceasul camerei, ori exportul cu filigran
+spune că intervalul conține goluri.
+
+**Cauză (până la 2.2.2).** Un segment era socotit mereu de 300 de secunde. Când înregistrarea se oprea la
+mijlocul lui, golul de după nu se vedea și filigranul mergea mai departe ca și cum timpul ar fi continuu.
+
+**Ce face acum.** Durata segmentelor dinaintea unui gol se măsoară. Dacă din interval lipsește ceva,
+verificarea dinaintea exportului arată ce și oferă bucățile continue, fiecare cu ora corectă.

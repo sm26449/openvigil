@@ -1578,6 +1578,22 @@ dialog#me-dlg::backdrop { background: var(--scrim); }
 /* fisa evenimentului */
 dialog#fisa { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r2); padding: 0; width: min(760px, 94vw); max-height: 90vh; }
 dialog#fisa::backdrop { background: var(--scrim); }
+dialog#vexp { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r2); padding: 0; width: min(680px, 94vw); max-height: 90vh; }
+dialog#vexp::backdrop { background: var(--scrim); }
+#vexp-body { padding: var(--s3) var(--s4); overflow: auto; font-size: var(--fs-sm); }
+#vexp-body p { margin: 0 0 var(--s2); }
+#vexp-acts { display: contents; }
+#vexp-info { flex: 1 1 100%; } #vexp-info:empty { display: none; }
+#vexp .vx-prim { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.vx-av summary, .vx-seg summary { cursor: pointer; display: list-item; padding: 3px 0; min-height: 24px; }
+.vx-av p { padding-left: var(--s4); }
+.vx-bine summary, .vx-ok { color: var(--ok-hi); } .vx-atentie summary { color: var(--warn); }
+.vx-rau summary, .vx-nu { color: var(--alarm-text); font-weight: 600; }
+.vx-buc { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); margin: var(--s2) 0; } .vx-buc p { flex: 1 1 100%; }
+.vx-lista { max-height: 220px; overflow: auto; }
+.vx-rand { display: flex; flex-wrap: wrap; gap: 2px var(--s3); padding: 3px 0; border-bottom: 1px solid var(--line); }
+.vx-st { margin-left: auto; }
+.vx-proba { border-top: 1px solid var(--line); padding: var(--s2) 0; } .vx-proba h3 { margin: 0; font-size: var(--fs-sm); }
 .fisa-box { display: flex; flex-direction: column; max-height: 90vh; }
 .fisa-head { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
 .fisa-head h2 { margin: 0; font-size: var(--fs-md); flex: 1; min-width: 0; }

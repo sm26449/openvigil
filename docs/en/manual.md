@@ -112,6 +112,14 @@ at the bottom right (progress from ffmpeg, cancel) and downloads the file from
 Clicking the timeline pre-fills the interval (+2 min). Local = instant cut (`-c copy`);
 NVR = real-time RTSP pull (takes about as long as the clip; HEVC, hvc1 tag). `GET /api/export`.
 
+**Check before export** (`app/verificare_export.py`, `GET /api/export/verificare`): when the interval is
+complete, the file downloads directly. If something is missing, a dialog shows the gaps, the retention
+protection, the re-encoded segments and those without a fingerprint, and offers the continuous parts
+(over a gap the watermark would show the wrong time). The *Check* button opens it at any time, and
+*Verify fingerprints* recomputes SHA-256 for every source segment. For cases
+(`GET /api/cases/<id>/verificare`), the ZIP with `?bucati=1` holds one clip per continuous part; for
+every clip the manifest lists the source segments and their state.
+
 ## Events on the timeline
 The dots on the playback bar = the detections (green) and alarms (red) of the searched day
 (from the snapshots); click a dot = play from that moment.

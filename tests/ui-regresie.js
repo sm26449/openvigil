@@ -747,6 +747,71 @@ async function scenRD(browser) {
   } finally { await app.close(); }
 }
 
+// ---- VX: verificarea dinaintea exportului ----
+async function scenVX(browser) {
+  console.log('\n== VX. Export: direct cand materialul e complet; cu goluri arata ce lipseste si da bucatile continue ==');
+  const G = { start: '20260101T100200Z', end: '20260101T100500Z', secunde: 180 };
+  const B = [{ start: '20260101T100000Z', end: '20260101T100200Z', secunde: 120 }, { start: '20260101T100500Z', end: '20260101T101000Z', secunde: 300 }];
+  const v = (goluri) => ({ camera: 1, start: '20260101T100000Z', end: '20260101T101000Z', fus: 'EET (UTC+0200)', secunde: 600,
+    goluri: goluri ? [G] : [], bucati: goluri ? B : [{ start: '20260101T100000Z', end: '20260101T101000Z', secunde: 600 }], protejat: false,
+    segmente: [{ nume: 'a.mp4', start: B[0].start, end: B[0].end, secunda_in_clip: 0, stare: 'amprentat' },
+      { nume: 'b.mp4', start: B[1].start, end: B[1].end, secunda_in_clip: 120, stare: 'recodat', arhivat: true }] });
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    let gol = false; const cereri = [];
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/export/verificare': () => v(gol),
+      '/api/export': ({ url }) => { cereri.push(url.search); return { ok: true }; },
+      '/api/segmente/verifica': ({ url }) => (url.searchParams.get('nume') === 'a.mp4' ? { ok: true, sha256_acum: 'x' } : { ok: false, sha256_acum: 'y' }),
+      '/api/cases': { cazuri: [{ id: 'c1', titlu: 'Caz', nr_probe: 2, creat: '2026-01-01 10:00:00', probe: [] }] },
+      '/api/cases/c1/verificare': () => ({ id: 'c1', titlu: 'Caz', probe: [{ id: 'p1', nota: 'poartă', ...v(true) }, { id: 'p2', nota: '', ...v(false) }] }),
+      '/api/cases/c1/export': ({ url }) => { cereri.push('caz' + url.search); return { ok: true }; } } });
+    const { page } = app;
+    const deschis = () => page.evaluate(() => document.querySelector('#vexp').open);
+    const asteapta = async (n) => { for (let i = 0; i < 40 && cereri.length < n; i++) await page.waitForTimeout(100); return cereri.length; };
+    try {
+      await page.evaluate(() => { location.hash = '#pb/1/2026-01-01'; });
+      await page.waitForTimeout(500);
+      if (opt.mobile) await page.click('#pb-unelte-tgl');
+      await page.fill('#exp-a', '10:00:00'); await page.fill('#exp-b', '10:10:00');
+      await page.click('#exp-btn');
+      (await asteapta(1) === 1 && !(await deschis())) ? ok(`${nume}: interval complet = descarcare directa`) : bad('VX ' + nume, `cereri ${cereri.length}`);
+      gol = true; cereri.length = 0;
+      await page.click('#exp-btn');
+      await page.waitForSelector('#vexp[open]', { timeout: 4000 });
+      const txt = await page.textContent('#vexp-body');
+      (/Lipsesc 3 min din 10 min: 10:02:00–10:05:00/.test(txt) && /Neprotejat/.test(txt) && /recomprimate/.test(txt) && /UTC\+0200/.test(txt) && !cereri.length)
+        ? ok(`${nume}: golul, protectia, recodarea si fusul, fara export pornit`) : bad('VX ' + nume, txt.slice(0, 300));
+      await page.click('#vexp-amprente');
+      await page.waitForFunction(() => /NU mai corespund/.test(document.querySelector('#vexp-info').textContent), null, { timeout: 4000 });
+      const nu = await page.textContent('#vexp .vx-nu');
+      /CONȚINUT SCHIMBAT/.test(nu) ? ok(`${nume}: amprenta gresita e aratata pe segment`) : bad('VX ' + nume, nu);
+      await page.addScriptTag({ content: AXE_SRC });
+      const ax = await page.evaluate(async () => (await window.axe.run('#vexp', { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.map((x) => x.id + ' ' + x.nodes[0].target));
+      const lat = await page.evaluate(() => { const b = document.querySelector('#vexp').getBoundingClientRect(), c = document.querySelector('#vexp-body'); return b.left >= 0 && b.right <= innerWidth && c.scrollWidth <= c.clientWidth + 1; });
+      (!ax.length && lat) ? ok(`${nume}: dialogul e accesibil si incape`) : bad('VX ' + nume, JSON.stringify([ax, lat]));
+      if (process.env.VX_POZA) await page.screenshot({ path: process.env.VX_POZA + nume + '.png' });
+      await page.click('#vexp .vx-prim');
+      (await asteapta(2) === 2 && /start=20260101T100500Z/.test(cereri[1]) && /end=20260101T100200Z/.test(cereri[0]))
+        ? ok(`${nume}: „toate bucatile” cere cele doua intervale continue`) : bad('VX ' + nume, JSON.stringify(cereri));
+      cereri.length = 0;
+      await page.evaluate(() => { location.hash = '#ev/inc'; });
+      await page.waitForSelector('#inc-more', { state: opt.mobile ? 'visible' : 'attached', timeout: 4000 });
+      if (opt.mobile) await page.click('#inc-more');
+      await page.click('#inc-cases');
+      await page.click('#cases-body a.job-link');
+      await page.waitForSelector('#vexp[open]', { timeout: 4000 });
+      await page.keyboard.press('Escape');
+      const sub = await page.evaluate(() => !document.querySelector('#cases-modal').classList.contains('hidden') && !document.querySelector('#vexp').open);
+      sub ? ok(`${nume}: Escape inchide doar verificarea, dosarele raman`) : bad('VX ' + nume, 'Escape');
+      await page.click('#cases-body .caz-verif');
+      await page.waitForSelector('#vexp[open]', { timeout: 4000 });
+      await page.click('#vexp .vx-prim');
+      (await asteapta(1) === 1 && cereri[0] === 'caz?bucati=1') ? ok(`${nume}: dosarul cu goluri iese pe bucati continue`) : bad('VX ' + nume, JSON.stringify(cereri));
+      app.errors.length ? bad('VX ' + nume, app.errors.slice(0, 2).join(' | ')) : ok(`${nume}: fara erori de consola`);
+    } finally { await app.close(); }
+  }
+}
+
 // ---- LV: Live si harta pe telefon, selectorul de subfile (audit 2026-12-25, sectiunea 6) ----
 async function scenLV(browser) {
   console.log('\n== LV. Live fara reconstruire la filtrare; harta goala utilizabila; toate subfilele intr-un selector ==');
@@ -1011,7 +1076,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenLV, scenTE, scenW, scenNV, scenUG, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenVX, scenLV, scenTE, scenW, scenNV, scenUG, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

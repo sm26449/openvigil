@@ -9,6 +9,7 @@ import { pbHash, setHash } from './05-navigare.js';
 import { loadCameras, post } from './10-live.js';
 import { hdCam } from './20-hd.js';
 import { AL_ICO, EV_TIP_RO, alNume, evCompact, openCases } from './40-evenimente.js';
+import { exportVerificat } from './47-verifica-export.js';
 import { hdBufferTarget, hdHeightParam } from './60-setari.js';
 /* ---------- PLAYBACK ---------- */
 function buildPbCams() {
@@ -911,7 +912,7 @@ function startCursor(date, sec0) {
 }
 
 /* ---------- export MP4 ---------- */
-$('#exp-btn').onclick = () => {
+function exporta(mereu) {
   const ch = +$('#pb-cam').value;
   const date = $('#pb-date').value;
   const a = $('#exp-a').value, b = $('#exp-b').value;
@@ -920,16 +921,17 @@ $('#exp-btn').onclick = () => {
   const secs = (t) => t.split(':').reduce((x, y) => x * 60 + +y, 0);
   const dur = secs(b) - secs(a);
   if (dur <= 0 || dur > 1800) { campInvalid($('#exp-b'), t('Interval invalid (max 30 minute).')); return; }
-  $('#pb-info').textContent = t('Export în coada... (la camerele NVR durează ~cât clipul)');
   const wm = $('#exp-wm') && $('#exp-wm').checked ? '&watermark=1' : '';
-  runJob(`/api/export?channel=${ch}&start=${c(a)}&end=${c(b)}${wm}`, {}, {
+  exportVerificat(`/api/export?channel=${ch}&start=${c(a)}&end=${c(b)}${wm}`, { mereu, ui: {
     onProgress: (j) => {
       $('#pb-info').textContent = j.stare === 'gata' ? t('Export gata — se descarcă.')
         : j.stare === 'eroare' ? t('Export eșuat: {mesaj}', { mesaj: j.mesaj })
         : t('Export: {stare}', { stare: j.mesaj || t(JOB_STARE_RO[j.stare] || j.stare) }) + (j.progres ? ' ' + j.progres + '%' : '');
     },
-  });
-};
+  } });
+}
+$('#exp-btn').onclick = () => exporta(false);
+$('#exp-verif').onclick = () => exporta(true);
 
 /* ---------- Etapa 5: analitica retroactiva pe cadru ----------
    Un canvas cu cadrul camerei (video-ul redat, altfel o poza live) si un dreptunghi tras cu

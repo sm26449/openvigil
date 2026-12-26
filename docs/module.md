@@ -92,12 +92,14 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/marcaje.py` | Marcaje (bookmarks) pe inregistrari: un moment sau un interval pe o camera, cu eticheta. |
 | `app/routes_marcaje.py` | Blueprint: marcaje (bookmarks) pe inregistrari. |
 | `app/verificare.py` | Verificarea publica a probelor: un fisier exportat (sau un hash) -> „e al nostru si neatins?”. |
+| `app/verificare_export.py` | Verificarea dinaintea unui export: ce material exista in interval, din ce segmente vine si in ce stare sunt. |
 | `app/routes_media.py` | Blueprint: media — clip/boxes, thumb, snapshots, recordings, play, export. |
 | `app/routes_date.py` | Blueprint: date care supravietuiesc — lantul de custodie al segmentelor si copia nocturna criptata. |
 | `app/backup.py` | Salvarea si refacerea configuratiei. |
 | `app/backup_nocturn.py` | Copia nocturna CRIPTATA a starii: tot ce nu se poate reface (configuratie, conturi, reguli, jurnalul de evenimente, marcaje, dosare, biblio… |
 | `app/static/js/30-redare.js` | Inregistrari: redare, timeline cu zoom, marcaje, export, analitica pe cadru (regiune, heatmap, time-lapse, masca) |
 | `app/static/js/45-fisa.js` | Fisa evenimentului: un singur loc pentru orice eveniment (din flux, jurnal, incidente): |
+| `app/static/js/47-verifica-export.js` | Verificarea dinaintea exportului: goluri, protectie, recodari, amprente; export pe bucati continue |
 
 ## Evenimente, reguli, notificări
 

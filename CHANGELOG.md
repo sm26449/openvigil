@@ -24,6 +24,9 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   probă”: clipul cu liniile și sensul „intră” desenate peste el, câmpurile pentru ce s-a întâmplat de
   fapt, diferențele față de ultima rulare și butonul „Rulează bancul” (job).
 
+- **Verificare înainte de export:** dacă din interval lipsește ceva, un dialog arată golurile, protecția,
+  segmentele recomprimate și pe cele fără amprentă, și oferă doar bucățile continue; la fel la ZIP-ul
+  unui dosar. Manifestul și fișa probatorie spun din ce segment vine fiecare parte a clipului.
 - **Starea copiei de siguranță** spune acum și „nicio copie după termen” sau „directorul nu e
   disponibil”, nu doar „veche” (alertă și metrica `backup_state`).
 - **Căderi:** alerta spune dacă verificarea AI a confirmat, nu a fost disponibilă sau e dezactivată.
@@ -48,6 +51,8 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Live:** punctul e neutru până la primul cadru, starea apare și ca text, iar filtrarea nu mai
   repornește fluxurile. **Harta** fără plan se vede pe telefon și are „Creează primul plan”. Pe
   telefon, Setări și AI au un selector cu toate secțiunile.
+- **Goluri ascunse la export:** un segment întrerupt era socotit întreg, deci filigranul putea arăta o
+  oră greșită după el. Acum se măsoară durata lui reală.
 - Codecul înregistrărilor se recitește după schimbarea lui din camera însăși.
 
 ### Schimbat
