@@ -3,7 +3,7 @@
 Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [2.3.0] — 2026-12-27
 
 ### Adăugat
 - **Sănătatea hardware-ului gazdei.** OpenVigil citește acum din container erorile de memorie ECC,
