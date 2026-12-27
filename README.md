@@ -18,32 +18,35 @@ install command.
 
 ## Screenshots
 
-Taken on the built-in demo mode (synthetic cameras), so no real footage.
+Taken on the built-in demo mode: a house drawn in 3D, so no real footage and nobody's home.
 
-| Live | Playback with timeline |
+| Live | One camera, with what happened there |
 |---|---|
-| ![Live grid](docs/img/live-1366.png) | ![Playback](docs/img/inregistrari-1366.png) |
+| ![Live](site/img/en/live.webp) | ![One camera, with what happened there](site/img/en/panou.webp) |
 
-| HD view | Settings → Status |
+| Playback with timeline | Triage (grouped incidents) |
 |---|---|
-| ![HD](docs/img/hd-1366.png) | ![Status](docs/img/stare-1366.png) |
+| ![Playback with timeline](site/img/en/redare.webp) | ![Triage (grouped incidents)](site/img/en/triaj.webp) |
 
-| Triage (grouped incidents) | Property map with the heat map |
-|---|---|
-| ![Triage](docs/img/2.2.0/en/triaj-1366.png) | ![Map](docs/img/2.2.0/en/harta-caldura-1366.png) |
+![Property map with the heat map of a week](site/img/en/harta.webp)
 
-<p align="center"><img src="docs/img/live-telefon.png" width="200" alt="Live on a phone"> <img src="docs/img/inregistrari-telefon.png" width="200" alt="Playback on a phone"> <img src="docs/img/meniu-telefon.png" width="200" alt="More menu on a phone"></p>
+<p align="center"><img src="site/img/en/tel-live.webp" width="240" alt="Live on a phone"> <img src="site/img/en/tel-triaj.webp" width="240" alt="Triage on a phone"></p>
 
-## What's new in 2.2.0
+## What's new in 2.3.0
 
-Faster triage (grouped incidents with thumbnails, swipe on phones, a "While you were away"
-summary), a property map that knows where things happen (camera picture on the plan, mounting
-height and tilt, plan scale and real ground coverage, per-camera calibration with live dots and
-a heat map of the whole property), stream choice in HD, an accessible interface on every screen,
-Telegram set up in three steps, system alerts that are not forgotten and an optional persistent
-semantic search index. **Where to find each feature and how to use it:
-[docs/en/whats-new-2.2.0.md](docs/en/whats-new-2.2.0.md)**; the full list is in
-[CHANGELOG.md](CHANGELOG.md).
+- **Camera panel**: what happened on a camera since you last looked, what the detector sees right now
+  and why it ignores something, with Real / False buttons next to the picture.
+- **Evidence you can trust**: a check for gaps before every export, a clip link that expires, and
+  an exact time in the watermark (it could run up to 17 seconds ahead; re-export old clips you
+  use as evidence).
+- **Away by itself** when everyone's phone has left the Wi-Fi, **Home Assistant** over MQTT, and
+  5 or 7.5 frames per second for tracking on the cameras that need it.
+- **On trial, off by default**: fire and smoke in the picture, smoke alarms and breaking glass by sound.
+- **Host health**: memory errors, temperatures, disks and backup age, with alerts and Prometheus metrics.
+- **Demo mode** with a drawn house where detection finds a person and a car.
+
+The full list is in [CHANGELOG.md](CHANGELOG.md). For the previous release (map, triage, Telegram
+setup) see [docs/en/whats-new-2.2.0.md](docs/en/whats-new-2.2.0.md).
 
 ## What it does
 
@@ -220,10 +223,10 @@ reports missing keys. Contributions of new languages are welcome.
 
 ## Demo mode
 
-No cameras yet? **Settings → Tools → Demo mode** adds four synthetic cameras (go2rtc generates
-the picture with ffmpeg's test sources). They stream, record and play back like real ones,
-so you can explore the interface, test an install, or take screenshots that show nobody's
-house. Remove them from the same card when you are done.
+No cameras yet? **Settings → Tools → Demo mode** adds four synthetic cameras around a house drawn
+in 3D: entrance, driveway, garden and street. They stream, record and play back like real ones,
+and once you turn on detection for them it finds the man who comes home and the car that drives
+by. Remove them from the same card when you are done.
 
 ## Reverse proxy and remote access
 

@@ -3,94 +3,102 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenVigil — self-hosted NVR with local AI</title>
-<meta name="description" content="OpenVigil is a self-hosted NVR for IP cameras (Hikvision, ONVIF): continuous recording, go2rtc streaming, YOLO11 detection, faces, re-ID and VLM descriptions on your own GPU. One Docker stack, one install command. AGPL-3.0.">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta property="og:title" content="OpenVigil — self-hosted NVR with local AI">
-<meta property="og:description" content="Records everything locally, runs AI on your GPU, never talks to a cloud.">
-<meta property="og:url" content="https://openvigil.dev">
-<style>
-:root{--bg:#f6f7f4;--fg:#1b1f1a;--mut:#5d655c;--line:#d9ddd5;--card:#ffffff;--acc:#1f6f4a;--acc2:#e8f3ec;--code:#eef0ea}
-@media (prefers-color-scheme:dark){:root{--bg:#121513;--fg:#e8ebe6;--mut:#9aa399;--line:#2a302b;--card:#1a1e1b;--acc:#5fcf93;--acc2:#16271d;--code:#1f2420;color-scheme:dark}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-a{color:var(--acc)}main{max-width:900px;margin:0 auto;padding:40px 20px 60px}
-header{display:flex;align-items:center;gap:14px;margin-bottom:28px}header svg{width:44px;height:44px}
-h1{font-size:34px;margin:0;letter-spacing:-.5px}.tag{color:var(--mut);margin:0}
-.lead{font-size:19px;max-width:66ch}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:28px 0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
-.card h3{margin:0 0 6px;font-size:16px}.card p{margin:0;color:var(--mut);font-size:14.5px}
-pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font-size:14px}
-.btns{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}
-.btn{display:inline-block;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--fg)}
-.btn.p{background:var(--acc);border-color:var(--acc);color:#fff}
-.note{background:var(--acc2);border-radius:10px;padding:12px 16px;font-size:14.5px}
-.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin:16px 0}.shots figure{margin:0}.shots img{width:100%;border:1px solid var(--line);border-radius:10px;display:block}.shots figcaption{font-size:13px;color:var(--mut);margin-top:6px}.shots.tel{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));max-width:620px}
-.why{padding-left:20px;margin:10px 0 0}.why li{margin:0 0 10px;max-width:72ch}.why b{color:var(--fg)}
-footer{margin-top:40px;color:var(--mut);font-size:13.5px;border-top:1px solid var(--line);padding-top:16px}
-h2{font-size:22px;margin:34px 0 10px}
-</style>
+<title>OpenVigil: a camera recorder you run yourself</title>
+<meta name="description" content="OpenVigil is a free, open-source recorder for IP cameras. It runs on your own computer, keeps the footage on your disk and tells you when it sees a person, a car or an animal.">
+<link rel="canonical" href="https://openvigil.dev/">
+<link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/">
+<link rel="alternate" hreflang="en" href="https://openvigil.dev/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#d1a48d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="See who came by. Keep it at home.">
+<meta property="og:description" content="OpenVigil is a free, open-source recorder for IP cameras. It runs on your own computer, keeps the footage on your disk and tells you when it sees a person, a car or an animal.">
+<meta property="og:url" content="https://openvigil.dev/">
+<meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
+<a class="sari" href="#continut">Skip to content</a>
+<div class="cer">
+  <header class="lat bara">
+    <a class="nume" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
+    <nav><a href="#instalare">Install</a><a href="https://github.com/sm26449/openvigil">Source</a><a href="/ro/" lang="ro" hreflang="ro">Română</a></nav>
+  </header>
+  <div class="lat titlu" id="continut">
+    <h1>See who came by. Keep it at home.</h1>
+    <p>OpenVigil is a free, open-source recorder for IP cameras. It runs on a computer you own, keeps every hour on your disk, and tells you when it sees a person, a car or an animal.</p>
+    <div class="actiuni"><a class="buton" href="#instalare">Install it</a><a class="leg" href="https://github.com/sm26449/openvigil">View the source on GitHub</a></div>
+  </div>
+  <div class="casa"><div class="casa-in">
+    <img src="/img/casa.webp" srcset="/img/casa-mic.webp 1200w, /img/casa.webp 2400w" sizes="(max-width: 700px) 200vw, 100vw" width="2400" height="1350" alt="A house at dusk, seen from the street. A man with a briefcase walks from the gate to the front door; a yellow box around him reads Person 89%." fetchpriority="high">
+    <span class="chenar" aria-hidden="true"><b>Person 89%</b></span>
+  </div></div>
+</div>
 <main>
-<header>
-  <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="32" cy="32" r="11" fill="currentColor"/><path d="M8 32h10M46 32h10M32 8v10M32 46v10" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>
-  <div><h1>OpenVigil</h1><p class="tag">Self-hosted NVR for IP cameras, with AI that stays in your house.</p></div>
-</header>
-
-<p class="lead">OpenVigil records every camera continuously on your own disk, streams live to the browser through go2rtc, and runs detection, face recognition, re-identification and natural-language descriptions on your own GPU. No cloud, no subscription, no phone-home. Hikvision first, ONVIF second.</p>
-
-<div class="btns">
-  <a class="btn p" href="https://github.com/sm26449/openvigil">Source on GitHub</a>
-  <a class="btn" href="https://github.com/sm26449/openvigil#install">Install guide</a>
-  <a class="btn" href="https://github.com/sm26449/openvigil/blob/main/README.ro.md">Română</a>
-</div>
-
-<pre><code>git clone https://github.com/sm26449/openvigil.git /opt/openvigil
-cd /opt/openvigil
-sudo ./install.sh</code></pre>
-<p class="note">One script: Docker, the NVIDIA container toolkit if you have a GPU, a <code>.env</code> with your time zone and ports, build, start. Then open <code>http://&lt;server&gt;:8079</code>, create the first account and add cameras.</p>
-
-<div class="grid">
-  <div class="card"><h3>Records everything</h3><p>5‑minute MP4 segments per camera, retention by days and free space, motion‑only mode, SHA‑256 chain of custody for evidence.</p></div>
-  <div class="card"><h3>Live and playback</h3><p>MSE/WebRTC live with two‑way audio, zoomable timeline, 0.5–8× speed on GPU, exports with boxes, time‑lapse, heatmaps.</p></div>
-  <div class="card"><h3>Local AI</h3><p>YOLO11 detection with fine‑tuning on your own frames, InsightFace faces, OSNet re‑ID, plates, Qwen2.5‑VL descriptions, SigLIP semantic search.</p></div>
-  <div class="card"><h3>Operations</h3><p>Home/away/night modes with rules, Telegram alerts and daily digest, Web Push, MQTT and webhooks, map view, siren/strobe/talk on supported cameras.</p></div>
-  <div class="card"><h3>Accounts and safety</h3><p>Admin and per‑camera viewers, 2FA, revocable sessions, CSRF, strict CSP, audit log; go2rtc never listens on the LAN.</p></div>
-  <div class="card"><h3>Honest about its origin</h3><p>Built for one real installation (18 cameras, an RTX 2000 Ada) and published as is. UI in English and Romanian, other languages are a JSON file away. AGPL‑3.0; model licences in NOTICE.md.</p></div>
-</div>
-
-<h2>Why OpenVigil</h2>
-<ul class="why">
-  <li><b>Your cameras, your disk, your GPU.</b> Nothing leaves the house: no cloud account, no subscription, no licence per camera, no phone‑home. Remote access is whatever reverse proxy you already trust.</li>
-  <li><b>It works with the cameras you have.</b> Hikvision over ISAPI (siren, strobe, talk, PTZ and the camera's own settings from the same page) and anything that speaks ONVIF/RTSP. Adding a camera is a network scan and a click, not a config file.</li>
-  <li><b>AI that goes past “a person was detected”.</b> Who it was (faces), the same person across cameras even without a face (re‑ID), what happened in words (descriptions you can search), licence plates known/unknown, and a detector you fine‑tune on your own frames from the interface.</li>
-  <li><b>Built for evidence, not just viewing.</b> Every segment has a SHA‑256 in a chain of custody, every export is registered and verifiable on a public page without an account, and incidents go into case files you hand over as a ZIP.</li>
-  <li><b>A complete system in one install.</b> Modes with rules, Telegram alerts and a daily digest, Web Push, MQTT and webhooks, accounts with per‑camera roles and 2FA, audit log, self‑healing recorders, nightly encrypted backups. One Docker stack, one script.</li>
-  <li><b>Honest about what it is.</b> Written for one real installation and published as is: it wants an NVIDIA GPU for the heavy models, it has one active author, and it will have rough edges on hardware it has not seen. Everything in <code>data/</code> is plain files and SQLite, so you are never locked in.</li>
-</ul>
-
-<h2>Screenshots</h2>
-<p class="note">Taken on the built-in demo mode (synthetic cameras): no real footage, nobody's house.</p>
-<div class="shots">
-  <figure><img src="img/live-1366.png" alt="Live grid with four demo cameras" loading="lazy"><figcaption>Live grid</figcaption></figure>
-  <figure><img src="img/inregistrari-1366.png" alt="Playback with the day timeline" loading="lazy"><figcaption>Playback and timeline</figcaption></figure>
-  <figure><img src="img/hd-1366.png" alt="HD view of one camera" loading="lazy"><figcaption>HD view with time-shift</figcaption></figure>
-  <figure><img src="img/stare-1366.png" alt="System status page" loading="lazy"><figcaption>Status: recording, disk, AI</figcaption></figure>
-</div>
-<div class="shots tel">
-  <figure><img src="img/live-telefon.png" alt="Live on a phone" loading="lazy"><figcaption>Phone: live</figcaption></figure>
-  <figure><img src="img/inregistrari-telefon.png" alt="Playback on a phone" loading="lazy"><figcaption>Phone: playback</figcaption></figure>
-  <figure><img src="img/meniu-telefon.png" alt="More menu on a phone" loading="lazy"><figcaption>Phone: more menu</figcaption></figure>
-</div>
-
-<h2>What you need</h2>
-<p>A Linux box with Docker, disk for recordings (about 1 GB per camera per hour at 4 MP H.265), cameras on a LAN the box can reach, and, for the AI features, an NVIDIA GPU. Without a GPU you still get recording, live view and CPU detection.</p>
-
-<h2>Română</h2>
-<p>OpenVigil e un NVR auto‑găzduit: înregistrează totul local, rulează AI pe placa ta video și nu vorbește cu niciun cloud. Instalarea e o singură comandă; manualul complet, în română, e în <a href="https://github.com/sm26449/openvigil/blob/main/docs/ro/manual.md">docs/ro/manual.md</a>.</p>
-
-<footer>OpenVigil, built by <a href="https://github.com/sm26449">Stefan Maldaianu</a> together with Claude (Anthropic) · <a href="https://github.com/sm26449/openvigil">github.com/sm26449/openvigil</a> · AGPL‑3.0 · Contact and security reports: <a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a> · Not affiliated with Hikvision, NVIDIA or ONVIF.</footer>
+<section class="noapte">
+  <div class="lat">
+    <div class="intro"><h2>One evening, four cameras</h2><p>The same man walks along the street, through the gate and up to the door. A car drives by. Nobody has to watch four screens to notice.</p></div>
+    <figure class="film">
+      <video controls muted loop playsinline autoplay preload="metadata" poster="/img/en/patru.webp" width="1608" height="908" aria-label="Four cameras side by side for 24 seconds. A person and a car are marked with yellow boxes as they move from one camera to the next."><source src="/img/en/patru.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)"></video>
+      <figcaption>The boxes come from OpenVigil’s own detector running on these clips, shown from 50% confidence up. The house is a 3D model we built for this page. No real home or person appears here. <a class="doar-redus" href="/img/en/patru.mp4">Open the film</a></figcaption>
+    </figure>
+    <dl class="camere">
+      <div><dt>Street</dt><dd>Works in the dark. The night camera sends black and white, and he is still recognised as a person.</dd></div>
+      <div><dt>Entrance</dt><dd>He comes through the gate. If you have given OpenVigil his face, the event carries his name.</dd></div>
+      <div><dt>Driveway</dt><dd>The passing car is marked. A car that stays parked is announced once, not all night.</dd></div>
+      <div><dt>Garden</dt><dd>Nothing marked. Only the cat crosses the lawn, too small and too dark for the detector to be sure.</dd></div>
+    </dl>
+  </div>
+</section>
+<section class="zi">
+  <div class="lat">
+    <article class="ecran">
+      <div><h2>Open a camera and catch up</h2><p>Next to the live picture you get what happened since you last looked, with photos. If it got something wrong, press “False” and that spot stays quiet.</p></div>
+      <a href="/img/en/panou.webp" title="Open full size"><img src="/img/en/panou.webp" width="1800" height="1125" loading="lazy" alt="One camera full screen with a side panel listing three visits, each with a photo and buttons for Real and False"></a>
+    </article>
+    <article class="ecran">
+      <div><h2>Go back to any moment</h2><p>Everything is recorded, not just the alerts. Click an event to land on that second, play several cameras from the same moment, and export a clip that others can check for tampering.</p></div>
+      <a href="/img/en/redare.webp" title="Open full size"><img src="/img/en/redare.webp" width="1800" height="1125" loading="lazy" alt="Playback of the entrance camera with a day timeline, speed buttons and a list of events"></a>
+    </article>
+    <article class="ecran">
+      <div><h2>See where things happen</h2><p>Put your cameras on a plan of the property. After a week the map shows the paths people really take.</p></div>
+      <a href="/img/en/harta.webp" title="Open full size"><img src="/img/en/harta.webp" width="1800" height="1300" loading="lazy" alt="A plan of the property seen from above, with four cameras, what each one covers and a heat map of the paths people walked"></a>
+    </article>
+    <article class="telefoane">
+      <div><h2>Clear the day’s alerts from your phone</h2><p>Install it on the home screen like an app. Repeated alerts are grouped into one, so a delivery at the gate is one tap, not ten. Alerts can also reach you on Telegram, by email or as phone notifications.</p></div>
+      <img src="/img/en/tel-live.webp" width="780" height="1688" loading="lazy" alt="Four live cameras on a phone">
+      <img src="/img/en/tel-triaj.webp" width="780" height="1688" loading="lazy" alt="Open alerts on a phone, grouped, with buttons to acknowledge or mark as false">
+    </article>
+    <h2 class="si">Also included</h2>
+    <dl class="lista">
+      <div><dt>Search in plain words</dt><dd>Type “red car at the gate” or ask when the bins were collected. It works from descriptions made on your own machine.</dd></div>
+      <div><dt>Faces and number plates</dt><dd>Name the people and cars you know. The rest are marked as unknown.</dd></div>
+      <div><dt>Home, away and night</dt><dd>Different rules for each. It can switch to away by itself when everyone’s phone has left the Wi-Fi.</dd></div>
+      <div><dt>Evidence</dt><dd>Recordings are fingerprinted as they are written, and clips, photos and notes go into a case file you can hand over.</dd></div>
+      <div><dt>Home Assistant and MQTT</dt><dd>Cameras and modes show up there on their own. Webhooks and Node-RED work too.</dd></div>
+      <div><dt>Accounts</dt><dd>Give each person only the cameras they should see. Two-step sign-in and a log of who did what.</dd></div>
+    </dl>
+  </div>
+</section>
+<section class="instalare" id="instalare">
+  <div class="lat">
+    <h2>Install it in one command</h2>
+    <p>On an Ubuntu computer that stays on. The script asks a few questions, installs what is missing and starts everything. The download is about 11 GB.</p>
+    <pre tabindex="0"><code>git clone https://github.com/sm26449/openvigil.git /opt/openvigil
+cd /opt/openvigil &amp;&amp; sudo ./install.sh</code></pre>
+    <p>Then open <code>http://your-server:8079</code>, create your account and let it look for cameras on your network. No cameras yet? Add the four demo cameras from this page and look around.</p>
+    <div class="doua">
+      <div><h3>What you need</h3><ul><li><b>Cameras</b> on your network. Hikvision works best, including siren and two-way talk. Other brands connect through ONVIF, which has had less testing.</li><li><b>Disk space</b>: about 1 GB per hour for each 4-megapixel camera.</li><li><b>An NVIDIA graphics card</b> for faces, search and descriptions. Without one you still get recording, live view and basic detection.</li></ul></div>
+      <div><h3>Before you start</h3><p>OpenVigil was built for one real property with 18 cameras and is run there every day. One person maintains it, so expect rough edges on hardware it has not met. It is free under the AGPL-3.0 licence. Your video is stored and analysed on your machine; it leaves only if you turn on something that sends it, such as photos on Telegram.</p></div>
+    </div>
+  </div>
+</section>
 </main>
+<footer><div class="lat">
+  <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/en/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">What changed</a><a href="https://github.com/sm26449/openvigil/issues">Report a problem</a><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a></nav>
+  <p>Made by <a href="https://github.com/sm26449">Stefan Maldaianu</a> together with Claude (Anthropic). Not affiliated with Hikvision, NVIDIA or ONVIF.</p>
+</div></footer>
 </body>
 </html>
