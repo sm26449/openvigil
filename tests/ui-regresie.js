@@ -1066,10 +1066,10 @@ async function scenSD(browser) {
       const inainte = !/2 din 3 confirmate/.test(await page.textContent('#ad-count')) || !cereri.at(-1).includes('split=proba') || await page.isVisible('#ad-scan');
       const lat = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       (!inainte && lat <= 0) ? ok(`${nume}: se deschide pe setul neterminat, cu cat mai e, fara sa iasa din ecran`) : bad('SD ' + nume, JSON.stringify([inainte, lat]));
-      await page.locator('#ad-canvas').scrollIntoViewIfNeeded();
       const cate = () => page.locator('#ad-boxes button').count();
-      const b = await page.locator('#ad-canvas').boundingBox(), n0 = await cate();
       await page.focus('#ad-split');                                   // Delete mergea doar daca nu atinsesei lista de sus
+      await page.locator('#ad-canvas').scrollIntoViewIfNeeded();       // dupa focus: el deruleaza pagina inapoi la lista
+      const b = await page.locator('#ad-canvas').boundingBox(), n0 = await cate();
       await page.mouse.click(b.x + b.width * .3, b.y + b.height * .5); await page.keyboard.press('Delete');
       const n1 = await cate();
       await page.locator('#ad-boxes button').first().click();          // ✕ din dreptul chenarului mic
