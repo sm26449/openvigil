@@ -525,5 +525,7 @@ function bifeMultiple(sel) {
 for (const sel of document.querySelectorAll('select[multiple]')) bifeMultiple(sel);
 
 // numele camerei pentru afisare; „cam N” doar daca a disparut din configurare (audit UX-D)
+// grupul implicit se pastreaza in date ca „Altele”; pe ecran se arata in limba interfetei
+const numeGrup = (g) => (!g || g === 'Altele' ? t('Altele') : g);
 const numeCam = (id) => (S.cameras.find((c) => c.id === +id) || {}).name || t('cam {id}', { id });
-export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, campInvalid, citesteJson, clipReady, esc, fdia, gridFrame, html, icon, jobWait, lista, numeCam, raw, runJob, selectorSubfile, streamEl, t, talkStart, talkStop, toast };
+export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, campInvalid, citesteJson, clipReady, esc, fdia, gridFrame, html, icon, jobWait, lista, numeCam, numeGrup, raw, runJob, selectorSubfile, streamEl, t, talkStart, talkStop, toast };

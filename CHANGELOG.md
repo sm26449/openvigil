@@ -17,13 +17,20 @@ Entries up to 2.3.0 were translated from Romanian; the original is kept in
 - **The installer speaks English** (Romanian on a Romanian system, or `--lang ro`) and asks which disk
   should hold the recordings; `--recordings DIR` does the same from a script.
 
+- **A new manual**, organized by what you want to do, with screenshots from the demo mode; and
+  [Cameras](docs/cameras.md), the models in daily use and what works on each.
+
 ### Fixed
+- On the AI and Settings screens the page title covered the main menu when scrolling.
+- The default camera group kept its Romanian name in the English interface.
 - The "Add camera" form showed the ONVIF port for Hikvision cameras too, and could run off a short screen.
 
 ### Changed
 - The documentation is in English, with an [index](docs/README.md) and a
   [getting started](docs/getting-started.md) guide. The README, the manual and the what's-new pages
-  are also in Romanian.
+  are also in Romanian. The old manual, a log of design decisions, is now
+  [Design notes](docs/en/design-notes.md). The Node-RED example is `docs/node-red-example.json`,
+  with English names.
 
 ## [2.3.0] — 2026-12-27
 

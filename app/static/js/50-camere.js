@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, DET_RO, GO2RTC, JOB_STARE_RO, LIMBA, bindMore, html, icon, lista, numeCam, raw, runJob, t, toast } from './00-core.js';
+import { $, DET_RO, GO2RTC, JOB_STARE_RO, LIMBA, bindMore, html, icon, lista, numeCam, numeGrup, raw, runJob, t, toast } from './00-core.js';
 import { show } from './05-navigare.js';
 import { buildLive, deleteCamera, filt, filtreazaLive, loadCameras, matches, post, renderGroupChips, renderViews, zoomBtns } from './10-live.js';
 import { openHD } from './20-hd.js';
@@ -474,7 +474,7 @@ function buildCamsTable() {
 
     const grp = document.createElement('span');
     grp.className = 'row-group';
-    grp.textContent = c.group || 'Altele';
+    grp.textContent = numeGrup(c.group);
 
     const caps = document.createElement('span');
     caps.className = 'row-caps';
@@ -594,7 +594,8 @@ function openCamPanel(c) {
     buildCamsTable(); buildLive(); buildPbCams(); flashP(t('Salvat'));
   };
   const gr = document.createElement('input');
-  gr.value = c.group || 'Altele';
+  gr.value = !c.group || c.group === 'Altele' ? '' : c.group;
+  gr.placeholder = t('Altele');
   gr.setAttribute('list', 'group-list');
   gr.onchange = async () => {
     await post(`/api/cam/${c.id}/config`, { group: gr.value });

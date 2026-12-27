@@ -7,7 +7,8 @@ New here? Start with [Getting started](getting-started.md).
 | Document | What is in it |
 |---|---|
 | [Getting started](getting-started.md) | from an empty machine to the first camera, first detection, first message |
-| [Manual](en/manual.md) · [în română](ro/manual.md) | every feature, how it works and why |
+| [Manual](en/manual.md) · [în română](ro/manual.md) | how to use everything, screen by screen |
+| [Cameras](cameras.md) | models in daily use, what works on each, what to look for |
 | [What's new in 2.2.0](en/whats-new-2.2.0.md) · [în română](ro/noutati-2.2.0.md) | the map, triage and Telegram setup, with screenshots |
 | [Changelog](../CHANGELOG.md) | every version |
 
@@ -25,7 +26,7 @@ New here? Start with [Getting started](getting-started.md).
 
 | Document | What is in it |
 |---|---|
-| [Node-RED](node-red.md) | webhooks and MQTT, with an [example flow](flux-exemplu.json) |
+| [Node-RED](node-red.md) | webhooks and MQTT, with an [example flow](node-red-example.json) |
 | [Assistants (MCP)](mcp.md) | the MCP server and the language model settings |
 | [Grafana dashboard](grafana/openvigil.json) | ready-made, for the Prometheus metrics described in [Operations](operations.md) |
 
@@ -45,6 +46,7 @@ New here? Start with [Getting started](getting-started.md).
 |---|---|
 | [Contributing](../CONTRIBUTING.md) | how to run it locally, code rules, pull requests |
 | [AGENTS.md](../AGENTS.md) | the short map for coding agents, with a Romanian–English glossary |
+| [Design notes](en/design-notes.md) · [în română](ro/jurnal-decizii.md) | how each part works inside and why; written while it was built |
 | [Module map](module.md) | every module and its role; generated from the code, so the descriptions are in Romanian |
 | [web ↔ ai contract](ai-contract.md) | the internal API of the AI service |
 | [Translations](i18n.md) | how the interface is translated, how to add a language |

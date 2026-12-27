@@ -82,6 +82,14 @@ async function scenBoot(browser) {
   } finally { await app.close(); }
 }
 
+async function scenAN(browser) {
+  console.log('\n== AN. Antetul nu e acoperit la derulare ==');
+  const app = await openApp(browser);
+  try {
+    const st = await app.page.evaluate(() => [...document.querySelectorAll('.pane-head')].map((e) => getComputedStyle(e).position));
+    st.length && st.every((p) => p === 'static') ? ok('AN: titlurile de pagina nu raman lipite peste meniu') : bad('AN', st.join());
+  } finally { await app.close(); }
+}
 async function scenGO(browser) {
   console.log('\n== GO. Prima pornire: nicio camera ==');
   for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
@@ -1563,7 +1571,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenGO, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenFO, scenPN, scenSD, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenAN, scenGO, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenFO, scenPN, scenSD, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

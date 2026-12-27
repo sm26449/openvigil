@@ -918,7 +918,8 @@ body.panel-open #cams { margin-right: 420px; }
 .snav-item.on { color: var(--text); background: var(--surface); border-left-color: var(--accent);
   font-weight: 600; }
 .set-pane.hidden { display: none; }
-.pane-head { margin-bottom: var(--s4); padding-bottom: var(--s3);
+/* e tot un <header>: fara static ar mosteni „lipit sus" de la antetul paginii si ar acoperi meniul */
+.pane-head { position: static; margin-bottom: var(--s4); padding-bottom: var(--s3);
   border-bottom: 1px solid var(--line); }
 .pane-head h2 { margin: 0 0 2px; font-size: var(--fs-xl); color: var(--text); font-weight: 600; }
 .pane-head p { margin: 0; font-size: var(--fs-sm); color: var(--text-3); }

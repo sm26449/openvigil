@@ -220,10 +220,10 @@ Alarme false, ratări și defecțiuni cunoscute, cu semnul după care le recuno�
 [docs/ro/noutati-2.2.0.md](docs/ro/noutati-2.2.0.md): ce aduce 2.2.0, unde găsești fiecare lucru
 și cum îl folosești, cu capturi.
 
-[docs/ro/manual.md](docs/ro/manual.md) este jurnalul deciziilor, scris pe măsură ce sistemul a
-fost construit pentru instalația de origine; unele secțiuni descriu varianta de dinainte de
-Docker (servicii systemd, criptare pe gazdă) și nu se mai aplică ca atare. În engleză, manualul
-complet e la [docs/en/manual.md](docs/en/manual.md) (traducere a celui românesc). Apoi
+[docs/ro/manual.md](docs/ro/manual.md): cum folosești tot, ecran cu ecran. [docs/cameras.md](docs/cameras.md)
+(în engleză): modelele de camere folosite zilnic și ce merge pe fiecare.
+[docs/ro/jurnal-decizii.md](docs/ro/jurnal-decizii.md): cum merge fiecare parte pe dinăuntru și de ce, scris cât
+sistemul se construia. Apoi
 [docs/nvr-ai.md](docs/nvr-ai.md), [docs/ai-contract.md](docs/ai-contract.md),
 [docs/node-red.md](docs/node-red.md), [docs/mcp.md](docs/mcp.md) (serverul MCP și modelul de
 limbaj extern), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md).

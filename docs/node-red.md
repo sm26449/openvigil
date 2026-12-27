@@ -26,7 +26,7 @@ The shape of the message:
   "eveniment": "detectie",
   "moment": "2026-08-04T10:33:46+0300",
   "sursa": "openvigil",
-  "camera": { "id": 4, "nume": "Curte", "grup": "Intrari", "ip": "192.168.1.105" },
+  "camera": { "id": 4, "nume": "Curte", "grup": "Entrances", "ip": "192.168.1.105" },
   "eticheta": "person",
   "eticheta_ro": "om"
 }
@@ -75,13 +75,13 @@ advance what you may ask for.
 
 ## Three starter flows
 
-Import `flux-exemplu.json` from this directory (Node-RED → menu → Import), then replace `JETONUL_TAU`
+Import `node-red-example.json` from this directory (Node-RED → menu → Import), then replace `YOUR_TOKEN`
 (your token) and the server address. It contains:
 
 1. **Greeting at the gate** — on `detectie` with `eticheta: person` on the entrance camera, it sends a
    spoken announcement. It has a 60-second pause per camera, otherwise whoever stands at the gate is
    greeted on every frame.
-2. **Light on motion at the back** — on `alarma_camera` on the cameras in the "Spate" (back) group, it
+2. **Light on motion at the back** — on `alarma_camera` on the cameras in the "Back" group, it
    switches the relay. Filtering is done on `camera.grup`, not on ids: add a camera to the group and it
    joins the flow automatically.
 3. **Announcement when an animal appears** — on `detectie` with an animal label, it takes the picture

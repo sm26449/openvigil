@@ -301,8 +301,8 @@ Everything is listed in [docs/README.md](docs/README.md). The ones you will want
 
 - [Getting started](docs/getting-started.md): from an empty machine to the first camera, the first
   detection and the first message.
-- [Manual](docs/en/manual.md): every feature, how it works and why. It grew as a decision log while
-  the system was built, so some sections describe older, pre-Docker stages.
+- [Manual](docs/en/manual.md): how to use everything, screen by screen.
+- [Cameras](docs/cameras.md): the models in daily use and what works on each.
 - [Operations](docs/operations.md): updates, disks, backups and restore, ports.
 - [Known issues](docs/known-issues.md): false alarms, misses and failures, and how to recognise them.
 - [Changelog](CHANGELOG.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md),
