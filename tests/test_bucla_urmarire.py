@@ -484,6 +484,7 @@ def test_bucla_da_camerei_rapide_de_doua_ori_mai_multe_cadre(monkeypatch, tmp_pa
 
 
 def test_trackerul_camerei_se_reface_cand_se_schimba_setarea(monkeypatch):
+    pytest.importorskip("ultralytics")          # CI-ul nu are pachetele AI; ruleaza in imagine
     cfg = {}
     monkeypatch.setattr(ai_track.detect, "cam_cfg", lambda c: cfg)
     monkeypatch.setattr(ai_track.settings, "get", lambda k: 0.0)

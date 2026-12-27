@@ -2,6 +2,8 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
 import banc  # noqa: E402
 
@@ -94,7 +96,6 @@ def _banc_fals(tmp_path):
 
 
 def test_numele_clipului_nu_iese_din_banc():
-    import pytest
     for rau in ("../settings", "a/b", "", ".ascuns", "a..b", None):
         with pytest.raises(ValueError):
             banc.cale(rau, ".json")
@@ -102,7 +103,6 @@ def test_numele_clipului_nu_iese_din_banc():
 
 
 def test_validarea_asteptarilor():
-    import pytest
     meta = {"linii": [{"name": "Strada"}]}
     a = banc.valideaza_asteptat({"obiecte": {"car": "2", "person": None}, "treceri": {"Strada": {"intra": 1, "iese": ""}},
                                  "episoade": 0}, meta)
@@ -132,7 +132,7 @@ def test_interfata_repuncteaza_pe_asteptarile_de_acum(tmp_path, monkeypatch):
 
 
 def test_tracker_varianta_respinge_parametri_necunoscuti():
-    import pytest
+    pytest.importorskip("ultralytics")          # CI-ul nu are pachetele AI; ruleaza in imagine
     t = banc.tracker({"match_thresh": 0.95})
     assert t.args.match_thresh == 0.95
     with pytest.raises(ValueError):
@@ -143,6 +143,7 @@ def test_tamponul_leaga_o_masina_rapida_pe_care_bytetrack_simplu_o_pierde():
     """Chenarele unei masini care vine spre camera la ~2,5 cadre/s (masurate pe clipul real): suprapunere
     0,28 → 0,07 intre cadre. Ca in clip, in cadru sta si o masina parcata (id 1, activata din primul
     cadru). ByteTrack simplu nu da niciodata un id celei care trece; cu tamponul, ii da unul."""
+    pytest.importorskip("ultralytics")          # CI-ul nu are pachetele AI; ruleaza in imagine
     import numpy as np
     import ai_track
     from ultralytics.utils import IterableSimpleNamespace
