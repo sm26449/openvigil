@@ -6,6 +6,25 @@ Commits](https://www.conventionalcommits.org/).
 Entries up to 2.3.0 were translated from Romanian; the original is kept in
 [docs/ro/istoric-schimbari.md](docs/ro/istoric-schimbari.md).
 
+## [Unreleased]
+
+### Added
+- **The first start shows what to do.** With no camera yet, Live offers three steps (scan the network,
+  enter an address, try it with the demo cameras) instead of an empty screen; an account without access
+  to any camera is told to ask the administrator.
+- **Detection is chosen when a camera is added**, in the form and after a network scan (ticked by
+  default). Until now it stayed off, without saying so. New demo cameras have it on.
+- **The installer speaks English** (Romanian on a Romanian system, or `--lang ro`) and asks which disk
+  should hold the recordings; `--recordings DIR` does the same from a script.
+
+### Fixed
+- The "Add camera" form showed the ONVIF port for Hikvision cameras too, and could run off a short screen.
+
+### Changed
+- The documentation is in English, with an [index](docs/README.md) and a
+  [getting started](docs/getting-started.md) guide. The README, the manual and the what's-new pages
+  are also in Romanian.
+
 ## [2.3.0] — 2026-12-27
 
 ### Added

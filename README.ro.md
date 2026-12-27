@@ -178,7 +178,7 @@ ce lipsește.
 
 N-ai camere încă? **Setări → Unelte → Mod demo** adaugă patru camere sintetice în jurul unei case
 desenate în 3D: intrare, alee, grădină și stradă. Transmit, înregistrează și se redau ca cele reale,
-iar după ce le pornești detecția, ea găsește omul care vine acasă și mașina care trece. Le scoți din
+iar detecția găsește omul care vine acasă și mașina care trece. Le scoți din
 același card.
 
 ## Acces din afară

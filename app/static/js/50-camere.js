@@ -16,11 +16,26 @@ import { regulaDin } from './70-ai.js';
 /* ---------- adaugare camera ---------- */
 const addOv = $('#addcam-overlay'), addForm = $('#addcam-form'), addMsg = $('#addcam-msg');
 function openAdd() { addMsg.textContent = ''; addOv.classList.remove('hidden'); addForm.name.focus(); }
-function closeAdd() { addOv.classList.add('hidden'); addForm.reset(); }
+function closeAdd() { addOv.classList.add('hidden'); addForm.reset(); $('#addcam-http').classList.add('hidden'); }
 $('#add-cam').onclick = openAdd;
 $('#addcam-vendor').onchange = () => $('#addcam-http').classList.toggle('hidden', $('#addcam-vendor').value !== 'onvif');
 $('#addcam-cancel').onclick = closeAdd;
 addOv.onclick = (e) => { if (e.target === addOv) closeAdd(); };
+// prima pornire: pasii aratati in Live cat timp nu exista nicio camera
+$('#fc-add').onclick = openAdd;
+$('#fc-scan').onclick = () => {
+  show('cams');
+  if ($('#scan-panel').classList.contains('hidden')) $('#scan-open').click();
+  $('#scan-pass').focus();
+};
+$('#fc-demo').onclick = async () => {
+  $('#fc-demo').disabled = true;
+  const d = await post('/api/demo/camere', { actiune: 'adauga' });
+  $('#fc-demo').disabled = false;
+  if (!d || d.error) return;                             // `post` a aratat deja eroarea
+  toast(t('Camere demo: {n}. Apar în Live în câteva secunde.', { n: d.demo.length }));
+  await loadCameras();
+};
 
 addForm.onsubmit = async (e) => {
   e.preventDefault();
@@ -32,6 +47,7 @@ addForm.onsubmit = async (e) => {
     pass: addForm.pass.value,
     vendor: addForm.vendor.value,                      // hik (ISAPI) sau onvif (generic)
     http_port: +addForm.http_port.value || 80,
+    detect: addForm.detect.checked,
   };
   addMsg.className = ''; addMsg.textContent = t('Verific camera...');
   $('#addcam-ok').disabled = true;
@@ -1038,6 +1054,9 @@ $('#scan-open').onclick = () => {
   if (!$('#scan-cidr').value && S.cameras.length) {
     const ip = S.cameras[0].ip || '192.168.1.1';
     $('#scan-cidr').value = ip.split('.').slice(0, 3).join('.') + '.0/24';
+  } else if (!$('#scan-cidr').value && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.[\d.]+$/.test(location.hostname)) {
+    // nicio camera inca: reteaua in care e serverul, dupa adresa din browser
+    $('#scan-cidr').value = location.hostname.split('.').slice(0, 3).join('.') + '.0/24';
   }
 };
 // „⋯": desface actiunile de admin din Camere pe mobil (scanare, selectare in masa)
@@ -1052,6 +1071,7 @@ $('#scan-go').onclick = async () => {
   if (!d || d.error) return;
   $('#scan-results').innerHTML = '';
   $('#scan-add').classList.add('hidden');
+  $('#scan-detect-l').classList.add('hidden');
   clearInterval(scanTimer);
   scanTimer = setInterval(pollScan, 1000);
   pollScan();
@@ -1079,13 +1099,14 @@ async function pollScan() {
   }
   const addable = s.found.some((i) => !i.known && i.auth);
   $('#scan-add').classList.toggle('hidden', !addable || s.running);
+  $('#scan-detect-l').classList.toggle('hidden', !addable || s.running);
 }
 $('#scan-add').onclick = async () => {
   const picked = [...$('#scan-results').querySelectorAll('input:checked')]
     .map((cb) => JSON.parse(cb.dataset.info));
   if (!picked.length) return;
   $('#scan-status').textContent = t('Adaug {n} camere...', { n: picked.length });
-  const d = await post('/api/cameras/import', { cameras: picked });
+  const d = await post('/api/cameras/import', { cameras: picked, detect: $('#scan-detect').checked });
   if (d && !d.error) {
     $('#scan-status').textContent = t('Adăugate {n} camere ✓', { n: d.added.length });
     await loadCameras();

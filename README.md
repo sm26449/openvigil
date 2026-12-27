@@ -187,7 +187,7 @@ sudo ./install.sh
 ```
 
 The script explains each step: Docker, GPU toolkit, `.env` (time zone, ports, data
-directory, the uid that owns the files), then pulls the published image
+directory, the uid that owns the files), asks which disk should hold the recordings, then pulls the published image
 (`ghcr.io/sm26449/openvigil`, about 11 GB: PyTorch with CUDA is most of it) and starts the
 stack. `sudo ./install.sh --build` builds the image locally from the checkout instead
 (~20 minutes, ~6 GB of wheels); that is also what happens automatically when `PUID`/`PGID`
@@ -225,8 +225,7 @@ reports missing keys. Contributions of new languages are welcome.
 
 No cameras yet? **Settings → Tools → Demo mode** adds four synthetic cameras around a house drawn
 in 3D: entrance, driveway, garden and street. They stream, record and play back like real ones,
-and once you turn on detection for them it finds the man who comes home and the car that drives
-by. Remove them from the same card when you are done.
+and detection finds the man who comes home and the car that drives by. Remove them from the same card when you are done.
 
 ## Reverse proxy and remote access
 

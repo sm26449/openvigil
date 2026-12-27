@@ -2,6 +2,7 @@
 // camere: serveste app/static si intercepteaza /api/* cu date sintetice (tests/ui-fixtures.js).
 // Reproduce exact starile pe care auditul le-a semnalat ca periculoase si pe care corecturile
 // din 2.0.16→HEAD le-au rezolvat — ca sa ramana rezolvate la fiecare schimbare:
+//   GO  prima pornire, fara camere: pasii in loc de ecran gol; detectia aleasa la adaugare
 //   A1  salvarea config AI nu confirma „Salvat ✓" dupa HTTP 500
 //   A2  editarea unei reguli OPRITE nu o reactiveaza (activ ramane false)
 //   S1  daca o sectiune din Setari nu s-a incarcat, salvarea globala e blocata
@@ -79,6 +80,35 @@ async function scenBoot(browser) {
     n >= 1 ? ok(`grila randeaza ${n} dale din date sintetice (fara backend)`) : bad('boot', 'nicio dala in #grid');
     app.errors.length ? note(`erori de consola non-flux: ${app.errors.slice(0, 3).join(' | ')}`) : ok('fara erori de consola non-flux la boot');
   } finally { await app.close(); }
+}
+
+async function scenGO(browser) {
+  console.log('\n== GO. Prima pornire: nicio camera ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const app = await openApp(browser, { ...opt, api: { '/api/cameras': [], '/api/demo/camere': { ok: true, demo: [101, 102, 103, 104] } } });
+    const { page, calls } = app;
+    try {
+      const st = await page.evaluate(() => ({
+        gol: !!document.querySelector('#fara-camere')?.offsetHeight, bare: [...document.querySelectorAll('#live > .live-bar')].filter((e) => e.offsetHeight).length,
+        restrans: !!document.querySelector('.fc-restrans')?.offsetHeight, lat: document.documentElement.scrollWidth - innerWidth,
+        mici: [...document.querySelectorAll('.fc-pasi button')].filter((b) => b.offsetHeight < 44).length }));
+      st.gol && !st.bare && !st.restrans && st.lat <= 0 && !st.mici ? ok(`GO ${nume}: pasii apar, fara bare goale, butoane >= 44 px`) : bad(`GO ${nume}`, JSON.stringify(st));
+      await page.click('#fc-demo');
+      const c = await waitForCall(calls, '/api/demo/camere', 'POST');
+      c && c.body.actiune === 'adauga' ? ok(`GO ${nume}: „Încearcă fără cameră” adauga camerele demo`) : bad(`GO ${nume}`, 'cererea demo nu a plecat');
+      await page.click('#fc-add');
+      const bifa = await page.evaluate(() => { const i = document.querySelector('#addcam-form [name=detect]'); return i.checked && i.offsetHeight > 0 && !document.querySelector('#addcam-http').offsetHeight; });
+      bifa ? ok(`GO ${nume}: detectia se alege la adaugare, bifata din start; portul ONVIF ascuns la Hikvision`) : bad(`GO ${nume}`, 'bifa de detectie lipseste');
+      await page.click('#addcam-cancel');
+      await page.click('#fc-scan');
+      await page.waitForTimeout(200);
+      (await page.isVisible('#scan-panel')) && (await page.isVisible('#scan-pass')) ? ok(`GO ${nume}: „Scanează rețeaua” deschide scanarea`) : bad(`GO ${nume}`, 'scanarea nu s-a deschis');
+      app.errors.length ? bad(`GO ${nume}`, app.errors.slice(0, 2).join(' | ')) : ok(`GO ${nume}: fara erori de consola`);
+    } finally { await app.close(); }
+  }
+  const app = await openApp(browser);
+  try { (await app.page.isVisible('#fara-camere')) ? bad('GO', 'pasii apar si cand exista camere') : ok('GO: cu camere, pasii nu apar'); }
+  finally { await app.close(); }
 }
 
 async function scenA1(browser) {
@@ -1533,7 +1563,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenFO, scenPN, scenSD, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
+    for (const scen of [scenBoot, scenGO, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenFO, scenPN, scenSD, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

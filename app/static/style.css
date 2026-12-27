@@ -138,6 +138,18 @@ main > .view { scroll-margin-top: 100vh; }
 
 /* LIVE grid */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s2); }
+/* prima pornire: nicio camera */
+#live.gol > .live-bar, #live.gol > .live-body { display: none; }
+.fara-camere { max-width: 620px; margin: 8vh auto; padding: 0 var(--s4); }
+.fara-camere h2 { margin: 0 0 var(--s2); font-size: 1.5rem; color: var(--text); }
+.fara-camere p { margin: 0 0 var(--s4); color: var(--text-2); line-height: 1.5; }
+.fara-camere p.hint { color: var(--text-3); }
+.fc-pasi { display: flex; flex-wrap: wrap; gap: var(--s3); margin-bottom: var(--s4); }
+.fc-pasi button { min-height: 44px; padding: 0 var(--s4); font-size: var(--fs-md); cursor: pointer;
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); }
+.fc-pasi .fc-principal { background: var(--ok); color: var(--on-accent); border-color: transparent; }
+body:not(.no-admin) .fc-restrans, body.no-admin .fara-camere .admin-only { display: none; }
+@media (max-width: 600px) { .fara-camere { margin: var(--s5) auto; } .fc-pasi button { flex: 1 1 100%; } }
 /* fluxul de evenimente de langa Live */
 .live-body { display: flex; gap: var(--s3); align-items: flex-start; }
 .live-body > .grid { flex: 1; min-width: 0; }
@@ -217,6 +229,10 @@ main > .view { scroll-margin-top: 100vh; }
 #addcam-form .hint { margin: 0 0 14px; font-size: var(--fs-sm); color: var(--text-3); }
 #addcam-form label { display: block; font-size: var(--fs-sm); color: var(--text-2); margin-bottom: 10px; }
 #addcam-form input { display: block; width: 100%; margin-top: 4px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r1); padding: var(--s2) var(--s3); font-size: var(--fs-md); }
+#addcam-form label.hidden { display: none; }
+#addcam-form { max-height: 94vh; overflow-y: auto; }
+#addcam-form label.inline { display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin-bottom: 0; }
+#addcam-form label.inline input { display: inline-block; width: auto; margin: 0; }
 #addcam-msg { font-size: var(--fs-sm); min-height: 16px; color: var(--text-3); margin-bottom: 10px; }
 #addcam-msg.err { color: var(--alarm-text); }
 .addcam-btns { display: flex; gap: var(--s3); justify-content: flex-end; }
