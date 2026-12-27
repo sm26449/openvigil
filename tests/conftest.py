@@ -90,6 +90,7 @@ def _izolare(tmp_path, monkeypatch):
     # test (OPENVIGIL_TEST_DB=1), deci TRUNCATE-ul de mai jos e sigur.
     if not _pg_disponibil():
         pytest.skip("PostgreSQL indisponibil")
+    monkeypatch.setattr(jurnal, "RESTANTE_FILE", str(tmp_path / "restante.jsonl"))
     jurnal.reset()
     jurnal.deschide()
     with db.conn() as c:

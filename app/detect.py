@@ -24,6 +24,7 @@ import config as C
 import describe
 import ai_client
 import faces
+import locuri_fixe
 import notify
 import plates
 import settings
@@ -118,6 +119,10 @@ def face_retry_due(person_active, now, last_try, last_ok,
 
 _model = None
 _device = None
+# FORMA_FIXA: pe decupaje, predict(rect=False) = mereu un patrat imgsz x imgsz. Implicit, ultralytics
+# taie marginile goale, deci fiecare decupaj da o forma noua, iar placa plateste 0,9-1,4 s de pregatire
+# la fiecare forma vazuta prima oara (apoi ~25 ms). Cu forma fixa: ~22 ms mereu, aceleasi obiecte
+# (masurat 2026-12-26). Cadrele intregi au cateva forme, deci raman pe implicit.
 _lock = threading.Lock()  # incarcarea modelului + serializarea inferentelor
 
 
@@ -135,6 +140,25 @@ def _get_model():
         logare.info(f"[detect] yolo pe {'GPU' if _device == 0 else 'CPU'}, "
               f"{len(CLASSES)} clase urmarite din {len(_model.names)}")
     return _model
+
+
+def pe_forme(cadre):
+    """Pur: indicii cadrelor, grupati dupa forma (inaltime, latime), in ordinea aparitiei."""
+    grupe = {}
+    for i, f in enumerate(cadre):
+        grupe.setdefault(f.shape[:2], []).append(i)
+    return list(grupe.values())
+
+
+def predict_pe_forme(model, cadre, **kw):
+    """model.predict pe un lot cu camere 4:3 si 16:9, cate o trecere pe forma; rezultatele in ordinea
+    cadrelor. Amestecate, ultralytics le completeaza pe toate la patrat si placa lucreaza si pe
+    marginile goale: 18 camere (9 + 9) = 244 ms amestecate, 169 ms pe forme (masurat 2026-12-26)."""
+    out = [None] * len(cadre)
+    for idx in pe_forme(cadre):
+        for i, res in zip(idx, model.predict([cadre[i] for i in idx], **kw)):
+            out[i] = res
+    return out
 
 
 def chenare_json(res):
@@ -200,6 +224,11 @@ def amprenta():
 INTRUS_CLASE = {"person", "car", "truck", "bus", "motorcycle"}
 
 
+def _cadru(poza):
+    """Campul `cadru` al evenimentului: poza salvata chiar de aparitia asta (nimic in racordul de 60 s)."""
+    return {"cadru": "/".join(poza)} if poza else {}
+
+
 OAMENI = "oameni"      # cheia din chenarele confirmarii cu TOTI oamenii din zona (Face ID)
 
 
@@ -239,6 +268,8 @@ def _run_confirm(img, imgsz, cam_id=None):
         if bx["lbl"] not in INTRUS_CLASE:
             continue
         if zona and not _in_zone(zona, bx["x"] + bx["w"] / 2, bx["y"] + bx["h"]):
+            continue
+        if cam_id is not None and locuri_fixe.ignorat(cam_id, (bx["x"], bx["y"], bx["w"], bx["h"])):
             continue
         # vehiculul PARCAT (registrul de stationare) nu e un intrus nou — el a
         # declansat "intrus masina" la fiecare miscare din cadru, toata noaptea
@@ -539,6 +570,8 @@ class CamState:
             return "margine"
         if ctx["zone"] and not _in_zone(ctx["zone"], (nx1 + nx2) / 2, (ny1 + ny2) / 2):
             return "zona"
+        if locuri_fixe.ignorat(self.cam_id, (nx1, ny1, box["w"], box["h"])):
+            return "loc_fix"       # omul a spus ca acolo sta un lucru fix (brad, stalp)
         if ctx["invata"] and self._mut_invatat(box, ctx["noapte"], img, ctx["semantic"]):
             return "invatat"       # patratel invatat ca fals din verdictele omului
         return None
@@ -572,7 +605,7 @@ class CamState:
             # tranzitiile (sosire/plecare) vin din registrul de stationare.
             # refresh: cat o vedem aici, parcarea e VIE — nu depindem de track
             if lbl in stationar.VEHICULE and stationar.suprapune(
-                    self.cam_id, (nx1, ny1, nx2 - nx1, ny2 - ny1), refresh=True):
+                    self.cam_id, (nx1, ny1, nx2 - nx1, ny2 - ny1), refresh=True, pierdute=True):
                 box["filtru"] = "stationar"
                 continue
             hits.add(lbl)
@@ -627,7 +660,7 @@ class CamState:
                     # regiune din Inregistrari il compara cu dreptunghiul desenat
                     hooks.emit("detectie", self.cam_id, eticheta=lbl,
                                eticheta_ro=RO.get(lbl, lbl), moment=moment,
-                               model=amprenta(), chenar=_chenar(vazute, lbl))
+                               model=amprenta(), chenar=_chenar(vazute, lbl), **_cadru(poza))
                 except Exception:
                     pass
             self._maybe_siren(fresh)
@@ -684,7 +717,7 @@ class CamState:
             with metrici.cronometru("tiling"), _lock:
                 res = _get_model().predict(crop, imgsz=640, conf=TILE_CONF,
                                            classes=list(CLASSES), device=_device,
-                                           verbose=False)[0]
+                                           verbose=False, rect=False)[0]   # forma fixa (vezi FORMA_FIXA)
             now = time.time()
             ctx = self._context()   # acelasi filtru de eligibilitate ca substream-ul (zona/invatat/praguri)
             gasit = []
@@ -705,6 +738,12 @@ class CamState:
                        "w": (bx2 - bx1) / W, "h": (by2 - by1) / H,
                        "lbl": lbl, "conf": round(float(b.conf), 2)}
                 if self._gate_comun(box, ctx, img):
+                    continue
+                # masina parcata: registrul o stie deja (altfel fiecare miscare de langa ea o
+                # anunta din nou, de multe ori doar jumatatea prinsa in decupaj)
+                if lbl in stationar.VEHICULE and stationar.parcat_in_decupaj(
+                        self.cam_id, (box["x"], box["y"], box["w"], box["h"]),
+                        (px1 / W, py1 / H, px2 / W, py2 / H)):
                     continue
                 gasit.append(lbl)
                 if lbl not in chenare or float(b.conf) > chenare[lbl][4]:
@@ -730,7 +769,7 @@ class CamState:
                         import hooks
                         hooks.emit("detectie", self.cam_id, eticheta=lbl,
                                    eticheta_ro=RO.get(lbl, lbl), sursa="regiune",
-                                   model=amprenta(), chenar=chenare.get(lbl))
+                                   model=amprenta(), chenar=chenare.get(lbl), **_cadru(poza))
                     except Exception:
                         pass
                 self.active[lbl] = now
@@ -865,8 +904,8 @@ class BatchLoop(threading.Thread):
                         import metrici
                         with metrici.cronometru("detect"), _lock:
                             # _get_model aici -> hot-reload dupa fine-tune
-                            results = _get_model().predict(
-                                [lot[i][1] for i in de_inferat], imgsz=640, conf=CONF,
+                            results = predict_pe_forme(
+                                _get_model(), [lot[i][1] for i in de_inferat], imgsz=640, conf=CONF,
                                 classes=list(CLASSES), device=_device, verbose=False,
                                 quantize=("fp16" if str(_device) not in ("cpu", "None") else None))   # FP16 pe GPU
                         for i, res in zip(de_inferat, results):
@@ -936,12 +975,26 @@ def auto_siren_on():
     return {int(k) for k, v in load_cfg().items() if v.get("auto_siren")}
 
 
+CADRE_S = (2.5, 5.0, 7.5)      # treptele de cadre/s la urmarire, multipli ai celei obisnuite (prima)
+
+
+def cadre_cerute(cfg):
+    """Pur: cadrele/s cerute pentru o camera, din configurarea ei (`rapida` = forma veche, 5/s)."""
+    try:
+        v = float(cfg.get("cadre_s") or (5.0 if cfg.get("rapida") else CADRE_S[0]))
+    except (TypeError, ValueError):
+        return CADRE_S[0]
+    return min(CADRE_S, key=lambda x: abs(x - v))
+
+
 def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=None, cadere=None,
-               scorer_fp=None, grup_parcare=None):
+               scorer_fp=None, grup_parcare=None, cadre_s=None):
     """None = neschimbat; conf_noapte / scena_noapte 0/False scot pragul respectiv de noapte
     (conf_noapte = YOLO pe cadru; scena_noapte = candidatii scenei trimisi pe Telegram).
     cadere = regula de cadere pe camera (pose + VLM + escaladare).
-    scorer_fp = filtrul invatat din verdictele omului (detectie + urmarire; scorer_fp.py)."""
+    scorer_fp = filtrul invatat din verdictele omului (detectie + urmarire; scorer_fp.py).
+    cadre_s = cadrele pe secunda cerute la urmarire (una din CADRE_S); peste cele obisnuite,
+    potrivirea se face si pe chenare largite, pentru masini rapide."""
     cfg = load_cfg()
     entry = cfg.get(str(cam_id), {"on": False, "auto_siren": False})
     if on is not None:
@@ -952,6 +1005,9 @@ def set_detect(cam_id, on=None, auto_siren=None, conf_noapte=None, scena_noapte=
         entry["cadere"] = bool(cadere)
     if scorer_fp is not None:
         entry["scorer_fp"] = bool(scorer_fp)
+    if cadre_s is not None:
+        entry.pop("rapida", None)             # forma dinainte (doar pornit / oprit)
+        entry["cadre_s"] = float(cadre_s)
     if grup_parcare is not None:          # camerele care vad aceleasi locuri (stationar._dublura)
         g = str(grup_parcare).strip()[:40]
         if g:

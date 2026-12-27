@@ -9,6 +9,8 @@ import { $, CAN_ACT, DET_RO, EV_RO, ME, bindMore, citesteJson, clipReady, esc, h
 import { evPane, show, showEv } from './05-navigare.js';
 import { popupTile, post } from './10-live.js';
 import { closeHD } from './20-hd.js';
+import { leagaTura, turaAreCeva, turaHtml } from './43-tura.js';
+import { exportVerificat } from './47-verifica-export.js';
 import { hartaCritic } from './25-harta.js';
 import { curSegments, localDay, pad, pbSetSpeed, playFrom, renderMultiList, searchRecordings } from './30-redare.js';
 import { buildCamsTable } from './50-camere.js';
@@ -20,8 +22,8 @@ let incFilter = 'noi';
    insemnau 16 ecrane de derulat pe telefon). Ordinea ramane cea de prioritate (critic sus). */
 const INC_PAS = 30;
 let incToate = [], incArat = 0, incRand = null, incObs = null, incSig = '';
-let incLimit = 60, incTotal = 0;
-const INC_LIMIT_MAX = 480;
+let incLimit = 60, incTotal = 0, incComplet = true;
+const INC_LIMIT_MAX = 5000;
 function cand(ts) {
   // „18:57:16” azi, „ieri 18:57”, altfel „23.10 18:57” — ca sa stii dintr-o privire cat de vechi e
   const zi = ts.slice(0, 10), ora = ts.slice(11, 19);
@@ -42,12 +44,14 @@ function arataInc() {
   leagaInc(frag);
   incArat += felie.length;
   const ramase = incToate.length - incArat;
-  if (ramase <= 0 && incTotal > incToate.reduce((a, u) => a + (u.grup ? u.grup.length : 1), 0) && incLimit < INC_LIMIT_MAX) {
+  // mai sunt pe server: peste pagina ceruta, sau dincolo de fereastra (plina) din care s-a facut coada
+  const incarcate = incToate.reduce((a, u) => a + (u.grup ? u.grup.length : 1), 0);
+  if (ramase <= 0 && (incTotal > incarcate || !incComplet) && incLimit < INC_LIMIT_MAX) {
     const srv = document.createElement('button');
     srv.className = 'inc-mai';
     srv.type = 'button';
     srv.textContent = t('Încarcă mai multe incidente');
-    srv.onclick = () => { incLimit = Math.min(INC_LIMIT_MAX, incLimit + 120); incSig = ''; loadIncidents(); };
+    srv.onclick = () => { incLimit = Math.min(INC_LIMIT_MAX, incTotal > incarcate ? Math.max(120, incLimit) + 120 : Math.max(800, incLimit) + 400); incSig = ''; loadIncidents(); };
     list.appendChild(srv);
   }
   if (ramase > 0) {
@@ -119,7 +123,7 @@ function leagaInc(container) {
       if (stare === 'fals' && !confirm(t('Marchezi toate cele {n} incidente ca alarmă falsă?', { n: ids.length }))) return;
       b.disabled = true;
       const d = await post('/api/incidents/stare-bloc', { ids, stare });
-      if (d && !d.error) toast(t('{n} incidente marcate', { n: d.n }));
+      if (d && !d.error) anulareTriaj(ids, stare);
       loadIncidents(); refreshIncBadge();
     };
   }
@@ -151,7 +155,7 @@ function leagaInc(container) {
 }
 const EV_ICO = { persoana_necunoscuta: '👤', persoana: '👤', fata_falsa: '🚫',
   numar: '🚗', detectie: '👁', obiect: '🎯', alarma_camera: '⚠', zgomot: '🔊',
-  camera_offline: '📵', intrus: '🚨', trecere: '⳹', intrare_zona: '▱',
+  camera_offline: '📵', sunet: '🔊', foc: '🔥', intrus: '🚨', trecere: '⳹', intrare_zona: '▱',
   parcare_inceput: '🅿', parcare_sfarsit: '🅿', episod: '🚶' };
 // auto=true: apel din polling-ul de la 6s. Nu reconstruim lista daca nimic nu s-a schimbat
 // (altfel pierdeam scroll-ul, hover-ul si cate carduri erau desfasurate la fiecare tic — audit
@@ -185,7 +189,7 @@ async function loadIncidents(auto = false) {
     // pagini mai mari de la server (incLimit), pana la 480. Minimum 120 si pe „de tratat”:
     // acelasi raspuns tine si insigna, deci aceleasi critice ca refreshIncBadge.
     const qs = (incFilter === 'noi' ? 'noi=1&' : incFilter === 'acasa' ? 'acasa=1&'
-      : incFilter === 'propuse' ? 'propuse=1&' : '') + `limit=${Math.max(120, incLimit)}`;
+      : incFilter === 'propuse' ? 'propuse=1&' : incFilter === 'critic' ? 'critic=1&' : '') + `limit=${Math.max(120, incLimit)}`;
     d = await incCerere(qs);
   } catch {
     // la reimprospatarea automata pastram lista vazuta (cu ora ei); la o cerere noua (alt
@@ -208,8 +212,7 @@ async function loadIncidents(auto = false) {
       bProp.textContent = nProp ? t('De aprobat ({n})', { n: nProp }) : t('De aprobat');
     }
     const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
-    let inc = d.incidente || [];
-    if (incFilter === 'critic') inc = inc.filter((e) => e.sev === 'critic');
+    const inc = d.incidente || [];      // filtrate pe server, inainte de paginare
     // semnatura urmareste si severitatea + detaliul afisat (text/nume/numar/eticheta), nu doar
     // id/stare/operator — altfel o schimbare de continut a cardului ramanea neafisata (audit E5)
     const sig = JSON.stringify(inc.map((e) => [e.id, e.stare, e.tratat_de || '', e.sev || '',
@@ -218,7 +221,9 @@ async function loadIncidents(auto = false) {
     // cu aceleasi carduri si alt total, insigna si antetul spuneau numere diferite (audit UX W04)
     // numarul real de netratate (acelasi ca pe insigna), nu cate carduri s-au incarcat
     const deTratat = d.counts ? d.counts.noi : inc.length;
-    incTotal = incFilter === 'noi' ? deTratat : inc.length;
+    incTotal = typeof d.total === 'number' ? d.total : (incFilter === 'noi' ? deTratat : inc.length);
+    // „Acasă” si propunerile au fereastra lor, nu cea a cozii
+    incComplet = d.counts.complet !== false || incFilter === 'acasa' || incFilter === 'propuse';
     // fereastra serverului plina: numarul e din cele mai noi incidente, nu toata coada (V05)
     const partial = d.counts.complet === false && d.counts.de_la
       ? ' ' + t('(din incidentele de după {data})', { data: cand(d.counts.de_la) }) : '';
@@ -226,10 +231,11 @@ async function loadIncidents(auto = false) {
       ? (deTratat > inc.length ? t('{n} de tratat (sunt afișate primele {k})', { n: deTratat, k: inc.length }) : t('{n} de tratat', { n: deTratat })) + partial
       : incFilter === 'propuse'
         ? (inc.length === 1 ? t('Un verdict al unui operator așteaptă aprobarea ta.')
-          : t('{n} verdicte ale operatorilor așteaptă aprobarea ta.', { n: inc.length }))
+          : t('{n} verdicte ale operatorilor așteaptă aprobarea ta.', { n: incTotal }))
       : incFilter === 'acasa'
-        ? t('{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe', { n: inc.length })
-        : t('{n} incidente', { n: inc.length });
+        ? t('{n} oameni coborâți de modul acasă — pe plecat ar fi incidente; marchează falsurile ca filtrul să le învețe', { n: incTotal })
+        : (incTotal > inc.length ? t('{n} incidente (sunt afișate primele {k})', { n: incTotal, k: inc.length })
+          : t('{n} incidente', { n: inc.length })) + partial;
     if (auto && sig === incSig) return;   // nimic nou/schimbat: lasam lista exact cum e
     incSig = sig;
     const list0 = $('#inc-list');
@@ -239,8 +245,10 @@ async function loadIncidents(auto = false) {
       const det = e.text || e.nume || e.numar || (e.eticheta && t(DET_RO[e.eticheta] || e.eticheta))
         || (e.subtip && t(EV_RO[(e.subtip || '').toLowerCase()] || e.subtip)) || '';
       const cam = e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—';
+      // cadere: alerta pleaca si cand verificarea AI nu a mers — spunem care e cazul
+      const verif = { confirmata: t('confirmată de AI'), indisponibila: t('verificare AI indisponibilă'), dezactivata: t('verificare AI dezactivată') }[e.confirmare];
       const tratat = e.stare !== 'nou'
-        ? html`<span class="inc-done inc-${e.stare}">${e.stare === 'confirmat' ? t('✓ tratat') : t('✕ fals')}${e.tratat_de ? ' · ' + e.tratat_de : ''}</span>` : '';
+        ? html`<span class="inc-done inc-${e.stare}">${e.tratat_de === 'auto' ? t('✓ închis automat') : html`${e.stare === 'confirmat' ? t('✓ verificat de operator') : t('✕ fals')}${e.tratat_de ? ' · ' + e.tratat_de : ''}`}</span>` : '';
       const propus = e.propunere ? html`<span class="inc-done">${t('așteaptă aprobarea adminului pentru filtru')}</span>` : '';
       const act = incFilter === 'propuse' ? html`
         <button class="inc-aproba" data-id="${e.id}" data-rev="${e.rev || ''}" title="${t('Verdictul intră în filtrul învățat')}">${t('✓ aprobă')}</button>
@@ -270,7 +278,7 @@ async function loadIncidents(auto = false) {
         <div class="inc-main">
           <div class="inc-top"><b>${t(EV_TIP_RO[e.tip] || e.tip)}</b>${det ? ' · ' + det : ''}
             <span class="inc-when">${cand(e.t)} · ${cam}</span></div>
-          ${tratat}${propus}
+          ${verif ? html`<span class="inc-done">${verif}</span>` : ''}${tratat}${propus}
         </div>
         ${traseu}
         ${e.cam ? html`<button class="clip-btn link-btn" data-cam="${e.cam}" data-t="${evClipT(e)}"
@@ -287,22 +295,24 @@ async function loadIncidents(auto = false) {
       const g = u.grup, e = g[0], ultim = g[g.length - 1];
       const det = e.text || e.nume || e.numar || (e.eticheta && t(DET_RO[e.eticheta] || e.eticheta)) || '';
       const cam = e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—';
-      const cuPoza = g.find((x) => x.poza);
+      const cuPoza = g.filter((x) => x.poza);
+      // primul, mijlocul si ultimul cadru: un singur cadru nu arata ca grupul amesteca doua situatii
+      const cadre = [...new Set([cuPoza[0], cuPoza[Math.floor(cuPoza.length / 2)], cuPoza[cuPoza.length - 1]])].filter(Boolean);
       // data-fisa-prim: fisa primului incident din grup, pentru „Următorul” din fisa (audit UX V07),
       // cu poza LUI (sau fara poza): nu a altui membru al grupului (W01)
       return html`<div class="inc-card inc-grup sev-${e.sev}" data-ids="${g.map((x) => x.id).join(',')}"
         data-fisa-prim="${JSON.stringify({ cam: e.cam, t: evClipT(e), tip: e.tip, sev: e.sev, id: e.id, det: e.eticheta || e.nume || e.numar || '', cine: e.nume || '', stare: e.stare, poza: e.poza || '' })}">
         <span class="sev-dot"></span>
         <span class="inc-ico">${EV_ICO[e.tip] || '•'}</span>
-        ${cuPoza ? html`<img class="inc-poza" src="${cuPoza.poza}" alt="${t('Cadrul incidentului')}" loading="lazy">` : ''}
+        ${cadre.length ? html`<span class="inc-cadre">${cadre.map((x) => html`<img class="inc-poza" src="${x.poza}" alt="${t('Cadrul incidentului')} ${cand(x.t)}" loading="lazy">`)}</span>` : ''}
         <div class="inc-main">
           <div class="inc-top"><b>${t('{n} × {tip}', { n: g.length, tip: t(EV_TIP_RO[e.tip] || e.tip) })}</b>${det ? ' · ' + t('ultimul: {det}', { det }) : ''}
             <span class="inc-when">${cand(ultim.t)} – ${cand(e.t)} · ${cam}</span></div>
         </div>
         <button class="inc-grup-arata link-btn" aria-label="${t('Arată toate cele {n} incidente din grup', { n: g.length })}">${t('Arată toate ({n})', { n: g.length })}</button>
         ${e.stare === 'nou' ? html`<div class="inc-acts">
-          <button class="inc-grup-ok" title="${t('Am tratat tot grupul')}">${t('✓ confirmă toate')}</button>
-          <button class="inc-grup-no" title="${t('Tot grupul e alarmă falsă')}">${t('✕ fals toate')}</button></div>` : ''}
+          <button class="inc-grup-ok" title="${t('Am tratat tot grupul')}">${t('✓ confirmă toate ({n})', { n: g.length })}</button>
+          <button class="inc-grup-no" title="${t('Tot grupul e alarmă falsă')}">${t('✕ fals toate ({n})', { n: g.length })}</button></div>` : ''}
       </div>`;
     };
     incToate = incFilter === 'propuse' ? inc : grupeazaInc(inc); incArat = 0;
@@ -384,7 +394,7 @@ async function renderCases() {
           <span class="caz-acts">
             ${pick ? html`<button class="caz-add link-btn" data-id="${c.id}">${t('+ adaugă aici')}</button>` : ''}
             <button class="caz-view link-btn" data-id="${c.id}">${t('vezi')}</button>
-            ${c.nr_probe ? html`<a class="link-btn job-link" href="/api/cases/${c.id}/export" title="${t('Descarcă dosarul ZIP (clipuri cu filigran + manifest SHA-256)')}">⬇ ZIP</a>` : ''}
+            ${c.nr_probe ? html`<button class="caz-verif link-btn" data-id="${c.id}" title="${t('Arată golurile, protecția și amprentele înainte de descărcare')}">${t('verifică')}</button><a class="link-btn job-link" href="/api/cases/${c.id}/export" title="${t('Descarcă dosarul ZIP (clipuri cu filigran + manifest SHA-256)')}">⬇ ZIP</a>` : ''}
             <button class="caz-del link-btn" data-id="${c.id}" title="${t('Șterge dosarul')}">🗑</button>
           </span>
         </div>
@@ -395,6 +405,8 @@ async function renderCases() {
       b.onclick = () => addPending(b.dataset.id);
     for (const b of $('#cases-body').querySelectorAll('.caz-view'))
       b.onclick = () => toggleProbe(b.dataset.id);
+    for (const b of $('#cases-body').querySelectorAll('.caz-verif'))
+      b.onclick = () => exportVerificat(`/api/cases/${b.dataset.id}/export`, { mereu: true });
     for (const b of $('#cases-body').querySelectorAll('.caz-del'))
       b.onclick = async () => {
         if (!confirm(t('Ștergi dosarul și toate probele lui?'))) return;
@@ -413,6 +425,7 @@ async function toggleProbe(cid) {
     <div class="proba-row">
       <span class="hint">${p.start.slice(9, 15).replace(/(..)(..)(..)/, '$1:$2:$3')} · ${names[p.cam] || 'cam ' + p.cam}</span>
       <span>${p.nota || ''}</span>
+      ${p.protejat === false ? html`<span class="inc-eroare" title="${t('Retenția poate șterge acest material: adaugă din nou intervalul la dosar ca să-l protejezi.')}">${t('⚠ neprotejat')}</span>` : ''}
       <button class="proba-del link-btn" data-c="${cid}" data-p="${p.id}">✕</button>
     </div>`, `<p class="hint">${esc(t('Fără probe.'))}</p>`);
   wrap.classList.remove('hidden');
@@ -572,7 +585,7 @@ let badgeZbor = false;
 async function refreshIncBadge() {
   if (!CAN_ACT || badgeZbor) return;   // triajul e pentru admin/operator; o cerere odata
   badgeZbor = true;
-  try { aplicaInsigna(await incCerere('noi=1&limit=120')); } catch {
+  try { aplicaInsigna(await incCerere('noi=1&limit=0')); } catch {
     const badge = $('#inc-badge');
     badge.classList.add('vechi');
     badge.title = t('Numărul incidentelor nu s-a putut actualiza');
@@ -1208,7 +1221,7 @@ const SEV_RO = { info: 'Informativ', atentie: 'Atenție', critic: 'Critic' };
 const EV_TIP_RO = { detectie: 'Detecție', persoana: 'Persoană', persoana_necunoscuta: 'Față necunoscută',
   fata_falsa: 'Față FALSĂ (spoofing)', descriere: 'Semnalmente', obiect: 'Obiect urmărit',
   numar: 'Număr', alarma_camera: 'Alarmă de la cameră', zgomot: 'Zgomot', sirena: 'Sirenă',
-  regula: 'Regula', camera_offline: 'Camera căzută', camera_online: 'Camera revenita',
+  sunet: 'Sunet recunoscut', foc: 'Foc sau fum', regula: 'Regula', camera_offline: 'Camera căzută', camera_online: 'Camera revenita',
   gol_inregistrare: 'Gol înregistrare', intrus: 'INTRUS confirmat',
   trecere: 'Trecere linie', intrare_zona: 'Intrare în zona',
   obiect_nou: 'Obiect nou apărut', obiect_disparut: 'Obiect dispărut',
@@ -1255,7 +1268,9 @@ async function loadJournal() {
     if (day) qs.set('day', day);
     if (sev) qs.set('sev', sev);
     $('#ev-csv').href = '/api/journal.csv?' + qs.toString();
-    const grup = $('#ev-grup').checked;
+    const tarzii = $('#ev-tarzii').checked;
+    if (tarzii) { qs.set('tarzii', '1'); if ($('#ev-tarzii').dataset.deLa) { qs.set('de_la', $('#ev-tarzii').dataset.deLa); qs.set('limit', '1000'); } }
+    const grup = $('#ev-grup').checked && !tarzii;       // episoadele ar ascunde intarzierea fiecaruia
     if (grup) qs.set('grup', '1');
     const d = await (await fetch('/api/journal?' + qs.toString())).json();
     if ($('#ev-tip').options.length <= 1) {
@@ -1306,7 +1321,8 @@ async function loadJournal() {
         <span class="ev-tip">${t(EV_TIP_RO[e.tip] || e.tip)}</span>
         <span class="ev-cam">${e.cam ? (names[e.cam] || 'cam ' + e.cam) : '—'}</span>
         <span class="ev-det">${detalii}${e.context ? ' · ' + e.context : ''}${
-          e.actiuni ? ' · ' + e.actiuni.join(', ') : ''}</span>
+          e.actiuni ? ' · ' + e.actiuni.join(', ') : ''}${
+          e.intarziere_s ? ' · ' + t('ajuns cu {d} întârziere', { d: evDurata(e.intarziere_s) }) : ''}</span>
         ${clip}</div>`;
     }, `<p class="hint">${esc(t('Niciun eveniment (încă).'))}</p>`);
     wireClips($('#ev-list'));
@@ -1314,6 +1330,7 @@ async function loadJournal() {
 }
 $('#ev-filter') && ($('#ev-filter').onclick = loadJournal);
 $('#ev-grup') && ($('#ev-grup').onchange = loadJournal);
+$('#ev-tarzii') && ($('#ev-tarzii').onchange = () => { delete $('#ev-tarzii').dataset.deLa; loadJournal(); });
 
 // scrisa doar de ecranul Evenimente
 let storageData = {};
@@ -1328,14 +1345,14 @@ const absCiteste = () => { try { return +localStorage.getItem(absCheie()) || 0; 
 const absPune = (sec = Date.now() / 1000) => { try { localStorage.setItem(absCheie(), String(Math.round(sec))); } catch {} };
 const absDeschis = () => !$('#absenta').classList.contains('hidden');
 async function verificaAbsenta() {
-  if (!CAN_ACT || absDeschis()) return;
+  if (absDeschis()) return;
   const v = absCiteste(), acum = Date.now() / 1000;
   if (!v) { absPune(acum); return; }
   if (acum - v < ABS_PRAG) return;
   let d;
   try { d = await (await fetch('/api/rezumat/absenta?de_la=' + Math.round(v))).json(); } catch { return; }
   if (!d || d.error) return;
-  if (!d.incidente && !d.persoane.length && !d.vehicule.length && !d.camere_cazute.length) { absPune(acum); return; }
+  if (!d.incidente && !d.persoane.length && !d.vehicule.length && !d.camere_cazute.length && !turaAreCeva(d.tura)) { absPune(acum); return; }
   const names = Object.fromEntries(S.cameras.map((c) => [c.id, c.name]));
   const cam = (id) => names[id] || t('cam {id}', { id });
   const bucati = [
@@ -1349,6 +1366,7 @@ async function verificaAbsenta() {
     <div class="abs-cap"><h2 id="absenta-titlu">${t('Cât ai lipsit')}</h2>
       <span class="hint">${t('de la {cand} · {ore} h', { cand: cand(d.de_la), ore: String(d.ore).replace('.', ',') })}</span></div>
     <p class="abs-rez">${bucati.join(' · ')}</p>
+    ${turaHtml(d.tura, cam, cand)}
     ${d.grupuri.length ? html`<ul class="abs-lista">${d.grupuri.map((g) => html`<li class="abs-item sev-${g.sev}">
       ${g.poza ? html`<img src="${g.poza}" alt="" loading="lazy">` : html`<span class="abs-ico" aria-hidden="true">${EV_ICO[g.tip] || '•'}</span>`}
       <span class="abs-txt"><b>${g.n > 1 ? t('{n} × {tip}', { n: g.n, tip: t(EV_TIP_RO[g.tip] || g.tip) }) : t(EV_TIP_RO[g.tip] || g.tip)}</b>${g.text ? ' · ' + g.text : ''}
@@ -1356,11 +1374,12 @@ async function verificaAbsenta() {
       <button type="button" class="link-btn" data-fisa="${JSON.stringify({ cam: g.cam, t: g.pana_la, tip: g.tip, sev: g.sev, id: g.id, det: '' })}">${t('Vezi')}</button>
     </li>`)}</ul>` : ''}
     ${d.grupuri_total > d.grupuri.length ? html`<p class="hint">${t('și încă {n} grupuri', { n: d.grupuri_total - d.grupuri.length })}</p>` : ''}
-    <div class="abs-acts"><button type="button" class="abs-tot">${t('Toate incidentele')}</button>
+    <div class="abs-acts">${CAN_ACT ? html`<button type="button" class="abs-tot">${t('Toate incidentele')}</button>` : ''}
       <button type="button" class="abs-ok">${t('Am văzut')}</button></div>`;
   box.classList.remove('hidden');
   box.querySelector('.abs-ok').onclick = () => { box.classList.add('hidden'); absPune(); };
-  box.querySelector('.abs-tot').onclick = () => { box.classList.add('hidden'); absPune(); showEv('inc'); };
+  leagaTura(box, d.de_la_sec);
+  if (CAN_ACT) box.querySelector('.abs-tot').onclick = () => { box.classList.add('hidden'); absPune(); showEv('inc'); };
 }
 // reperul „ultima privire": cand pagina iese din vedere (daca rezumatul nu asteapta sa fie citit)
 document.addEventListener('visibilitychange', () => {
@@ -1398,6 +1417,10 @@ async function glisatTratat(card, stare) {
   if (!d || d.error) { card.style.transform = ''; card.style.opacity = ''; return; }
   setTimeout(() => card.remove(), 200);
   refreshIncBadge();
+  anulareTriaj(ids, stare);
+}
+// aceeasi anulare pentru glisare si pentru butoanele grupului
+function anulareTriaj(ids, stare) {
   arataAnulare(stare === 'confirmat' ? t('{n} confirmate', { n: ids.length }) : t('{n} marcate ca alarmă falsă', { n: ids.length }), async () => {
     await post('/api/incidents/stare-bloc', { ids, stare: 'nou' });
     incSig = ''; loadIncidents(); refreshIncBadge();

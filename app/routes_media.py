@@ -22,6 +22,7 @@ import jobs
 import logare
 import masca
 import record
+import verificare_export
 from i18n import t
 from server import (hw, ROOT, _build_clip, _cam_entry, _ts, _visible_ids,
                     ai_token, current_user, get_cameras, go2rtc_src, hik_rtsp,
@@ -368,7 +369,11 @@ def api_play():
             if h and not mascata:
                 parts.append(f"height={h}")
             register_stream(name, "#".join(parts))
-            return jsonify({"stream": name})
+            # viteza EFECTIVA (fara placa, 4x si 8x devin 2x) si ora reala a materialului: cursorul,
+            # marcajele si legaturile se calculeaza din ele, nu din viteza ceruta
+            return jsonify({"stream": name, "viteza": {"05": 0.5}.get(speed) or int(speed or 1),
+                            "harta": [[m, record.secunda_zilei(e, _ts(start))] for m, e in
+                                      record.harta_redare(ch, _ts(start), _ts(end) if end else None)]})
         if not hist:
             return jsonify({"error": t("nu există înregistrări la acel moment")}), 404
         cam = hist  # istoricul dinainte de migrare: il luam de pe NVR
@@ -380,7 +385,7 @@ def api_play():
         rtsp = hik_rtsp(cam)  # live HD mereu direct de pe camera
     register_stream(name, go2rtc_src(rtsp, transcode=True, audio=has_mic, height=height,
                                      cam_id=ch))
-    return jsonify({"stream": name})
+    return jsonify({"stream": name, "viteza": 1})
 
 
 @bp.route("/api/export/report")
@@ -423,11 +428,24 @@ def _job_raport(job):
     # tabelul `segmente` din PostgreSQL) si verificarea lor acum — dovedeste ca materialul brut e neatins
     import lant
     surse = []
+    in_clip = {s["nume"]: s for s in verificare_export.analiza(ch, t0, t1)["segmente"]}
     for sg in lant.lista(ch, since=t0, until=t1):
         v = lant.verifica(ch, sg["nume"])
-        surse.append({"segment": sg["nume"], "octeti": sg["octeti"], "sha256_la_inchidere": sg["sha256"],
-                      "calculat_la": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(sg["calculat"])),
-                      "neatins_acum": v.get("ok")})
+        sursa_seg = {"segment": sg["nume"], "octeti": sg["octeti"],
+                     "sha256_la_inchidere": sg["sha256_orig"] or sg["sha256"],
+                     "calculat_la": lt(sg["calculat"]), "recodat": bool(sg["recodat"]),
+                     "neatins_acum": v.get("ok")}
+        loc = in_clip.get(sg["nume"])
+        if loc:                         # ce parte din clip vine din segmentul asta
+            sursa_seg.update(de_la=lt(loc["de_la"]), pana_la=lt(loc["pana_la"]),
+                             secunda_in_clip=loc["secunda_in_clip"])
+        if sg["recodat"]:
+            # materialul de pe disc e o copie recomprimata: originalul nu mai exista
+            sursa_seg.update(recodat_la=lt(sg["recodat"]), sha256_copie_recodata=sg["sha256"])
+        surse.append(sursa_seg)
+    cu_amprenta = {s["segment"] for s in surse}
+    fara_amprenta = [fn for ts, _, fn in record._files(ch)
+                     if ts + record.SEGMENT > t0 and ts < t1 and fn not in cu_amprenta]
     raport = {
         "sistem": C.NUME,
         "camera": {"id": ch, "nume": cam.get("name"), "model": cam.get("model")},
@@ -438,9 +456,10 @@ def _job_raport(job):
                    "sha256": h.hexdigest(), "sursa_hash": sursa},
         "goluri_inregistrare": goluri,
         "segmente_sursa": surse,
+        "segmente_fara_amprenta": fara_amprenta,
         "generat": time.strftime("%Y-%m-%d %H:%M:%S"),
         "generat_de": job.creat_de,
-        "nota": t("Hash-ul SHA-256 dovedește că fișierul MP4 nu a fost modificat după export. Verificare: sha256sum <fișier>. `segmente_sursa` sunt fișierele brute din care s-a tăiat clipul, cu amprenta calculată de serviciul de înregistrare la închiderea fiecăruia și re-verificată la generarea fișei. `goluri_inregistrare` sunt intervalele fără material: clipul le sare (timpul din clip NU e continuu acolo)."),
+        "nota": t("Hash-ul SHA-256 dovedește că fișierul MP4 nu a fost modificat după export. Verificare: sha256sum <fișier>. `segmente_sursa` sunt fișierele brute din care s-a tăiat clipul, cu amprenta calculată de serviciul de înregistrare la închiderea fiecăruia și re-verificată la generarea fișei. `recodat` = segmentul a fost recomprimat după închidere: `sha256_la_inchidere` e amprenta originalului, `sha256_copie_recodata` a copiei existente. `segmente_fara_amprenta` nu au amprentă la închidere. `goluri_inregistrare` sunt intervalele fără material: clipul le sare (timpul din clip NU e continuu acolo)."),
     }
     audit.log("raport probatoriu", f"cam{ch} {start}-{end}",
               {"sha256": h.hexdigest()[:16]}, job.creat_de)
@@ -449,6 +468,19 @@ def _job_raport(job):
         json.dump(raport, f, indent=2, ensure_ascii=False)
     job.fisier(out, f"raport_cam{ch}_{start}.json", "application/json")
     return {"sha256": h.hexdigest(), "octeti": octeti}
+
+
+@bp.route("/api/export/verificare")
+def api_export_verificare():
+    """?channel=&start=&end= -> ce ar iesi din export: goluri, bucati continue, protectie si starea
+    fiecarui segment-sursa. Nu randeaza nimic si nu recalculeaza amprente."""
+    ch = int(request.args["channel"])
+    t0, t1 = _ts(request.args["start"]), _ts(request.args["end"])
+    if not 0 < t1 - t0 <= 1800:
+        return jsonify({"error": t("interval invalid (între 1 sec și 30 min)")}), 400
+    r = verificare_export.analiza(ch, t0, t1)
+    r["pe_nvr"] = not r["segmente"] and bool(nvr_history_cam(ch))
+    return jsonify(r)
 
 
 @bp.route("/api/export")

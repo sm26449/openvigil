@@ -22,6 +22,25 @@ corecturile din 2.0.16 le-au rezolvat — ca să rămână rezolvate la fiecare 
 | L2 | Enter pe un control din dală **nu** deschide HD (doar dala însăși, cu focus) |
 | T1 | „Contul meu" e buton real, focusabil de la tastatură |
 | C4 | lista de camere la 390px nu depășește ecranul |
+| P0 | aplicația instalabilă: manifest, meta iOS, pictograme, blocul de instalare |
+| M0 | telefon, 390 px: fără depășire, uneltele redării pliate, sub-taburile din Setări |
+| HD, FL | HD pe telefon: glisare între camere, ieșire; un singur flux după „Calitate” |
+| OV | ferestrele pe tot ecranul: conținut derulabil, „Închide” la îndemână |
+| BF | selecțiile multiple devin bife |
+| GR | incidentele repetate devin un grup; butonul spune câte atinge și se poate anula |
+| TE | triajul la eroare: „indisponibil”, nu „Liniște”; alarma doar la critice noi |
+| RD | redarea: camera nouă golește contextul, eroarea nu e „Nicio probă”, viteza reală e spusă |
+| VX | exportul: direct când materialul e complet; cu goluri arată ce lipsește și dă bucățile continue |
+| SR | simularea retenției; salvarea întreabă doar când ar șterge ceva în plus |
+| IN | mai multe camere pe un ceas comun: benzi, goluri pe dală, așteptare, Înapoi la fișă |
+| CS | cadrele pe secundă la urmărire: cerute, obținute, salvare picată |
+| TU | raportul de tură din „Cât ai lipsit”: legături, părți necitite, contul de vizualizare |
+| EX | istoricul alertei în fișă: motive, canale, eroare; cerut doar la deschidere |
+| LV | Live nu reconstruiește grila la filtrare; harta fără plan; selectorul de subfile |
+| UG | rezumatul „Cât ai lipsit” și glisarea în triaj |
+| NV, W | legăturile pe roluri, Înapoi, „Următorul” din fișă; criticul din afara paginii |
+| PR, BC | raportul de precizie; bancul de probă |
+| AX | axe-core (WCAG 2.1 AA) pe ecranele principale: desktop, telefon, culcat |
 | PI | aplicația instalată pe telefon (`display-mode: standalone` + marginile sigure ale unui iPhone emulate prin CDP), în picioare și culcat: niciun control sub notch, bara de stare sau bara „home”, pe ecrane, foaia „Mai mult”, HD și un modal pe tot ecranul |
 
 ```bash

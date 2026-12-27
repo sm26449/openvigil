@@ -19,6 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FINETUNE = os.path.join(ROOT, "data", "finetune")
 VERIFICATE = os.path.join(FINETUNE, "verificate.json")
 SPLITS = ("train", "val")
+PROBA = os.path.join(FINETUNE, "proba.json")     # setul de proba (scripts/set_proba.py): masoara, nu antreneaza
 _FN = re.compile(r"^[A-Za-z0-9._-]+\.jpg$")
 _lock = threading.Lock()
 
@@ -47,13 +48,25 @@ def verificate():
     return store.load_json(VERIFICATE, {}) or {}
 
 
+def proba():
+    """Cadrele setului de proba, in ordinea lor trasa la sorti."""
+    d = store.load_json(PROBA, {}) or {}
+    return sorted(d, key=lambda fn: d[fn].get("nr", 0))
+
+
+def _proba_stare(ver):
+    """Cat s-a facut din setul de proba: editorul se deschide pe el cat mai sunt cadre de confirmat."""
+    toate = proba()
+    return {"total": len(toate), "facute": sum(fn in ver for fn in toate)}
+
+
 def _cai(split, fn):
     if not _FN.match(fn or ""):
         raise ValueError(t("cadru invalid"))
     if split == "nesigure":          # cadru brut din data/dataset, etichete din coada
         import nesigure
         return os.path.join(nesigure.DATASET_DIR, fn), None
-    if split not in SPLITS:
+    if split not in SPLITS + ("proba",):
         raise ValueError(t("cadru invalid"))
     img = os.path.join(FINETUNE, "images", split, fn)
     lbl = os.path.join(FINETUNE, "labels", split, fn[:-4] + ".txt")
@@ -93,7 +106,17 @@ def lista(split=None, doar_neverificate=False, cam=None, offset=0, limit=60):
                 if not cam or fn.startswith(f"cam{cam}-")]
         rows.sort(key=lambda r: (-r["scor"], r["fn"]), reverse=False)
         return {"cadre": rows[offset:offset + limit], "total": len(rows), "verificate": len(ver),
-                "clase": clase(), "nesigure": len(q)}
+                "clase": clase(), "nesigure": len(q), "proba": _proba_stare(ver)}
+    if split == "proba":
+        rows = [{"fn": fn, "split": "proba", "verificat": fn in ver,
+                 "n": len(citeste_boxes(_cai("proba", fn)[1])) if fn in ver else -1}     # cat a propus modelul nu se spune
+                for fn in proba() if not cam or fn.startswith(f"cam{cam}-")]
+        facute = sum(r["verificat"] for r in rows)
+        if doar_neverificate:
+            rows = [r for r in rows if not r["verificat"]]
+        import nesigure
+        return {"cadre": rows[offset:offset + limit], "total": len(rows), "verificate": facute,
+                "clase": clase(), "nesigure": len(nesigure.incarca()), "proba": _proba_stare(ver)}
     rows = []
     for sp in ([split] if split in SPLITS else SPLITS):
         d = os.path.join(FINETUNE, "images", sp)
@@ -120,7 +143,7 @@ def lista(split=None, doar_neverificate=False, cam=None, offset=0, limit=60):
             r["n"] = len(citeste_boxes(os.path.join(FINETUNE, "labels", r["split"], r["fn"][:-4] + ".txt")))
     import nesigure
     return {"cadre": rows, "total": total, "verificate": len(ver), "clase": clase(),
-            "nesigure": len(nesigure.incarca())}
+            "nesigure": len(nesigure.incarca()), "proba": _proba_stare(ver)}
 
 
 def cadru(split, fn):

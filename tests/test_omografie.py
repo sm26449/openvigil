@@ -54,6 +54,19 @@ def test_date_proaste(rau):
         omografie.calculeaza(rau)
 
 
+def test_camera_care_vede_orizontul_se_calibreaza():
+    # w = 2y - 0.8: linia orizontului trece prin cadru la y = 0.4, deci coltul (0, 0) e cer
+    h = np.array([[0.25, 0.2, 0.0], [0.0, 0.4, 0.05], [0.0, 2.0, -0.8]])
+    pp = []
+    for x, y in ((0.1, 0.7), (0.9, 0.7), (0.95, 0.98), (0.05, 0.98), (0.5, 0.85)):
+        v = h @ [x, y, 1]
+        pp.append([x, y, v[0] / v[2], v[1] / v[2]])
+    c = omografie.calculeaza(pp)
+    assert c["eroare"] < 1e-3
+    assert omografie.proiecteaza(c["h"], 0.5, 0.2) is None          # cerul nu ajunge pe plan
+    assert omografie.proiecteaza(c["h"], 0.5, 0.9) is not None
+
+
 def test_orizontul_nu_se_proiecteaza():
     # un punct cu w <= 0 (dincolo de orizont) -> None
     h = [1, 0, 0, 0, 1, 0, 0, -2, 1]

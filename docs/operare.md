@@ -96,7 +96,13 @@ criptarea lui, dacă `DATA_DIR` e criptat pe gazdă.
   Scriptul verifică toată copia (fiecare bucată, ordinea, finalul, SHA-256 din manifest), o
   despachetează în `data/.refacere-<ora>`, creează schema bazei, încarcă tabelele într-o singură
   tranzacție și compară rândurile cu manifestul **înainte** de commit, apoi mută fișierele la loc.
-  O eroare înainte de mutare lasă `data/` și baza neatinse. La sfârșit listează rândurile pe tabel.
+  O eroare înainte de commit lasă `data/` și baza neatinse. **După commit** urmează mutarea
+  fișierelor: dacă pică aici (disc plin, drepturi), baza e deja refăcută, iar fișierele sunt doar
+  parțial la loc. Mesajul spune directorul `data/.refacere-<ora>` în care a rămas restul. Reluarea:
+  (1) lasă `web`, `ai` și `record` oprite; (2) rezolvă cauza din mesaj; (3) rulează din nou
+  aceeași comandă, cu aceeași copie: încărcarea bazei și mutarea sunt repetabile, iar directorul vechi
+  se șterge singur la început; (4) pornește serviciile abia după „fișiere puse la loc”. Fă o refacere
+  de probă de câteva ori pe an, pe alt `DATA_DIR` și altă bază, nu peste instalarea vie. La sfârșit listează rândurile pe tabel.
   Copiile în formatul vechi (dinainte de 2.2.1) cer ~2,5 × mărimea lor în memorie; dacă nu încap sub
   plafonul lui `web`, scriptul spune, iar comanda se rulează cu `WEB_MEM=0 docker compose run …`.
   Formatul copiei (pentru o refacere fără aplicație): `OVBK2\n`, 16 octeți id, apoi pe fiecare
@@ -142,6 +148,44 @@ Secretele instalației nu sunt în `.env`, ci în `DATA_DIR`: parolele camerelor
 `go2rtc.yaml`), conturile (`users.json`), Telegram, jetonul API și cel al nvr-ai
 (`settings.json`, `ai_token`), cheia copiilor (`backup_key`), cheile push. Pornirea:
 `sudo ./install.sh` (ia `.env`-ul existent), apoi verifici `/healthz` și că apar segmente noi.
+
+## Sănătatea hardware-ului (memorie, temperaturi, discuri)
+
+Centrul de sănătate (cardul „Hardware”) și alertele `nvr_gazda` citesc direct din container erorile
+de memorie ECC, memoria scoasă din uz de nucleu și temperaturile (procesor, NVMe, placă video).
+Starea SMART a discurilor cere root pe gazdă: un timer o scrie o dată pe oră în `DATA_DIR`:
+
+```bash
+sudo apt install smartmontools
+sudo cp scripts/gazda_smart.py /usr/local/sbin/openvigil-smart
+# unitate oneshot + timer orar (exemplu):
+#   ExecStart=/usr/bin/python3 /usr/local/sbin/openvigil-smart <DATA_DIR>/gazda_smart.json --uid <PUID>
+```
+
+Scriptul găsește și discurile din spatele unui controler RAID (`/dev/sgN`), sare volumele logice și
+scrie, pe disc, testul de sănătate, sectoarele realocate / în așteptare / necorectabile și
+temperatura. Fără el, cardul nu are rândul SMART, iar restul merge.
+
+## Metrici în timp (Prometheus + Grafana)
+
+`GET /metrics` dă, în formatul Prometheus, starea camerelor (online, înregistrează, vârsta ultimului
+segment), a urmăririi (tura, cititoare lente / fără cadre), a modelelor AI (apeluri, latență), memoria
+plăcii video, hardware-ul gazdei (procesor, memorie, disc, ECC, temperaturi, SMART) și copia de
+siguranță. E oprit (404) până generezi un jeton în Setări → Integrări → „Metrici pentru Prometheus”;
+jetonul permite doar citirea metricilor.
+
+```yaml
+# prometheus.yml
+  - job_name: openvigil
+    scrape_interval: 30s
+    authorization:
+      credentials: <jetonul din Setări>
+    static_configs:
+      - targets: ['<gazda>:8079']
+```
+
+O strângere durează sub o secundă; 30 s e un interval potrivit. Panoul Grafana gata făcut e în
+`docs/grafana/openvigil.json` (Import → alege sursa Prometheus).
 
 ## Porturi și acces
 

@@ -33,7 +33,7 @@ NIVELURI = ("critic", "atentie")
 TTL_EVENIMENT = 600        # un incident vechi de 10 min nu mai merita livrat
 TIP_RO = {"detectie": "Detecție", "persoana": "Persoană", "persoana_necunoscuta": "Față necunoscută",
           "fata_falsa": "Față FALSĂ (spoofing)", "descriere": "Semnalmente", "obiect": "Obiect urmarit",
-          "numar": "Număr", "alarma_camera": "Alarmă de la cameră", "zgomot": "Zgomot", "sirena": "Sirenă",
+          "numar": "Număr", "alarma_camera": "Alarmă de la cameră", "zgomot": "Zgomot", "sunet": "Sunet recunoscut", "foc": "Foc sau fum", "sirena": "Sirenă",
           "regula": "Regula", "camera_offline": "Camera cazuta", "camera_online": "Camera revenita",
           "gol_inregistrare": "Gol în înregistrare", "intrus": "INTRUS confirmat",
           "trecere": "Trecere linie", "intrare_zona": "Intrare în zonă",
@@ -245,7 +245,7 @@ def _nume_cam(cam_id):
     return f"cam {cam_id}"
 
 
-def trimite(payload, user=None, sev=None, cam_id=None, ttl=TTL_EVENIMENT, sync=False):
+def trimite(payload, user=None, sev=None, cam_id=None, ttl=TTL_EVENIMENT, sync=False, eid=None):
     """Livreaza un mesaj abonatilor potriviti: ai unui utilizator (user=) sau tuturor celor
     cu nivelul <= sev si cu acces la camera. Intoarce cate trimiteri s-au incercat."""
     tinte = []
@@ -257,12 +257,14 @@ def trimite(payload, user=None, sev=None, cam_id=None, ttl=TTL_EVENIMENT, sync=F
         if cam_id is not None and not _vizibil(u, cam_id):
             continue
         tinte.append((rid, ep, p256dh, auth))
+    import explicatie
     if not tinte:
+        explicatie.noteaza(eid, "canal", "push", "oprit", "fara_abonati")
         return 0
 
     def work():
-        for rid, ep, p256dh, auth in tinte:
-            _trimite_unul(rid, ep, p256dh, auth, payload, ttl)
+        n = sum(1 for rid, ep, p256dh, auth in tinte if _trimite_unul(rid, ep, p256dh, auth, payload, ttl))
+        explicatie.noteaza(eid, "canal", "push", "plecat" if n else "esuat", n=n, din=len(tinte))
     if sync:
         work()
     else:
@@ -292,7 +294,7 @@ def eveniment(e, sync=False):
                "sev": sev, "t": ts, "act": t("Vezi")}
     if cam is not None:
         payload["img"] = f"/api/thumb/{cam}"   # miniatura recenta a camerei (go2rtc)
-    return trimite(payload, sev=sev, cam_id=cam, sync=sync)
+    return trimite(payload, sev=sev, cam_id=cam, sync=sync, eid=e.get("id"))
 
 
 def test(user):

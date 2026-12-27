@@ -126,7 +126,8 @@ function qRender() {
       <span class="q-main"><span class="q-titlu">${r.titlu}</span><span class="hint">${names[r.cam] || 'cam ' + r.cam} · ${r.t}</span>${r.confirmed ? html`<span class="hint">${t('Confirmat pentru această descriere')}</span>` : ''}${r.weak ? html`<span class="hint">${t('Potrivire slabă — verifică imaginile.')}</span>` : ''}</span>
     </button>`, '');
   for (const b of $('#cauta-grid').querySelectorAll('.q-item')) {
-    b.onclick = () => { const r = items[+b.dataset.i]; $('#cauta').close(); openFisa({ cam: r.cam, t: r.t, tip: r.tip, sev: r.sev, id: r.id, det: r.det, poza: r.poza, cine: r.cine }); };
+    b.onclick = () => { const r = items[+b.dataset.i]; $('#cauta').close(); openFisa({ cam: r.cam, t: r.t, tip: r.tip, sev: r.sev, id: r.id, det: r.det, poza: r.poza, cine: r.cine,
+      inapoi: () => { if (!$('#cauta').open) $('#cauta').showModal(); } }); };
   }
 }
 

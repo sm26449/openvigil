@@ -652,6 +652,32 @@ async function scenUG(browser) {
   } finally { await app.close(); }
 }
 
+// ---- TU: raportul de tura din „Cât ai lipsit” ----
+async function scenTU(browser) {
+  console.log('\n== TU. Raportul de tura: fiecare numar deschide locul lui; viewer-ul il vede fara actiuni ==');
+  const rez = { de_la: '2026-12-20 01:00:00', de_la_sec: 1797721200, ore: 7.5, incidente: 0, critice: 0, netratate: 0, grupuri_total: 0, grupuri: [], persoane: [], vehicule: [], camere_cazute: [],
+    tura: { goluri: [{ cam: 1, n: 1, sec: 900, primul: '2026-12-20 02:00:10' }], fara_analiza: [{ cam: null, sec: 4000, primul: '2026-12-20 03:00:00' }], tarzii: 3, copie: { la: '2026-12-18 03:30:00', ok: false } } };
+  for (const rol of ['admin', 'viewer']) {
+    const r = JSON.parse(JSON.stringify(rez)); if (rol === 'viewer') { delete r.tura.copie; r.tura.goluri = null; }
+    const app = await openApp(browser, { viewport: { width: 390, height: 844 }, mobile: true,
+      init: () => { try { for (const u of ['admin', 'viewer', 'test', '']) localStorage.setItem('ov.vazutLa.' + u, String(Math.round(Date.now() / 1000) - 5 * 3600)); } catch (e) {} },
+      api: { '/api/me': { user: 'admin', role: rol, csrf: 'test-csrf', totp: false, versiune: 'test' }, '/api/rezumat/absenta': r, '/api/journal': { events: [{ id: 'a', t: '2026-12-20 02:00:00', tip: 'detectie', cam: 1, sev: 'info', eticheta: 'person', intarziere_s: 900 }], episodes: [], types: ['detectie'] } } });
+    const { page, calls } = app;
+    try {
+      await page.waitForSelector('#absenta:not(.hidden) .abs-tura', { timeout: 6000 });
+      const a = await page.evaluate(() => ({ txt: document.querySelector('.abs-tura').textContent, pb: document.querySelector('.abs-tura a[href^="#pb/"]')?.getAttribute('href'),
+        set: !!document.querySelector('.abs-tura a[href="#set/unelte"]'), tot: !!document.querySelector('.abs-tot'), lat: document.documentElement.scrollWidth <= innerWidth + 1 }));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'tu-' + rol + '.png' });
+      if (rol === 'admin') (a.pb === '#pb/1/2026-12-20/7200' && a.set && a.tot && /toate camerele \(1 h 7 min\)/.test(a.txt) && /prea veche/.test(a.txt) && a.lat) ? ok('admin: goluri, analiza, copie, cu legaturi') : bad('TU admin', JSON.stringify(a));
+      else (!a.set && !a.tot && /Nu s-au putut citi: golurile/.test(a.txt) && a.lat) ? ok('viewer: fara copie si fara triaj; partea necitita e spusa') : bad('TU viewer', JSON.stringify(a));
+      calls.length = 0;
+      await page.click('.abs-tarzii');
+      await page.waitForFunction(() => /15min întârziere/.test(document.querySelector('#ev-list').textContent), null, { timeout: 4000 });
+      ok(`${rol}: numarul deschide jurnalul filtrat, cu intarzierea fiecarui eveniment`);
+    } finally { await app.close(); }
+  }
+}
+
 // ---- FL: un singur flux vizibil in HD, ales din „Calitate” ----
 async function scenFL(browser) {
   console.log('\n== FL. HD cu un singur strat: Flux mic / HD 720p ==');
@@ -697,13 +723,581 @@ async function scenGR(browser) {
     m.ids === 'ep0,ep1,ep2,ep3' ? ok('grupul are toate cele 4 id-uri') : bad('GR', 'ids=' + m.ids);
     m.poza ? ok('grupul arata miniatura cadrului') : bad('GR', 'fara miniatura');
     /5 de tratat/.test(m.info) ? ok(`numarul de tratat vine din counts: „${m.info}”`) : bad('GR', 'info=' + m.info);
+    const txt = await page.textContent('#inc-list .inc-grup .inc-grup-ok');
+    /\(4\)/.test(txt) ? ok(`butonul grupului spune cate atinge: „${txt.trim()}”`) : bad('GR', 'buton: ' + txt);
     await page.click('#inc-list .inc-grup .inc-grup-ok');
+    await page.waitForSelector('#inc-anulare.show button', { timeout: 4000 })
+      .then(() => ok('dupa „confirmă toate” apare „Anulează”')).catch(() => bad('GR', 'fara anulare pentru grup'));
     const c = await waitForCall(calls, '/api/incidents/stare-bloc', 'POST');
     (c && c.body && c.body.stare === 'confirmat' && c.body.ids.length === 4) ? ok('„confirmă toate” trimite cele 4 id-uri intr-o cerere') : bad('GR', 'cerere: ' + JSON.stringify(c && c.body));
     await page.waitForSelector('#inc-list .inc-grup', { timeout: 6000 });
     await page.click('#inc-list .inc-grup .inc-grup-arata');
     const n = await page.evaluate(() => document.querySelectorAll('#inc-list .inc-grup-desfasurat .inc-card').length);
     n === 4 ? ok('„Arată toate” desface grupul in 4 carduri') : bad('GR', `desfasurat: ${n}`);
+  } finally { await app.close(); }
+}
+
+// ---- RD: redarea tine camera, ziua, playerul si listele ca o singura stare (audit 2026-12-25 V1–V3) ----
+async function scenRD(browser) {
+  console.log('\n== RD. Redare: camera noua goleste contextul; eroarea nu e „Nicio probă”; ora vine din harta ==');
+  let probe = 'ok', inreg = 'ok';
+  const app = await openApp(browser, { api: {
+    '/api/recordings': ({ url }) => (inreg !== 'ok' ? err500() : { segments: [{ start: url.searchParams.get('start').slice(0, 10) + 'T10:00:00Z',
+      end: url.searchParams.get('start').slice(0, 10) + 'T11:00:00Z', type: 'continuous' }] }),
+    '/api/probe': () => (probe === 'ok' ? { probe: [{ id: 1, cam: 1, start: 0, end: 1, motiv: 'P', nume: 'P' }] } : err500()),
+    '/api/marcaje': { marcaje: [] }, '/api/alarms': { _json: [] },
+    '/api/play': { stream: 'pb1', viteza: 2, harta: [[0, 36000], [10, 39600]] } } });
+  const { page, calls } = app;
+  try {
+    await page.evaluate(() => { location.hash = '#pb/1'; });
+    await page.waitForFunction(() => !document.querySelector('#pb-play').disabled, null, { timeout: 6000 });
+    const b0 = await page.textContent('#pb-play');
+    /Redă/.test(b0) ? ok(`inainte de primul cadru butonul e „${b0.trim()}”, nu „Pauză”`) : bad('RD', 'buton: ' + b0);
+    await page.click('#pb-play');
+    await page.waitForSelector('#player .pb-dala', { timeout: 6000 });
+    calls.some((c) => c.path === '/api/play') ? ok('butonul porneste primul interval') : bad('RD', 'fara /api/play');
+    const info = await page.textContent('#pb-info');
+    /2x/.test(info) ? ok('viteza reala diferita de cea ceruta e spusa') : bad('RD', 'info=' + info);
+    probe = 'rau'; inreg = 'rau';
+    await page.selectOption('#pb-cam', '2');
+    await page.waitForSelector('#pb-retry', { timeout: 6000 });
+    const m = await page.evaluate(() => ({ dale: document.querySelectorAll('#player .pb-dala').length, hash: location.hash,
+      probe: document.querySelector('#pb-probe').textContent, play: document.querySelector('#pb-play').disabled }));
+    (m.dale === 0 && m.hash.startsWith('#pb/2/') && !m.probe.trim() && m.play)
+      ? ok('camera noua + eroare: player gol, adresa noua, nicio proba a camerei vechi, redarea blocata') : bad('RD', JSON.stringify(m));
+    inreg = 'ok';
+    await page.click('#pb-retry');
+    await page.waitForSelector('#pb-probe .pb-err', { timeout: 6000 });
+    const p = await page.textContent('#pb-probe');
+    (!/Nicio probă/.test(p) && /nu s-au putut/.test(p)) ? ok('probe: eroarea e spusa ca eroare, cu Reîncearcă') : bad('RD', 'probe=' + p);
+  } finally { await app.close(); }
+}
+
+// ---- IN: mai multe camere pe un ceas comun, benzi de acoperire, drumul inapoi ----
+async function scenIN(browser) {
+  console.log('\n== IN. Investigatie: benzi pe camera, golul spus pe dala, ceas comun, Inapoi la fisa ==');
+  const zi = '2026-01-01', T = (h) => `${zi}T${h}Z`;
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const seg = { 1: [{ start: T('10:00:00'), end: T('10:05:00') }, { start: T('10:15:00'), end: T('11:00:00') }], 2: [{ start: T('10:10:00'), end: T('10:40:00') }] };
+    let rau2 = false, lent = 0; const jucate = [];
+    const app = await openApp(browser, { ...opt, api: { '/api/marcaje': { marcaje: [] }, '/api/alarms': { _json: [] }, '/api/probe': { probe: [] },
+      '/api/recordings': async ({ url }) => { if (lent) await new Promise((r) => setTimeout(r, lent)); const c = url.searchParams.get('channel'); return rau2 && c === '2' ? err500() : { segments: seg[c] }; },
+      '/api/play': ({ url }) => { const c = url.searchParams.get('channel'), s = url.searchParams.get('start').slice(9, 15); jucate.push(c + '@' + s);
+        const sec = +s.slice(0, 2) * 3600 + +s.slice(2, 4) * 60 + +s.slice(4); return { stream: 'x' + c, viteza: 1, harta: c === '1' && sec < 36300 ? [[0, sec], [36300 - sec, 36900]] : [[0, sec]] }; } } });
+    const { page } = app;
+    // fara video adevarat: fiecare dala primeste un <video> caruia ii punem noi timpul
+    const joaca = (cam, ct) => page.evaluate(([c, x]) => { const d = [...document.querySelectorAll('#player .pb-dala:not(.vechi)')].find((e) => e._ch === c && !e.dataset.gol); if (!d) return false;
+      let v = d._proba; if (!v || !d.contains(v)) { d.querySelector('video-stream')?.remove(); v = d._proba = document.createElement('video'); v._t = 0; v._p = 0;
+        Object.defineProperty(v, 'videoWidth', { get: () => 640 }); Object.defineProperty(v, 'currentTime', { get: () => v._t, set: (y) => { v._t = y; } });
+        v.play = () => { v._p = 0; return Promise.resolve(); }; v.pause = () => { v._p = 1; }; d.append(v); }
+      v._t = x; return true; }, [cam, ct]);
+    const stare = () => page.evaluate(() => ({ pos: document.querySelector('#pb-pos').textContent, dale: [...document.querySelectorAll('#player .pb-dala:not(.vechi)')].map((d) => (d.dataset.gol ? 'gol:' : 'viu:') + d.textContent + (d._proba && d._proba._p ? '|pauza' : '')), info: document.querySelector('#pb-info').textContent }));
+    try {
+      await page.waitForSelector('#grid .tile', { state: 'attached' });
+      await page.evaluate((z) => { location.hash = `#pb/1/${z}/36060/2`; }, zi);
+      await page.waitForSelector('#pb-benzi .pb-banda:nth-child(2) i', { timeout: 6000, state: 'attached' });
+      await page.waitForSelector('#player .pb-dala[data-gol]', { timeout: 6000 });
+      let s = await stare();
+      const b = await page.evaluate(() => { const tl = document.querySelector('#timeline').getBoundingClientRect(), x = document.querySelector('#pb-benzi').getBoundingClientRect();
+        return { al: Math.abs(tl.left - x.left) < 2 && Math.abs(tl.width - x.width) < 2, et: [...document.querySelectorAll('.pb-banda')].map((e) => e.getAttribute('aria-label')), lat: document.documentElement.scrollWidth <= innerWidth + 1, hash: location.hash }; });
+      (b.al && b.lat && /intervale: 2/.test(b.et[0]) && /intervale: 1/.test(b.et[1]) && /\/2$/.test(b.hash)) ? ok(`${nume}: cate o banda pe camera, aliniata cu bara; camerele sunt in adresa`) : bad('IN ' + nume, JSON.stringify(b));
+      (jucate.join() === '1@100100' && /^gol:.*10:10:00/.test(s.dale[1])) ? ok(`${nume}: camera fara material nu porneste flux si spune pana cand`) : bad('IN ' + nume, JSON.stringify({ jucate, s }));
+      await page.waitForTimeout(600);
+      await joaca(1, 100); await page.waitForTimeout(700);
+      s = await stare(); s.pos === '10:02:40' ? ok(`${nume}: ceasul comun urmeaza camera care reda`) : bad('IN ' + nume, JSON.stringify(s));
+      // camera 1 intra in golul ei: ceasul sare la primul material al altcuiva (10:10), nu la 10:15
+      await joaca(1, 241); 
+      await page.waitForFunction(() => [...document.querySelectorAll('#player .pb-dala:not(.vechi)')].length === 2, null, { timeout: 5000 });
+      await page.waitForTimeout(1500);
+      s = await stare();
+      const dupa = jucate.slice(1);
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'in-' + nume + '.png' });
+      (/^gol:.*10:15:00/.test(s.dale[0]) && dupa.includes('2@101000')) ? ok(`${nume}: la golul camerei principale continua cealalta, de la primul ei material`) : bad('IN ' + nume, JSON.stringify({ jucate, s }));
+      await page.waitForTimeout(500); await joaca(2, 300);
+      for (let i = 0; i < 30 && !jucate.slice(1).some((x) => x.startsWith('1@1015')); i++) await page.waitForTimeout(100);
+      jucate.some((x) => x.startsWith('1@1015')) ? ok(`${nume}: camera revine singura cand ceasul ajunge la materialul ei`) : bad('IN ' + nume, jucate.join());
+      await page.waitForTimeout(900); await joaca(2, 300); await joaca(1, 4); await page.waitForTimeout(700);
+      s = await stare(); /pauza/.test(s.dale[0]) && s.pos === '10:15:00' ? ok(`${nume}: camera luata inainte o asteapta pe cealalta`) : bad('IN ' + nume, JSON.stringify(s));
+      rau2 = true;
+      await page.evaluate(() => { location.hash = '#pb/1/2026-01-02/36060/2'; });
+      await page.waitForFunction(() => /nu s-a putut citi/.test(document.querySelector('#pb-benzi').textContent), null, { timeout: 5000 });
+      ok(`${nume}: acoperirea necitita e spusa, nu aratata ca gol`);
+      // fisa -> redare -> Inapoi
+      await page.evaluate(() => { location.hash = '#live'; }); await page.waitForTimeout(300);
+      await page.evaluate(() => { const x = document.createElement('button'); x.dataset.fisa = JSON.stringify({ id: 'e1', cam: 1, t: '2026-01-01 10:01:00', tip: 'intrus', sev: 'critic' }); document.body.append(x); x.click(); x.remove(); });
+      await page.click('#fisa-play'); await page.waitForSelector('#pb-retur:not(.hidden)', { timeout: 4000 });
+      await page.click('#pb-retur'); await page.waitForSelector('dialog#fisa[open]', { timeout: 4000 });
+      (await page.evaluate(() => location.hash === '#live' && document.querySelector('#pb').classList.contains('hidden'))) ? ok(`${nume}: Inapoi redeschide fisa pe ecranul de unde a plecat`) : bad('IN ' + nume, 'inapoi');
+      lent = 1500; const inainte = jucate.length;
+      await page.click('#fisa-play'); await page.waitForSelector('#pb-retur:not(.hidden)', { timeout: 4000 });
+      await page.waitForTimeout(200); await page.click('#pb-retur');
+      await page.waitForSelector('dialog#fisa[open]', { timeout: 6000 }); await page.waitForTimeout(1200);
+      (await page.evaluate(() => location.hash === '#live' && document.querySelector('#pb').classList.contains('hidden')) && jucate.length === inainte)
+        ? ok(`${nume}: Inapoi cat inca se incarca: redarea veche nu mai porneste si nu rescrie adresa`) : bad('IN ' + nume, await page.evaluate(() => location.hash) + ' ' + jucate.slice(inainte));
+    } finally { await app.close(); }
+  }
+}
+
+// ---- CS: cadrele pe secunda la urmarire, din fisa camerei ----
+async function scenCS(browser) {
+  console.log('\n== CS. Fisa camerei: cadre pe secunda cerute si obtinute ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    let pica = false; const trimise = [];
+    const app = await openApp(browser, { ...opt, api: { '/api/cam/1/cadre': { cerute: 2.5, obtinute: 4.1 },
+      '/api/cam/1/detect': () => (pica ? err500() : { ok: true }) } });
+    const { page } = app;
+    page.on('request', (r) => { if (r.url().endsWith('/api/cam/1/detect')) trimise.push(r.postData()); });
+    try {
+      await page.waitForSelector('#grid .tile', { state: 'attached' });
+      await page.evaluate(() => { location.hash = '#cams'; });
+      await page.locator('#cams').getByText('Poartă').first().click();
+      const camp = page.locator('#cam-panel .panel-field', { hasText: 'Cadre pe secundă' });
+      const sel = camp.locator('select');
+      await sel.waitFor({ state: 'attached', timeout: 5000 });
+      await sel.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => /4,1/.test(document.querySelector('.cadre-real')?.textContent || ''), null, { timeout: 4000 });
+      ok(`${nume}: ritmul obtinut apare langa cel cerut`);
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'cs-' + nume + '.png' });
+      await sel.selectOption('7.5'); await page.waitForTimeout(400);
+      (trimise.length === 1 && JSON.parse(trimise[0]).cadre_s === 7.5 && await sel.inputValue() === '7.5') ? ok(`${nume}: alegerea se salveaza`) : bad('CS ' + nume, JSON.stringify(trimise));
+      pica = true;
+      await sel.selectOption('2.5'); await page.waitForTimeout(400);
+      await sel.inputValue() === '7.5' ? ok(`${nume}: salvarea picata readuce valoarea de pe server`) : bad('CS ' + nume, await sel.inputValue());
+    } finally { await app.close(); }
+  }
+}
+
+// ---- TP: telefonul inscris („plecat” automat) ----
+async function scenTP(browser) {
+  console.log('\n== TP. Telefonul meu si „Plecat” automat ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const tel = [{ id: 'abc', user: 'admin', nume: '<b>Telefon</b>', ip: '192.0.2.10', stare: 'absent', lipsa_min: 7 }];
+    let lst = []; const trimise = [];
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/me/telefon': (r) => (r.method === 'POST' ? { ok: true, id: 'abc' } : { acasa: true, telefoane: lst, activ: false }),
+      '/api/prezenta': { ok: true, activ: false, minute: 15, retele: ['192.0.2.0/24'], telefoane: tel, nimeni: false } } });
+    const { page } = app;
+    page.on('dialog', (d) => d.accept());
+    page.on('request', (r) => { if (r.method() === 'POST' && /telefon|prezenta/.test(r.url())) trimise.push([new URL(r.url()).pathname, r.postData()]); });
+    try {
+      await page.waitForSelector('#grid .tile', { state: 'attached' });
+      await page.evaluate(() => document.querySelector('.me-open').click());
+      await page.locator('#tel-lista').getByText('Niciun telefon').waitFor({ timeout: 4000 });
+      lst = tel;
+      await page.locator('#tel-adauga').click();
+      await page.locator('#tel-lista .tel-rand').waitFor({ timeout: 4000 });
+      const txt = await page.locator('#tel-lista').textContent();
+      (trimise.some(([u]) => u === '/api/me/telefon') && txt.includes('<b>Telefon</b>') && txt.includes('7 min')) ? ok(`${nume}: telefonul se inscrie si apare cu starea lui`) : bad('TP ' + nume, txt + JSON.stringify(trimise));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'tp-cont-' + nume + '.png' });
+      await page.locator('#me-close').click();
+      await page.evaluate(() => { location.hash = '#set'; });
+      await page.waitForFunction(() => document.querySelector('#prez-lista .tel-rand'), null, { timeout: 6000 });
+      await page.evaluate(() => { document.querySelector('#prez-activ').checked = true; document.querySelector('#prez-salveaza').click(); });
+      await page.waitForTimeout(400);
+      const p = trimise.find(([u]) => u === '/api/prezenta');
+      (p && JSON.parse(p[1]).activ === true && JSON.parse(p[1]).minute === 15) ? ok(`${nume}: setarea se trimite`) : bad('TP set ' + nume, JSON.stringify(trimise));
+    } finally { await app.close(); }
+  }
+}
+
+// ---- LK: link de clip care expira ----
+async function scenSU(browser) {
+  console.log('\n== SU. Recunoasterea sunetelor (proba) ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const trimise = [];
+    const st = { activ: false, proba: true, prag_geam: 0.07, camere: [{ id: 1, name: 'Curte <b>', mut: false }, { id: 2, name: 'Poarta', mut: true }],
+      lista: [{ id: 'abc123', ts: 1767300000, cam: 1, fel: 'geam', proba: true, scor: 0.3 }, { id: 'def456', ts: 1767200000, cam: 1, fel: 'alarma_fum', proba: true, corect: true }],
+      stare: { intrebari: 4, esecuri: 0, ultima: 1767300000 } };
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/sunete': ({ method, body }) => {
+        if (method === 'POST') { const b = typeof body === 'string' ? JSON.parse(body) : body; trimise.push(b); if (b.prag_geam) return { error: 'refuzat' }; Object.assign(st, b); }
+        return st;
+      },
+      '/api/sunete/abc123/verdict': ({ body }) => { const b = typeof body === 'string' ? JSON.parse(body) : body; trimise.push(b); if (b.corect === null) delete st.lista[0].corect; else st.lista[0].corect = b.corect; return { ok: true }; } } });
+    const { page } = app;
+    try {
+      await page.evaluate(() => { location.hash = '#set/detectie'; });
+      await page.locator('#pane-detectie button').getByText('Recunoașterea sunetelor').click({ timeout: 6000 });
+      await page.waitForSelector('#sun-lista .sun-rand', { timeout: 4000 });
+      const c = await page.textContent('#sun-camere');
+      (c.includes('Ascultă: Curte <b>') && /Nu aud nimic: Poarta/.test(c)) ? ok(`${nume}: camera fara microfon e spusa separat`) : bad('SU ' + nume, c);
+      await page.click('#sun-activ'); await page.waitForTimeout(200);
+      (trimise[0] && trimise[0].activ === true && await page.isChecked('#sun-activ')) ? ok(`${nume}: pornirea se trimite`) : bad('SU ' + nume, JSON.stringify(trimise));
+      const v = '#sun-lista .sun-rand:first-child button[data-v="0"]';
+      await page.click(v); await page.waitForTimeout(250);
+      const ap = await page.getAttribute(v, 'aria-pressed'), bil = await page.textContent('#sun-bilant');
+      (ap === 'true' && trimise.at(-1).corect === false && /2.*1/.test(bil)) ? ok(`${nume}: verdictul se vede si intra in bilant`) : bad('SU ' + nume, JSON.stringify([ap, bil, trimise]));
+      await page.click(v); await page.waitForTimeout(250);
+      (trimise.at(-1).corect === null && await page.getAttribute(v, 'aria-pressed') === 'false') ? ok(`${nume}: verdictul se poate retrage`) : bad('SU ' + nume, JSON.stringify(trimise.at(-1)));
+      await page.selectOption('#sun-prag', '0.12'); await page.waitForTimeout(250);
+      (await page.inputValue('#sun-prag')) === '0.07' ? ok(`${nume}: o alegere refuzata revine la cea de pe server`) : bad('SU ' + nume, 'pragul a ramas');
+      const [lat, h] = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.querySelector('.sun-v button').getBoundingClientRect().height]);
+      (lat <= 0 && h >= 44) ? ok(`${nume}: incape si butoanele au 44 px`) : bad('SU ' + nume, `${lat} ${h}`);
+      if (process.env.POZE) await (await page.$('#sun-card')).screenshot({ path: process.env.POZE + 'su-' + nume + '.png' });
+    } catch (e) { bad('SU ' + nume, e.message); }
+    await app.close();
+  }
+}
+
+async function scenFO(browser) {
+  console.log('\n== FO. Foc si fum in imagine (proba) ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const trimise = [], corp = (b) => (typeof b === 'string' ? JSON.parse(b) : b);
+    const st = { activ: false, proba: true, vlm: true, prag: 0.5, instalat: true, camere: [1, 2], stare: { eroare: null },
+      lista: [{ id: 'aaaaaaaaaaaa', ts: 1767300000, cam: 1, fel: 'foc', scor: 0.8, confirmare: 'confirmata', proba: true, poza: true },
+        { id: 'bbbbbbbbbbbb', ts: 1767200000, cam: 1, fel: 'fum', scor: 0.6, confirmare: 'indisponibila', proba: true, poza: false, corect: true }] };
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/foc': ({ method, body }) => {
+        if (method === 'POST') { const b = corp(body); trimise.push(b); if (b.prag) return { error: 'refuzat' }; Object.assign(st, b); }
+        return st;
+      },
+      '/api/foc/aaaaaaaaaaaa/verdict': ({ body }) => { const b = corp(body); trimise.push(b); if (b.corect === null) delete st.lista[0].corect; else st.lista[0].corect = b.corect; return { ok: true }; } } });
+    const { page } = app;
+    try {
+      await page.evaluate(() => { location.hash = '#set/detectie'; });
+      await page.locator('#pane-detectie button').getByText('Foc și fum în imagine').click({ timeout: 6000 });
+      await page.waitForSelector('#foc-lista .sun-rand', { timeout: 4000 });
+      const l = await page.textContent('#foc-lista');
+      (/confirmat de a doua verificare/.test(l) && /nu a răspuns/.test(l) && await page.locator('#foc-lista img').count() === 1) ? ok(`${nume}: lista spune cat de verificat e fiecare`) : bad('FO ' + nume, l);
+      await page.click('#foc-activ'); await page.waitForTimeout(200);
+      (trimise[0] && trimise[0].activ === true && /2 camere/.test(await page.textContent('#foc-stare'))) ? ok(`${nume}: pornirea se trimite`) : bad('FO ' + nume, JSON.stringify(trimise));
+      const v = '#foc-lista .sun-rand:first-child button[data-v="0"]';
+      await page.click(v); await page.waitForTimeout(250);
+      (trimise.at(-1).corect === false && await page.getAttribute(v, 'aria-pressed') === 'true' && /2.*1/.test(await page.textContent('#foc-bilant'))) ? ok(`${nume}: verdictul se vede si intra in bilant`) : bad('FO ' + nume, JSON.stringify(trimise));
+      await page.selectOption('#foc-prag', '0.7'); await page.waitForTimeout(250);
+      (await page.inputValue('#foc-prag')) === '0.5' ? ok(`${nume}: o alegere refuzata revine la cea de pe server`) : bad('FO ' + nume, 'pragul a ramas');
+      const [lat, h] = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.querySelector('#foc-lista .sun-v button').getBoundingClientRect().height]);
+      (lat <= 0 && h >= 44) ? ok(`${nume}: incape si butoanele au 44 px`) : bad('FO ' + nume, `${lat} ${h}`);
+      if (process.env.POZE) await (await page.$('#foc-card')).screenshot({ path: process.env.POZE + 'fo-' + nume + '.png' });
+      for (let i = 0; i < 9; i++) st.lista.push({ id: 'c0000000000' + i, ts: 1767100000 - i, cam: 1, fel: 'foc', scor: 0.6, confirmare: 'infirmata', proba: true, poza: false, ...(i === 8 ? {} : { corect: false }) });
+      await page.selectOption('#foc-prag', '0.35'); await page.waitForTimeout(250);
+      const r0 = await page.locator('#foc-lista .sun-rand').count(), u = '#foc-lista button[data-id="c00000000008"]';
+      const [ov, bl] = await page.evaluate(() => [getComputedStyle(document.querySelector('#foc-lista')).overflowY, document.querySelector('#foc-bilant').textContent]);
+      (r0 === 6 && ov === 'visible' && await page.locator(u).count() === 2 && /Fără verdict: 1/.test(bl)) ? ok(`${nume}: ultima fara verdict se vede, fara derulare in lista`) : bad('FO ' + nume, JSON.stringify([r0, ov, bl]));
+      await page.click('#foc-lista [data-toate]');
+      (await page.locator('#foc-lista .sun-rand').count() === 11 && await page.locator('#foc-lista [data-toate]').count() === 0) ? ok(`${nume}: „Arată toate” le deschide`) : bad('FO ' + nume, 'arata toate');
+      st.instalat = false; st.activ = false;
+      await page.selectOption('#foc-prag', '0.35'); await page.waitForTimeout(250);
+      (await page.isDisabled('#foc-activ') && /nu este instalat/.test(await page.textContent('#foc-stare'))) ? ok(`${nume}: fara model nu se poate porni si spune de ce`) : bad('FO ' + nume, 'model lipsa');
+    } catch (e) { bad('FO ' + nume, e.message); }
+    await app.close();
+  }
+}
+
+async function scenPN(browser) {
+  console.log('\n== PN. Panoul camerei: ce s-a intamplat de la ultima vizita ==');
+  const acum = Math.floor(Date.now() / 1000), svg = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="36"><rect width="64" height="36" fill="%23456"/></svg>';
+  const gr = (o) => ({ fel: 'om', n: 1, de_la: acum - 300, pana_la: acum - 300, nou: true, sev: 'info', detalii: [], poza: svg, proba: false, ...o });
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const tel = nume === 'telefon', vizite = [], redari = [];
+    const verd = [], scoase = [];
+    const st = { vazut: acum - 3600, noi: 2, acum, setari: { detectie: true, zona: true, urmarire: true, cadre_s: 7.5, prag_noapte: 0.65, filtru: false, cadere: false, sirena: false, foc: true, foc_proba: true, sunete: false, sunete_proba: true, scena: true, locuri: [] },
+      intamplari: [gr({ id: 'aaa', verdict: true, corect: null, fix: true, detalii: ['<b>curier</b>'], sev: 'critic' }), gr({ fel: 'vehicul', n: 12, de_la: acum - 1800, pana_la: acum - 600 }),
+      gr({ fel: 'foc', nou: false, proba: true, de_la: acum - 90000, pana_la: acum - 90000, poza: null })] };
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/me/camera': ({ method, body }) => { if (method === 'POST') { vizite.push(typeof body === 'string' ? JSON.parse(body) : body); return { ok: true }; } return st; },
+      '/api/cam/1/verdict': ({ body }) => { verd.push(typeof body === 'string' ? JSON.parse(body) : body); st.setari.locuri = [{ id: 'l1', box: [.1, .1, .1, .1], eticheta: 'person', la: acum }]; st.intamplari[0].corect = false; return { ok: true, loc: { id: 'l1' } }; },
+      '/api/cam/1/loc-fix/l1': ({ method }) => { scoase.push(method); st.setari.locuri = []; return { ok: true }; },
+      '/api/play': ({ url }) => { redari.push(String(url || '')); return { error: 'demo' }; },
+      '/api/events': { alarms: {}, detect: { 1: { labels: ['person'], boxes_age: 1, boxes: [{ x: .1, y: .1, w: .1, h: .2, lbl: 'person', conf: .82 }, { x: .5, y: .1, w: .1, h: .2, lbl: 'car', conf: .41, filtru: 'noapte' }] } }, stationare: { 1: [{ lbl: 'car', box: [.2, .2, .1, .1], minute: 190 }] } } } });
+    const { page } = app;
+    try {
+      await page.evaluate(() => document.querySelector('#grid .tile').click());
+      await page.waitForSelector('#hd-panou-nr:not([hidden])', { timeout: 5000 });
+      const v0 = await page.isVisible('#hd-panou'), nr = await page.textContent('#hd-panou-nr');
+      (v0 === !tel && nr === '2') ? ok(`${nume}: ${tel ? 'inchis la inceput, cu numarul pe buton' : 'deschis langa imagine'}`) : bad('PN ' + nume, JSON.stringify([v0, nr]));
+      if (tel) {
+        await page.waitForTimeout(5300);
+        await page.evaluate(() => document.querySelector('#hd-next').click()); await page.waitForTimeout(300);
+        vizite.length === 0 ? ok('telefon: noutatile nevazute raman noi') : bad('PN', JSON.stringify(vizite));
+        await page.evaluate(() => document.querySelector('#hd-prev').click()); await page.waitForTimeout(300);
+        await page.click('#hd-panou-btn');
+      }
+      await page.waitForSelector('#hd-panou-acum .pan-box', { timeout: 5000 });
+      const l = await page.textContent('#hd-panou-lista'), a = (await page.textContent('#hd-panou-acum')).replace(/\s+/g, ' ');
+      (/Noi de la/.test(l) && /Vehicul × 12/.test(l) && l.includes('<b>curier</b>') && /Văzute deja/.test(l) && /probă/.test(l)) ? ok(`${nume}: noul e despartit de ce ai vazut`) : bad('PN ' + nume, l);
+      (/Om 82% · luat în seamă/.test(a) && /Mașină 41% · ignorat: prea nesigur pentru noapte/.test(a) && /Mașină pe loc de 3h/.test(a)) ? ok(`${nume}: spune ce vede acum si de ce ignora`) : bad('PN ' + nume, a);
+      const m = await page.evaluate(() => { const p = document.querySelector('#hd-player').getBoundingClientRect(), a = document.querySelector('#hd-panou').getBoundingClientRect();
+        return { lat: document.documentElement.scrollWidth - innerWidth, intreaga: p.width >= innerWidth - 1, prin: getComputedStyle(document.querySelector('#hd-panou')).backgroundColor, jos: a.bottom <= document.querySelector('#hd-tl-wrap').getBoundingClientRect().top + 1, sus: a.top > 100, inchide: document.querySelector('#hd-close').getBoundingClientRect().right <= innerWidth }; });
+      (m.lat <= 0 && m.inchide && m.jos && m.intreaga && /0\.\d+\)/.test(m.prin) && (!tel || m.sus)) ? ok(`${nume}: strat transparent, imaginea ramane intreaga`) : bad('PN ' + nume, JSON.stringify(m));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'pn-' + nume + '.png' });
+      const s = await page.textContent('#hd-panou-setari');
+      (/7,5 cadre pe secundă/.test(s) && /de la 65%/.test(s) && /Foc și fumpornit, în probă/.test(s) && !/Locuri ignorate/.test(s)) ? ok(`${nume}: spune cum e setata camera`) : bad('PN ' + nume, s);
+      const h = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.pan-v button')].map((b) => b.getBoundingClientRect().height)));
+      await page.click('.pan-v [data-v="0"]'); await page.waitForSelector('[data-loc]', { timeout: 4000 });
+      (verd.length === 1 && verd[0].id === 'aaa' && verd[0].corect === false && (!tel || h >= 44) && await page.getAttribute('.pan-v [data-v="0"]', 'aria-pressed') === 'true') ? ok(`${nume}: „Fals” din panou opreste locul fix`) : bad('PN ' + nume, JSON.stringify([verd, h]));
+      await page.click('[data-loc]'); await page.waitForFunction(() => !document.querySelector('[data-loc]'), null, { timeout: 4000 });
+      scoase[0] === 'DELETE' ? ok(`${nume}: locul ignorat se poate scoate`) : bad('PN ' + nume, JSON.stringify(scoase));
+      const n0 = redari.length;
+      await page.click('#hd-panou-lista .pan-mergi'); await page.waitForTimeout(400);
+      (redari.length === n0 + 1 && /înregistrare/.test(await page.textContent('#hd-when')) && await page.isVisible('#hd-panou') === !tel) ? ok(`${nume}: un clic duce la moment`) : bad('PN ' + nume, JSON.stringify(redari));
+      if (tel) await page.click('#hd-panou-btn');
+      await page.waitForFunction(() => /Înapoi la live/.test(document.querySelector('#hd-panou-acum').textContent), null, { timeout: 4000 });
+      ok(`${nume}: pe inregistrare nu pretinde ca e live`);
+      await page.waitForTimeout(5000);
+      await page.click('#hd-close'); await page.waitForTimeout(400);
+      (vizite.length === 1 && vizite[0].cam === 1) ? ok(`${nume}: la plecare vizita se incheie`) : bad('PN ' + nume, JSON.stringify(vizite));
+      if (!tel) {
+        await page.evaluate(() => document.querySelector('#grid .tile').click()); await page.waitForSelector('#hd-panou:not([hidden])');
+        await page.click('#hd-panou-x'); await page.click('#hd-close'); await page.waitForTimeout(400);
+        await page.evaluate(() => document.querySelector('#grid .tile').click()); await page.waitForTimeout(300);
+        (await page.isVisible('#hd-panou')) === false ? ok('desktop: ascunderea se tine minte') : bad('PN', 'panoul a revenit');
+      }
+    } catch (e) { bad('PN ' + nume, e.message); }
+    await app.close();
+  }
+}
+
+async function scenSD(browser) {
+  console.log('\n== SD. Setul de proba al detectiei in editorul de adnotare ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const salvate = [], cereri = [], fn = 'cam1-20260101-100000.jpg';
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/adnotare': ({ url }) => { cereri.push(String(url)); return { cadre: [{ fn, split: 'proba', n: -1, verificat: false }], total: 1, verificate: 0, nesigure: 0, clase: ['person', 'car'], proba: { total: 3, facute: 2 } }; },
+      ['/api/adnotare/cadru/proba/' + fn]: ({ method, body }) => { if (method === 'POST') { salvate.push(typeof body === 'string' ? JSON.parse(body) : body); return { ok: true, n: 0 }; }
+        return { fn, split: 'proba', w: 512, h: 512, boxes: [{ cls: 0, cx: .3, cy: .5, w: .2, h: .4 }, { cls: 1, cx: .7, cy: .5, w: .02, h: .03 }, { cls: 0, cx: .5, cy: .8, w: .1, h: .1 }], clase: ['person', 'car'] }; } } });
+    const { page } = app;
+    const poza = require('fs').readFileSync(require('path').join(__dirname, '../app/static/icon-512.png'));
+    await page.route('**/api/adnotare/img/**', (r) => r.fulfill({ contentType: 'image/png', body: poza }));
+    try {
+      await page.evaluate(() => { location.hash = '#ai/adnot'; });
+      await page.waitForSelector('#ad-split', { state: 'visible', timeout: 6000 });
+      await page.waitForSelector('#ad-proba:not(.hidden)', { timeout: 4000 }); await page.waitForTimeout(400);
+      const inainte = !/2 din 3 confirmate/.test(await page.textContent('#ad-count')) || !cereri.at(-1).includes('split=proba') || await page.isVisible('#ad-scan');
+      const lat = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      (!inainte && lat <= 0) ? ok(`${nume}: se deschide pe setul neterminat, cu cat mai e, fara sa iasa din ecran`) : bad('SD ' + nume, JSON.stringify([inainte, lat]));
+      const cate = () => page.locator('#ad-boxes button').count();
+      await page.focus('#ad-split');                                   // Delete mergea doar daca nu atinsesei lista de sus
+      await page.locator('#ad-canvas').scrollIntoViewIfNeeded();       // dupa focus: el deruleaza pagina inapoi la lista
+      const b = await page.locator('#ad-canvas').boundingBox(), n0 = await cate();
+      await page.mouse.click(b.x + b.width * .3, b.y + b.height * .5); await page.keyboard.press('Delete');
+      const n1 = await cate();
+      await page.locator('#ad-boxes button').first().click();          // ✕ din dreptul chenarului mic
+      const n2 = await cate();
+      await page.click('#ad-sterge');                                  // a ramas unul singur: butonul il stie
+      const n3 = await cate();
+      (Math.abs(b.width - b.height) < 2 && '3210' === [n0, n1, n2, n3].join('')) ? ok(`${nume}: chenarele se sterg cu Delete, cu ✕ si din buton`) : bad('SD ' + nume, JSON.stringify([n0, n1, n2, n3, b]));
+      await page.click('#ad-confirm'); await page.waitForTimeout(300);
+      (salvate.length === 1 && salvate[0].boxes.length === 0 && /Gata: toate cele 3/.test(await page.textContent('#ad-count'))) ? ok(`${nume}: cadrul ramas gol se confirma`) : bad('SD ' + nume, JSON.stringify(salvate));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'sd-' + nume + '.png' });
+    } catch (e) { bad('SD ' + nume, e.message); }
+    await app.close();
+  }
+}
+
+async function scenLK(browser) {
+  console.log('\n== LK. Link de clip care expira ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    let lst = [], pica = false; const trimise = []; let sterse = 0;
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/partajari': ({ method, body }) => {
+        if (method !== 'POST') return { partajari: lst, ore: [1, 24, 168] };
+        trimise.push(typeof body === 'string' ? JSON.parse(body) : body);
+        if (!pica) lst = [{ id: 'l1', cam: 1, inceput: '20260101T100000Z', titlu: '<i>Curier</i>', expira: 1767300000, gata: true, deschideri: 3 }];
+        return { id: 'l1', link: 'https://exemplu.test/p/JETON', job: { id: 'j1', tip: 'partajare', stare: pica ? 'eroare' : 'gata', mesaj: pica ? 'fara inregistrare' : '', rezultat: { lipsa_s: 12 } } };
+      },
+      '/api/partajari/l1': () => { sterse++; lst = []; return { ok: true }; } } });
+    const { page } = app;
+    try {
+      await page.evaluate(() => { location.hash = '#pb/1/2026-01-01'; });
+      await page.waitForTimeout(500);
+      if (opt.mobile) await page.click('#pb-unelte-tgl');
+      await page.fill('#exp-a', '10:00:00'); await page.fill('#exp-b', '10:20:00');
+      await page.click('#exp-link');
+      !(await page.evaluate(() => document.querySelector('#part-dlg').open)) ? ok(`${nume}: peste 10 minute nu se deschide`) : bad('LK ' + nume, 'deschis la 20 min');
+      await page.fill('#exp-b', '10:05:00'); await page.click('#exp-link');
+      await page.waitForSelector('#part-dlg[open]', { timeout: 4000 });
+      await page.fill('#part-titlu', 'Curier'); await page.selectOption('#part-ore', '1');
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'lk-nou-' + nume + '.png' });
+      await page.click('#part-creeaza');
+      await page.waitForSelector('#part-gata:not(.hidden)', { timeout: 4000 });
+      const v = await page.inputValue('#part-link'), info = await page.textContent('#part-info'), l = await page.textContent('#part-lista');
+      const c = trimise[0];
+      (v.endsWith('/p/JETON') && /12/.test(info) && l.includes('<i>Curier</i>') && c.ore === 1 && c.channel === 1 && c.end === '20260101T100500Z' && c.sunet === false)
+        ? ok(`${nume}: linkul apare, golul e spus, cererea e corecta`) : bad('LK ' + nume, JSON.stringify([v, info, l, c]));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'lk-gata-' + nume + '.png' });
+      await page.addScriptTag({ content: AXE_SRC });
+      const ax = await page.evaluate(async () => (await window.axe.run('#part-dlg', { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.map((x) => x.id + ' ' + x.nodes[0].target));
+      const lat = await page.evaluate(() => { const b = document.querySelector('#part-dlg').getBoundingClientRect(), x = document.querySelector('#part-dlg .me-box'); return b.left >= 0 && b.right <= innerWidth && x.scrollWidth <= x.clientWidth + 1; });
+      (!ax.length && lat) ? ok(`${nume}: dialogul e accesibil si incape`) : bad('LK ' + nume, JSON.stringify([ax, lat]));
+      await page.click('.part-retrage');
+      await page.locator('#part-lista').getByText('Niciun link').waitFor({ timeout: 4000 });
+      (sterse === 1 && await page.locator('#part-gata').isHidden()) ? ok(`${nume}: retragerea ascunde linkul`) : bad('LK ' + nume, 'retragere');
+      pica = true;
+      await page.click('#part-inchide'); await page.click('#exp-link');
+      await page.click('#part-creeaza');
+      await page.locator('#part-info').getByText('fara inregistrare').waitFor({ timeout: 4000 });
+      await page.locator('#part-gata').isHidden() ? ok(`${nume}: esecul nu arata un link mort`) : bad('LK ' + nume, 'link dupa esec');
+    } finally { await app.close(); }
+  }
+}
+
+// ---- VX: verificarea dinaintea exportului ----
+async function scenVX(browser) {
+  console.log('\n== VX. Export: direct cand materialul e complet; cu goluri arata ce lipseste si da bucatile continue ==');
+  const G = { start: '20260101T100200Z', end: '20260101T100500Z', secunde: 180 };
+  const B = [{ start: '20260101T100000Z', end: '20260101T100200Z', secunde: 120 }, { start: '20260101T100500Z', end: '20260101T101000Z', secunde: 300 }];
+  const v = (goluri) => ({ camera: 1, start: '20260101T100000Z', end: '20260101T101000Z', fus: 'EET (UTC+0200)', secunde: 600,
+    goluri: goluri ? [G] : [], bucati: goluri ? B : [{ start: '20260101T100000Z', end: '20260101T101000Z', secunde: 600 }], protejat: false,
+    segmente: [{ nume: 'a.mp4', start: B[0].start, end: B[0].end, secunda_in_clip: 0, stare: 'amprentat' },
+      { nume: 'b.mp4', start: B[1].start, end: B[1].end, secunda_in_clip: 120, stare: 'recodat', arhivat: true }] });
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    let gol = false; const cereri = [];
+    const app = await openApp(browser, { ...opt, api: {
+      '/api/export/verificare': () => v(gol),
+      '/api/export': ({ url }) => { cereri.push(url.search); return { ok: true }; },
+      '/api/segmente/verifica': ({ url }) => (url.searchParams.get('nume') === 'a.mp4' ? { ok: true, sha256_acum: 'x' } : { ok: false, sha256_acum: 'y' }),
+      '/api/cases': { cazuri: [{ id: 'c1', titlu: 'Caz', nr_probe: 2, creat: '2026-01-01 10:00:00', probe: [] }] },
+      '/api/cases/c1/verificare': () => ({ id: 'c1', titlu: 'Caz', probe: [{ id: 'p1', nota: 'poartă', ...v(true) }, { id: 'p2', nota: '', ...v(false) }] }),
+      '/api/cases/c1/export': ({ url }) => { cereri.push('caz' + url.search); return { ok: true }; } } });
+    const { page } = app;
+    const deschis = () => page.evaluate(() => document.querySelector('#vexp').open);
+    const asteapta = async (n) => { for (let i = 0; i < 40 && cereri.length < n; i++) await page.waitForTimeout(100); return cereri.length; };
+    try {
+      await page.evaluate(() => { location.hash = '#pb/1/2026-01-01'; });
+      await page.waitForTimeout(500);
+      if (opt.mobile) await page.click('#pb-unelte-tgl');
+      await page.fill('#exp-a', '10:00:00'); await page.fill('#exp-b', '10:10:00');
+      await page.click('#exp-btn');
+      (await asteapta(1) === 1 && !(await deschis())) ? ok(`${nume}: interval complet = descarcare directa`) : bad('VX ' + nume, `cereri ${cereri.length}`);
+      gol = true; cereri.length = 0;
+      await page.click('#exp-btn');
+      await page.waitForSelector('#vexp[open]', { timeout: 4000 });
+      const txt = await page.textContent('#vexp-body');
+      (/Lipsesc 3 min din 10 min: 10:02:00–10:05:00/.test(txt) && /Neprotejat/.test(txt) && /recomprimate/.test(txt) && /UTC\+0200/.test(txt) && !cereri.length)
+        ? ok(`${nume}: golul, protectia, recodarea si fusul, fara export pornit`) : bad('VX ' + nume, txt.slice(0, 300));
+      await page.click('#vexp-amprente');
+      await page.waitForFunction(() => /NU mai corespund/.test(document.querySelector('#vexp-info').textContent), null, { timeout: 4000 });
+      const nu = await page.textContent('#vexp .vx-nu');
+      /CONȚINUT SCHIMBAT/.test(nu) ? ok(`${nume}: amprenta gresita e aratata pe segment`) : bad('VX ' + nume, nu);
+      await page.addScriptTag({ content: AXE_SRC });
+      const ax = await page.evaluate(async () => (await window.axe.run('#vexp', { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.map((x) => x.id + ' ' + x.nodes[0].target));
+      const lat = await page.evaluate(() => { const b = document.querySelector('#vexp').getBoundingClientRect(), c = document.querySelector('#vexp-body'); return b.left >= 0 && b.right <= innerWidth && c.scrollWidth <= c.clientWidth + 1; });
+      (!ax.length && lat) ? ok(`${nume}: dialogul e accesibil si incape`) : bad('VX ' + nume, JSON.stringify([ax, lat]));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'vx-' + nume + '.png' });
+      await page.click('#vexp .vx-prim');
+      (await asteapta(2) === 2 && /start=20260101T100500Z/.test(cereri[1]) && /end=20260101T100200Z/.test(cereri[0]))
+        ? ok(`${nume}: „toate bucatile” cere cele doua intervale continue`) : bad('VX ' + nume, JSON.stringify(cereri));
+      cereri.length = 0;
+      await page.evaluate(() => { location.hash = '#ev/inc'; });
+      await page.waitForSelector('#inc-more', { state: opt.mobile ? 'visible' : 'attached', timeout: 4000 });
+      if (opt.mobile) await page.click('#inc-more');
+      await page.click('#inc-cases');
+      await page.click('#cases-body a.job-link');
+      await page.waitForSelector('#vexp[open]', { timeout: 4000 });
+      await page.keyboard.press('Escape');
+      const sub = await page.evaluate(() => !document.querySelector('#cases-modal').classList.contains('hidden') && !document.querySelector('#vexp').open);
+      sub ? ok(`${nume}: Escape inchide doar verificarea, dosarele raman`) : bad('VX ' + nume, 'Escape');
+      await page.click('#cases-body .caz-verif');
+      await page.waitForSelector('#vexp[open]', { timeout: 4000 });
+      await page.click('#vexp .vx-prim');
+      (await asteapta(1) === 1 && cereri[0] === 'caz?bucati=1') ? ok(`${nume}: dosarul cu goluri iese pe bucati continue`) : bad('VX ' + nume, JSON.stringify(cereri));
+      app.errors.length ? bad('VX ' + nume, app.errors.slice(0, 2).join(' | ')) : ok(`${nume}: fara erori de consola`);
+    } finally { await app.close(); }
+  }
+}
+
+// ---- SR: simularea retentiei si confirmarea dinaintea salvarii ----
+async function scenSR(browser) {
+  console.log('\n== SR. Retentia: simularea arata ce s-ar sterge; salvarea intreaba doar cand sterge ceva in plus ==');
+  const x = (n, gb) => ({ n, gb });
+  const rez = (n) => { const c = { pastreaza: x(900, 1200), muta: x(3, 1), sterge: x(n, n / 5), sterge_evenimente: x(0, 0), sterge_spatiu: x(0, 0) };
+    return { acum: { total: c, camere: [] }, nou: { total: c, arhiva_lipsa: false, camere: [{ id: 1, ...c, protejate: 2, nesigure: 0, detectie_tacuta: false }] },
+      in_plus: { n, gb: n / 5, evenimente: n ? 4 : 0, camere: n ? [{ id: 1, n, gb: n / 5, evenimente: 4 }] : [] } }; };
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    const cereri = [];
+    const app = await openApp(browser, { ...opt, api: { '/api/retention/simulare': ({ url }) => { const z = +url.searchParams.get('retention_days'); cereri.push(z); return rez(z < 14 ? 50 : 0); } } });
+    const { page, calls } = app;
+    const pune = (z) => page.$eval('#ret-days', (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); }, z);
+    const salvari = () => calls.filter((c) => c.path === '/api/settings' && c.method === 'POST').length;
+    let mesaj = null, raspuns = false;
+    page.on('dialog', (d) => { mesaj = d.message(); raspuns ? d.accept() : d.dismiss(); });
+    try {
+      await page.evaluate(() => { location.hash = '#set/inreg'; });
+      await waitEnabled(page, '#s-save', false, 6000);
+      await page.waitForFunction(() => document.querySelector('#ret-days').value === '14', null, { timeout: 6000 });
+      await page.waitForTimeout(300);
+      await pune('7');
+      await page.click('#ret-sim');
+      await page.waitForSelector('#ret-sim-rez table', { timeout: 4000 });
+      const s = await page.evaluate(() => ({ txt: document.querySelector('#ret-sim-rez').textContent, lat: document.documentElement.scrollWidth <= innerWidth + 1 }));
+      (/în plus: 50 segmente, 10 GB/.test(s.txt) && /2 protejate/.test(s.txt) && s.lat && !salvari()) ? ok(`${nume}: simularea arata diferenta, fara salvare`) : bad('SR ' + nume, JSON.stringify(s).slice(0, 300));
+      await page.evaluate(() => document.querySelector('#s-save').click());
+      await page.waitForFunction(() => /Nesalvat/.test(document.querySelector('#s-msg-save').textContent), null, { timeout: 4000 });
+      (/50 segmente/.test(mesaj) && !salvari()) ? ok(`${nume}: refuzul opreste salvarea`) : bad('SR ' + nume, `${mesaj} / ${salvari()}`);
+      raspuns = true;
+      await page.evaluate(() => document.querySelector('#s-save').click());
+      const c = await waitForCall(calls, '/api/settings', 'POST', 4000);
+      c && c.body.retention_days === 7 ? ok(`${nume}: dupa confirmare se salveaza`) : bad('SR ' + nume, 'fara salvare');
+      mesaj = null; await page.waitForTimeout(200); await pune('30');
+      await page.evaluate(() => document.querySelector('#s-save').click());
+      for (let i = 0; i < 30 && salvari() < 2; i++) await page.waitForTimeout(100);
+      (salvari() === 2 && !mesaj) ? ok(`${nume}: marirea termenului se salveaza fara intrebare`) : bad('SR ' + nume, `${salvari()} ${mesaj}`);
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'sr-' + nume + '.png' });
+    } finally { await app.close(); }
+  }
+}
+
+// ---- EX: explicatia alertei in fisa ----
+async function scenEX(browser) {
+  console.log('\n== EX. Fisa explica alerta: motive, canale, verdict; se cere doar la deschidere ==');
+  for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }]]) {
+    let cereri = 0, pica = false;
+    const app = await openApp(browser, { ...opt, api: { '/api/incidents/e1/explicatie': () => { cereri++; return pica ? { error: 'nu există' } : { nota: 'Nota <b>x</b>',
+      randuri: [{ fel: 'mod', ce: 'Modul atunci', text: 'Acasă', stare: '' }, { fel: 'regula', ce: 'Regula „a”', text: 'nu a pornit: în pauza dintre două alerte (60 s)', stare: 'oprit' },
+        { fel: 'canal', ce: 'Telegram', text: 'nu a ajuns: HTTP 401', stare: 'eroare' }, { fel: 'canal', ce: 'Notificare push', text: 'trimis pe 1 din 2 dispozitive', stare: 'ok' }] }; } } });
+    const { page } = app;
+    const deschide = (id) => page.evaluate((i) => { document.querySelector('#fisa').close(); const b = document.createElement('button');
+      b.dataset.fisa = JSON.stringify({ id: i, cam: 1, t: '2026-12-20 10:00:00', tip: 'intrus', sev: 'critic' }); document.body.append(b); b.click(); b.remove(); }, id);
+    try {
+      await page.waitForSelector('#grid .tile', { state: 'attached' });
+      await deschide('e1'); await page.waitForSelector('dialog#fisa[open]');
+      const inainte = cereri;
+      await page.click('#fisa-explicatie > summary');
+      await page.waitForSelector('#fisa-explicatie li', { timeout: 4000 });
+      const s = await page.evaluate(() => { const d = document.querySelector('#fisa'), x = document.querySelector('#fisa-explicatie-rez');
+        return { n: x.querySelectorAll('li').length, txt: x.textContent, html: !!x.querySelector('p b'), lat: d.scrollWidth <= d.clientWidth + 1 && document.querySelector('.fisa-body').scrollWidth <= document.querySelector('.fisa-body').clientWidth + 1,
+          eroare: getComputedStyle(x.querySelector('.ex-eroare span'), '::before').content }; });
+      (inainte === 0 && cereri === 1 && s.n === 4 && /HTTP 401/.test(s.txt) && !s.html && s.lat && /✕/.test(s.eroare)) ? ok(`${nume}: istoricul se vede, escapat si fara derulare laterala`) : bad('EX ' + nume, JSON.stringify({ inainte, cereri, ...s }));
+      if (process.env.POZE) await page.screenshot({ path: process.env.POZE + 'ex-' + nume + '.png' });
+      pica = true; await deschide('e1'); await page.click('#fisa-explicatie > summary');
+      await page.waitForFunction(() => /nu există/.test(document.querySelector('#fisa-explicatie-rez').textContent), null, { timeout: 4000 });
+      ok(`${nume}: eroarea se spune in fisa`);
+      await deschide(null);
+      (await page.evaluate(() => document.querySelector('#fisa-explicatie').classList.contains('hidden'))) ? ok(`${nume}: fara id, fara istoric`) : bad('EX ' + nume, 'vizibil fara id');
+    } finally { await app.close(); }
+  }
+}
+
+// ---- LV: Live si harta pe telefon, selectorul de subfile (audit 2026-12-25, sectiunea 6) ----
+async function scenLV(browser) {
+  console.log('\n== LV. Live fara reconstruire la filtrare; harta goala utilizabila; toate subfilele intr-un selector ==');
+  const app = await openApp(browser, { viewport: { width: 390, height: 844 }, mobile: true });
+  const { page } = app;
+  try {
+    await page.waitForSelector('#grid .tile');
+    const d = await page.evaluate(() => { const q = document.querySelector('#grid .dot');
+      return { c: q.classList.contains('conectare'), st: document.querySelector('#grid .label .st').textContent,
+        cauta: document.querySelector('#live-search').getBoundingClientRect() }; });
+    (d.c && d.st) ? ok('dala porneste neutru, cu starea si in text') : bad('LV', JSON.stringify(d));
+    (d.cauta.width >= 100 && d.cauta.right <= 391) ? ok(`cautarea din Live incape pe 390 px (${Math.round(d.cauta.width)} px)`) : bad('LV', JSON.stringify(d.cauta));
+    const f = await page.evaluate(async () => {
+      const dale = [...document.querySelectorAll('#grid .tile')], i = document.querySelector('#live-search');
+      const tasteaza = async (v) => { i.value = v; i.dispatchEvent(new Event('input')); await new Promise((r) => setTimeout(r, 300)); };
+      await tasteaza('zzzz'); const ascunse = dale.every((x) => x.classList.contains('hidden'));
+      await tasteaza(''); const acum = [...document.querySelectorAll('#grid .tile')];
+      return { ascunse, aceleasi: acum.length === dale.length && acum.every((x, k) => x === dale[k] && !x.classList.contains('hidden')) };
+    });
+    (f.ascunse && f.aceleasi) ? ok('filtrarea ascunde si readuce aceleasi dale (fluxurile raman)') : bad('LV', JSON.stringify(f));
+    await page.evaluate(() => { location.hash = '#harta'; });
+    await page.waitForSelector('#harta-primul', { timeout: 6000 });
+    const h = await page.evaluate(() => ({ w: document.querySelector('#harta-wrap').clientWidth, b: document.querySelector('#harta-primul').getBoundingClientRect() }));
+    (h.w > 300 && h.b.left >= 0 && h.b.right <= 390 && h.b.height >= 40) ? ok(`harta fara plan: ${h.w} px si „Creează primul plan”`) : bad('LV', JSON.stringify(h));
+    await page.evaluate(() => { location.hash = '#set'; });
+    await page.waitForSelector('#set-nav .nav-toate', { state: 'visible', timeout: 6000 });
+    await page.selectOption('#set-nav .nav-toate', 'unelte');
+    const s = await page.evaluate(() => ({ on: document.querySelector('.snav-item.on').dataset.pane, viz: !document.querySelector('#pane-unelte').classList.contains('hidden') }));
+    (s.on === 'unelte' && s.viz) ? ok('selectorul deschide orice sectiune din Setari') : bad('LV', JSON.stringify(s));
   } finally { await app.close(); }
 }
 
@@ -837,6 +1431,57 @@ async function scenW(browser) {
 // ---- AX: accesibilitate automata (axe-core) pe ecranele principale, desktop si telefon ----
 const AXE_SRC = require('fs').readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const AX_ECRANE = ['#live', '#ev/inc', '#ev/jurnal', '#ev/poze', '#pb', '#ai/pers', '#ai/reguli', '#cams', '#set/stare', '#set/notif', '#set/sistem', '#set/utilizatori'];
+// Bancul de proba (AI → Banc de proba): lista, campurile din liniile clipului, ce trimite salvarea
+// si trecerea la urmatorul necompletat; pe telefon, fara depasire pe orizontala
+const BANC = () => {
+  let salvat = null;
+  const clip = (nume, over = {}) => ({ nume, cam: 14, inceput: '2026-12-08 08:00:00', durata: 30, latime: 640,
+    linii: [{ name: 'Strada', p1: [0.05, 0.5], p2: [0.95, 0.5] }], asteptat: {}, nota: '', completat: false,
+    rezultat: null, diferente: [], ...over });
+  return {
+    '/api/banc': () => ({ director: '/x', rulare: { nume: 'r', la: '2026-12-08 18:00:00', scor: { verificari: 0, exacte: 0, eroare_abs: 0, clipuri: 0, clipuri_exacte: 0 } },
+      clipuri: [clip('a-completat', { completat: true, asteptat: { obiecte: { car: 1 } } }), clip('b-gol'), clip('c-gol')]
+        .map((c) => (salvat && c.nume === 'b-gol' ? { ...c, completat: true, asteptat: salvat } : c)) }),
+    '/api/banc/clip/b-gol': ({ body }) => { salvat = body.asteptat; return { ok: true, asteptat: body.asteptat, completat: true }; },
+  };
+};
+async function scenBC(browser) {
+  console.log('\n== BC. Bancul de proba: completarea asteptarilor ==');
+  for (const [nume, viewport, mobile] of [['desktop', null, false], ['telefon', { width: 390, height: 844 }, true]]) {
+    const app = await openApp(browser, { api: BANC(), viewport, mobile });
+    const { page, calls } = app;
+    try {
+      // pe telefon tabul AI sta in foaia de navigare: intram prin adresa, ca dintr-o legatura primita
+      if (mobile) await page.evaluate(() => { location.hash = '#ai/banc'; });
+      else { await page.click('#tab-ai'); await page.click('.ainav-item[data-pane="banc"]'); }
+      await page.waitForSelector('#bc-list .ad-row', { timeout: 5000 });
+      const randuri = await page.locator('#bc-list .ad-row').count();
+      randuri === 3 ? ok(`${nume}: lista are cele 3 clipuri`) : bad(`BC ${nume}`, `${randuri} randuri in lista`);
+      const activ = (await page.locator('#bc-list .ad-row.on').textContent() || '').trim();
+      activ.startsWith('b-gol') ? ok(`${nume}: porneste pe primul clip necompletat`) : bad(`BC ${nume}`, `clipul activ: ${activ}`);
+      const trec = await page.locator('#bc-treceri input').count();
+      trec === 2 ? ok(`${nume}: campuri intra/iese pentru linia clipului`) : bad(`BC ${nume}`, `${trec} campuri de trecere`);
+      if (mobile) {
+        const lat = await page.evaluate(() => document.documentElement.scrollWidth);
+        lat <= 392 ? ok(`telefon: fara depasire pe orizontala (${lat}px)`) : bad('BC telefon', `pagina are ${lat}px latime`);
+        continue;
+      }
+      await page.fill('#bc-obiecte input[data-k="obiecte.car"]', '2');
+      await page.fill('#bc-treceri input[data-k="treceri.Strada.intra"]', '1');
+      await page.fill('#bc-form input[data-k="episoade"]', '0');
+      await page.press('#bc-form input[data-k="episoade"]', 'Enter');
+      const c = await waitForCall(calls, '/api/banc/clip/b-gol', 'POST', 4000);
+      const a = c && c.body && c.body.asteptat;
+      a && a.obiecte.car === 2 && a.obiecte.person === null && a.treceri.Strada.intra === 1 && a.treceri.Strada.iese === null && a.episoade === 0
+        ? ok('salvarea trimite exact ce s-a completat (gol = null)')
+        : bad('BC', `corp trimis: ${JSON.stringify(c && c.body)}`);
+      await page.waitForFunction(() => (document.querySelector('#bc-list .ad-row.on') || {}).textContent?.trim().startsWith('c-gol'), null, { timeout: 4000 })
+        .then(() => ok('dupa salvare trece la urmatorul necompletat'), () => bad('BC', 'nu a trecut la c-gol'));
+      app.errors.length ? bad('BC', `erori de consola: ${app.errors.slice(0, 2).join(' | ')}`) : ok('fara erori de consola');
+    } finally { await app.close(); }
+  }
+}
+
 async function scenAX(browser) {
   console.log('\n== AX. Accesibilitate (axe-core, WCAG 2.1 AA) pe ecranele principale ==');
   for (const [nume, opt] of [['desktop', {}], ['telefon', { viewport: { width: 390, height: 844 }, mobile: true }], ['culcat', { viewport: { width: 844, height: 390 }, mobile: true }]]) {
@@ -888,7 +1533,7 @@ async function scenAX(browser) {
   globalThis.__ORIGIN = srv.origin;
   const browser = await chromium.launch();
   try {
-    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenTE, scenW, scenNV, scenUG, scenPR, scenAX]) {
+    for (const scen of [scenBoot, scenA1, scenA2, scenS1, scenS2, scenC2, scenL2, scenT1, scenC4, scenP0, scenM0, scenHD, scenOV, scenPI, scenBF, scenFL, scenGR, scenRD, scenIN, scenCS, scenTP, scenSU, scenFO, scenPN, scenSD, scenLK, scenVX, scenSR, scenEX, scenLV, scenTE, scenW, scenNV, scenUG, scenTU, scenPR, scenBC, scenAX]) {
       try { await scen(browser); }
       catch (e) { bad(scen.name, 'exceptie in scenariu: ' + String(e).slice(0, 160)); }
     }

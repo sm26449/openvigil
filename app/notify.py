@@ -67,25 +67,40 @@ def _send_email(cfg, text, jpeg=None):
         s.send_message(msg)
 
 
-def send(text, jpeg=None, key=None, sync=False, taste=None):
+def send(text, jpeg=None, key=None, sync=False, taste=None, eid=None):
     """Trimite pe toate canalele configurate. key = throttle per subiect.
     sync=True -> ruleaza in fir si ridica exceptii (pentru butoanele de test).
-    taste = tastatura inline pentru Telegram (butoanele de verdict); emailul o ignora."""
+    taste = tastatura inline pentru Telegram (butoanele de verdict); emailul o ignora.
+    eid = evenimentul pentru care pleaca: rezultatul fiecarui canal intra in explicatia lui.
+    Canalele sunt independente: Telegram cazut nu mai opreste emailul."""
+    import explicatie
     cfg = settings.load()
     tg = bool(cfg["telegram_token"] and cfg["telegram_chat"])
     em = bool(cfg["email_enabled"] and cfg["email_smtp"] and cfg["email_to"])
     if not (tg or em):
         if sync:
             raise RuntimeError(t("niciun canal configurat (Telegram sau email)"))
+        explicatie.noteaza(eid, "canal", "telegram", "oprit", "neconfigurat")
         return
     if key and not _throttle_ok(key, cfg["notify_cooldown"]):
+        for canal in (["telegram"] if tg else []) + (["email"] if em else []):
+            explicatie.noteaza(eid, "canal", canal, "oprit", "pauza", n=cfg["notify_cooldown"])
         return
 
     def work():
-        if tg:
-            _send_telegram(cfg, text, jpeg, taste)
-        if em:
-            _send_email(cfg, text, jpeg)
+        prima = None
+        for canal, activ, trimite in (("telegram", tg, lambda: _send_telegram(cfg, text, jpeg, taste)),
+                                      ("email", em, lambda: _send_email(cfg, text, jpeg))):
+            if not activ:
+                continue
+            try:
+                trimite()
+                explicatie.noteaza(eid, "canal", canal, "plecat")
+            except Exception as e:
+                prima = prima or e
+                explicatie.noteaza(eid, "canal", canal, "esuat", "eroare", eroare=explicatie.motiv_eroare(e))
+        if prima:
+            raise prima
 
     if sync:
         work()
@@ -94,7 +109,7 @@ def send(text, jpeg=None, key=None, sync=False, taste=None):
             try:
                 work()
             except Exception as e:
-                logare.info(f"[notify] {e}")
+                logare.info(f"[notify] {explicatie.motiv_eroare(e)}")   # textul contine jetonul botului
         threading.Thread(target=safe, daemon=True).start()
 
 
@@ -414,6 +429,15 @@ _fara_cadre = {"lenta": False, "peste": 0, "sub": 0}
 def _check_urmarire():
     import ai_client
     h = (ai_client.health() or {}) if ai_client.remote() else {}
+    try:
+        import acoperire_ai
+        if h:
+            cazute = set(_cazute().keys())         # au rubrica lor: „nu raspund”
+            acoperire_ai.pas([c for c in h.get("fara_cadre") or [] if str(c) not in cazute])
+        elif settings.get("ai_service"):
+            acoperire_ai.pas([acoperire_ai.TOATE])
+    except Exception as e:
+        logare.info(f"[notify] istoricul analizei: {str(e)[:80]}")
     if not h:
         # ai indisponibil / repornit: seriile nu leaga masuratori din doua vieti ale buclei, iar
         # patru ture lente de dinainte plus una dupa nu fac „lenta” (audit Codex N09)
@@ -687,6 +711,10 @@ def _watchdog():
             # watchdog-ul care moare tacut = exact defectiunea pe care o pazeste
             logare.info(f"[notify] watchdog: {str(e)[:80]}")
         try:
+            _check_gazda()
+        except Exception as e:
+            logare.info(f"[notify] sanatatea gazdei: {str(e)[:80]}")
+        try:
             _watchdog_camere()
         except Exception as e:
             # o configurare ilizibila (drepturi, camera fara id) nu are voie sa opreasca firul:
@@ -695,6 +723,19 @@ def _watchdog():
         global WATCHDOG_ULTIMA
         WATCHDOG_ULTIMA = time.time()
         time.sleep(60)
+
+
+_gazda_la = 0.0
+
+
+def _check_gazda():
+    """Memoria ECC, temperaturile, SMART si varsta copiei (gazda.py), o data la 5 minute."""
+    global _gazda_la
+    if time.time() - _gazda_la < 300:
+        return
+    _gazda_la = time.time()
+    import gazda
+    gazda.verifica_si_anunta()
 
 
 WATCHDOG_ULTIMA = 0.0     # ultima iteratie incheiata a firului cam-watchdog (/healthz)

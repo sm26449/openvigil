@@ -197,6 +197,10 @@ def guard():
         return None          # canalul nvr-ai (localhost + token, verificat in endpoint)
     if p in ("/login", "/login/2fa", "/setup", "/logout", "/healthz", "/api/auth/forward", "/verifica"):
         return None          # forward-ul isi verifica singur sesiunea (401 fara redirect)
+    if p.startswith("/p/") and request.method in ("GET", "HEAD"):
+        return None          # linkurile de clip care expira: jetonul din adresa, verificat in ruta
+    if p == "/metrics":
+        return None          # Prometheus: jetonul lui (metrics_token), verificat in endpoint
     if request.method == "GET" and request.headers.get("Sec-Fetch-Site") == "cross-site" \
             and any(p == x or p.startswith(x + "/") for x in GET_CU_EFECT):
         return jsonify({"error": "cerere din alt site"}), 403
@@ -882,10 +886,13 @@ def _eroare_placa(err):
     return bool(_ERORI_PLACA.search(err or "")) and not _ERORI_ALTELE.search(err or "")
 
 
-def render_clip(ch, start, end, out_path, wm=False, job=None):
+def render_clip(ch, start, end, out_path, wm=False, job=None, exact=False):
     """Randeaza intervalul [start,end] al camerei ch in out_path (MP4).
     Returneaza (ok, mesaj_eroare). Reutilizat de export si de pachetul de caz.
-    `job` (optional): progres + anulare, vezi _run_ffmpeg."""
+    `job` (optional): progres + anulare, vezi _run_ffmpeg.
+
+    Fara reincodare (-c copy) clipul incepe de la cadrul complet dinaintea lui `start` (pana la
+    ~18 s mai devreme, dupa camera). `exact` reincodeaza si taie la secunda ceruta."""
     t0, t1 = _ts(start), _ts(end)
     lst = record.build_playlist(ch, t0, t1) if record.has_recordings(ch) else None
     hist = nvr_history_cam(ch)
@@ -901,12 +908,14 @@ def render_clip(ch, start, end, out_path, wm=False, job=None):
             return False, ("intervalul contine goluri de inregistrare (" + ", ".join(f"{lt(a)}–{lt(b)}" for a, b in g[:3])
                            + "); filigranul ar arata o ora gresita — exporta fara filigran sau pe bucati fara gol")
     hw_dec = []
-    if wm or mvf:
+    if wm or mvf or exact:
         enc = (["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "23"] if HW
                else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"])
         # iesirea mereu yuv420p cu interval limitat (TV), ca inainte de decodarea pe placa: din surse
         # full-range exportul iesea yuvj420p / 0-255, pe care unele playere il arata spalacit (R-12)
-        vf = ",".join(x for x in (mvf, _watermark_vf(ch, t0) if wm else "", "scale=out_range=tv,format=yuv420p") if x)
+        # -copyts + trim: cadrele dinaintea lui `start` au pts negativ. Fara -copyts ffmpeg muta primul
+        # la 0, deci clipul incepea mai devreme si filigranul scria o ora cu pana la 17 s in plus
+        vf = ",".join(x for x in ("trim=start=0" if lst else "", mvf, _watermark_vf(ch, t0) if wm else "", "scale=out_range=tv,format=yuv420p") if x)
         vfilt = ["-vf", vf] + enc + ["-color_range", "tv"]
         wm = True
         # decodarea pe GPU (NVDEC), cadrele coboara in memoria gazdei pentru filtre (drawtext si
@@ -915,7 +924,8 @@ def render_clip(ch, start, end, out_path, wm=False, job=None):
         hw_dec = ["-hwaccel", "cuda"] if HW else []
     if lst:
         if wm:
-            vcodec = vfilt + ["-c:a", "aac"]
+            vcodec = vfilt + ["-af", "atrim=start=0", "-c:a", "aac"]
+            hw_dec = ["-copyts"] + hw_dec
         else:  # HEVC copiat are nevoie de tag hvc1 ca sa mearga in playere/QuickTime
             vcodec = ["-c", "copy"] + (["-tag:v", "hvc1"]
                                        if record.video_codec(ch) == "hevc" else [])
@@ -929,7 +939,7 @@ def render_clip(ch, start, end, out_path, wm=False, job=None):
                ["-rtsp_transport", "tcp", "-i", hik_rtsp(hist, start, end)]
                + vcodec + ["-t", str(int(t1 - t0)), out_path])
     rc, err, expirat = _run_ffmpeg(cmd, durata=t1 - t0, timeout=(t1 - t0) * 2 + 120, job=job)
-    if (rc != 0 and not expirat and hw_dec and not (job is not None and job.anulat)
+    if (rc != 0 and not expirat and "-hwaccel" in hw_dec and not (job is not None and job.anulat)
             and _eroare_placa(err)):
         # placa n-a pornit (driver, sesiuni NVDEC/NVENC epuizate): aceeasi comanda, decodata SI
         # codata pe procesor, o singura data — nu un export ratat. Doar la o eroare a placii: un
@@ -1263,13 +1273,16 @@ def _register_blueprints():
     import routes_automation
     import routes_cameras
     import routes_date
+    import routes_foc
     import routes_incidents
     import routes_jobs
     import routes_marcaje
     import routes_media
     import routes_operare
+    import routes_partajare
     import routes_probe
     import routes_push
+    import routes_sunete
     import routes_system
     app.register_blueprint(routes_auth.bp)
     app.register_blueprint(routes_incidents.bp)
@@ -1278,6 +1291,7 @@ def _register_blueprints():
     app.register_blueprint(routes_jobs.bp)
     app.register_blueprint(routes_push.bp)
     app.register_blueprint(routes_operare.bp)
+    app.register_blueprint(routes_partajare.bp)
     app.register_blueprint(routes_analiza.bp)
     app.register_blueprint(routes_date.bp)
     app.register_blueprint(routes_automation.bp)
@@ -1285,6 +1299,8 @@ def _register_blueprints():
     app.register_blueprint(routes_cameras.bp)
     app.register_blueprint(routes_media.bp)
     app.register_blueprint(routes_analytics.bp)
+    app.register_blueprint(routes_sunete.bp)
+    app.register_blueprint(routes_foc.bp)
     app.register_blueprint(routes_system.bp)
 
 
@@ -1294,7 +1310,9 @@ def main():
     ai_token()                # creeaza jetonul partajat cu nvr-ai daca lipseste
     init_ext()
     jurnal.deschide()         # jurnalul de evenimente: asigura schema PostgreSQL (tabelul `events`)
+    jurnal.porneste_restante()   # evenimentele ramase pe disc dintr-o pana a bazei
     jobs.start()              # lucratorii cozii de joburi (export, clip, dosar, camera noua)
+    __import__("partajare").porneste()   # stergerea clipurilor cu link expirat
     push.camere_fn = get_cameras   # notificarile push respecta restrictia pe camere a contului
     detect.sync()             # porneste workerii YOLO pentru camerele cu detectia activata
     audio_level.sync(load_ext(), _noise_event)   # masurarea zgomotului pe camerele cu microfon
@@ -1312,6 +1330,7 @@ def main():
         faces.warmup_async()  # incarca modelul de fete daca Face ID e pornit
         plates.warmup_async() # incarca modelul LPR daca citirea numerelor e pornita
         semantic.warmup_async()  # ... si SigLIP; toate raman fallback lazy cand nvr-ai le tine
+    __import__("mqtt_ha").porneste(get_cameras)   # entitatile din Home Assistant (daca sunt cerute)
     mqtt_bridge.warmup()      # conecteaza puntea MQTT daca e pornita
 
     # VLM-ul de semnalmente se incarca ABIA DUPA SigLIP: from_pretrained(bf16)
@@ -1345,6 +1364,7 @@ def main():
     _dt = __import__("threading").Thread(target=_describe_dupa_semantic, daemon=True)
     _dt.start()
     notify.start_watchdog()   # camera/NVR cazut(a)/revenit(a), disc plin -> Telegram
+    __import__("prezenta").start()   # telefoanele inscrise -> „plecat” automat (daca e pornit)
     mod.start()               # noaptea automata (daca e pornita) + modul pe MQTT
     telegram_bot.start()      # /acasa /plecat /noapte /stare (daca e pornit din Setari)
     import vreme
@@ -1353,6 +1373,7 @@ def main():
     # detectie_feedback.verdict — asta recupereaza ce s-a apasat cand webul era oprit)
     __import__("threading").Thread(target=_reaplica_verdicte, daemon=True, name="verdicte-triaj").start()
     __import__("threading").Thread(target=_veghe_hw, daemon=True, name="veghe-nvenc").start()
+    __import__("incidents").porneste_inchiderea()   # incidentele minore vechi (incident_inchide_zile)
     backup_nocturn.start()    # copia criptata zilnica la backup_ora (+ trimitere externa)
     import digest
     digest.start()            # rezumatul zilei pe Telegram, la digest_ora (daca e pornit)

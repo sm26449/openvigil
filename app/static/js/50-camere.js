@@ -6,11 +6,12 @@
 import { S } from './state.js';
 import { $, DET_RO, GO2RTC, JOB_STARE_RO, LIMBA, bindMore, html, icon, lista, numeCam, raw, runJob, t, toast } from './00-core.js';
 import { show } from './05-navigare.js';
-import { buildLive, deleteCamera, filt, loadCameras, matches, post, renderGroupChips, renderViews, zoomBtns } from './10-live.js';
+import { buildLive, deleteCamera, filt, filtreazaLive, loadCameras, matches, post, renderGroupChips, renderViews, zoomBtns } from './10-live.js';
 import { openHD } from './20-hd.js';
 import { buildPbCams } from './30-redare.js';
 import { storageData } from './40-evenimente.js';
 import { flash } from './60-setari.js';
+import { confirmaRetentia } from './62-simulare-retentie.js';
 import { regulaDin } from './70-ai.js';
 /* ---------- adaugare camera ---------- */
 const addOv = $('#addcam-overlay'), addForm = $('#addcam-form'), addMsg = $('#addcam-msg');
@@ -443,7 +444,12 @@ function buildCamsTable() {
     th.loading = 'lazy';
     th.alt = '';
     th.src = `/api/thumb/${c.id}`;
-    th.onerror = () => th.classList.add('broken');
+    th.onerror = () => {   // miniatura rupta: o caseta care spune ce e, nu pictograma rupta a browserului
+      const gol = document.createElement('span');
+      gol.className = 'row-thumb row-thumb-gol';
+      gol.textContent = t('fără imagine');
+      th.replaceWith(gol);
+    };
 
     const nm = document.createElement('span');
     nm.className = 'row-name';
@@ -478,7 +484,8 @@ function buildCamsTable() {
 
     const rec = document.createElement('span');
     rec.className = 'row-rec r-' + (c.record || 'continuous');
-    rec.textContent = t(REC_RO[c.record || 'continuous']);
+    // configuratia („Mod …”), separata de ce se masoara in coloana Stare (ultima scriere)
+    rec.textContent = { continuous: t('Mod continuu'), motion: t('Mod la mișcare'), off: t('Oprit') }[c.record || 'continuous'];
 
     const ai = document.createElement('span');
     ai.className = 'row-ai' + (c.detect ? ' on' : '');
@@ -663,6 +670,10 @@ function openCamPanel(c) {
   }
   sel.value = c.record || 'continuous';
   sel.onchange = async () => {
+    // „la miscare” sterge in cateva minute segmentele fara evenimente din ultimele zile
+    if (sel.value === 'motion' && !await confirmaRetentia({ cam: c.id, cam_record: 'motion', cam_days: rd.value || 0, cam_event_days: re.value || 0 })) {
+      sel.value = c.record || 'continuous'; return;
+    }
     const d = await post(`/api/cam/${c.id}/config`, { record: sel.value });
     if (d && !d.error) { c.record = sel.value; buildCamsTable(); flashP(t('Salvat')); }
   };
@@ -678,6 +689,9 @@ function openCamPanel(c) {
     const r = {};
     if (rd.value) r.days = +rd.value;
     if (re.value) r.event_days = +re.value;
+    if (!await confirmaRetentia({ cam: c.id, cam_days: r.days || 0, cam_event_days: r.event_days || 0 })) {
+      rd.value = (c.retention || {}).days || ''; re.value = (c.retention || {}).event_days || ''; return;
+    }
     const d = await post(`/api/cam/${c.id}/config`,
       { retention: Object.keys(r).length ? r : null });
     if (d && !d.error) { c.retention = Object.keys(r).length ? r : null; flashP(t('Salvat')); }
@@ -837,7 +851,35 @@ function openCamPanel(c) {
   const gpWrap = document.createElement('div');
   gpWrap.className = 'gp-wrap';
   gpWrap.append(gp, gpStare);
+  // cadre pe secunda la urmarire: treapta ceruta, iar dedesubt cat iese de fapt (placa poate da mai putin)
+  const cs = document.createElement('select');
+  const zec = (n) => String(n).replace('.', LIMBA === 'ro' ? ',' : '.');
+  cs.innerHTML = html`${[[2.5, t('Obișnuit (2,5)')], [5, t('5, pentru mașini')], [7.5, t('7,5, pentru mașini rapide')]].map(([v, e]) => html`<option value="${v}">${e}</option>`)}`;
+  cs.value = String(c.cadre_s || 2.5);
+  const csReal = document.createElement('span');
+  csReal.className = 'hint cadre-real'; csReal.setAttribute('aria-live', 'polite');
+  const csCiteste = async () => {
+    let d; try { d = await (await fetch(`/api/cam/${c.id}/cadre`)).json(); } catch { d = {}; }
+    csReal.textContent = d.obtinute != null ? t('Acum ies {n} pe secundă.', { n: zec(d.obtinute) }) : t('Ritmul real se măsoară în mai puțin de un minut.');
+  };
+  // panoul inchis opreste citirea
+  const csTimer = setInterval(() => { if (!csReal.isConnected) clearInterval(csTimer); else if (!document.hidden && csReal.offsetParent) csCiteste(); }, 15000);
+  csCiteste();
+  cs.onchange = async () => {
+    const nou = +cs.value;
+    cs.disabled = true;
+    const r = await post(`/api/cam/${c.id}/detect`, { cadre_s: nou });
+    cs.disabled = false;
+    if (!r || r.error) { cs.value = String(c.cadre_s || 2.5); flashP(t('Eroare la salvare')); return; }
+    c.cadre_s = nou;
+    csReal.textContent = t('Ritmul real se măsoară în mai puțin de un minut.');
+    flashP(t('Salvat'));
+  };
+  const csWrap = document.createElement('div');
+  csWrap.className = 'gp-wrap';
+  csWrap.append(cs, csReal);
   body.appendChild(section(t('Detecție AI (pe server)'), aiWrap,
+    field(t('Cadre pe secundă la urmărire'), csWrap, t('Mai multe cadre = mașinile rapide sunt numărate mai bine, dar placa video lucrează mai mult și celelalte camere încetinesc puțin. Se aplică imediat.')),
     field(t('Zona deservită'), gpWrap, t('Locurile de parcare pe care le vede camera. Camerele cu aceeași zonă deservită văd aceleași mașini: o sosire sau plecare văzută de mai multe e un singur incident. Gol = camera e separată.'))));
 
   // Detectii in firmware
@@ -989,7 +1031,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('#cam-panel').classList.contains('hidden')) closeCamPanel();
 });
 $('#cams-search').oninput = (e) => { filt.cams.q = e.target.value; buildCamsTable(); };
-$('#live-search').oninput = (e) => { filt.live.q = e.target.value; S.currentView = ''; buildLive(); renderViews(); };
+let liveQT = 0;
+$('#live-search').oninput = (e) => { filt.live.q = e.target.value; S.currentView = ''; clearTimeout(liveQT); liveQT = setTimeout(() => { filtreazaLive(); renderViews(); }, 150); };
 $('#scan-open').onclick = () => {
   $('#scan-panel').classList.toggle('hidden');
   if (!$('#scan-cidr').value && S.cameras.length) {
@@ -1110,6 +1153,7 @@ async function renderScena(c, box) {
       </figcaption></figure>`;
   };
   const etichete = Object.entries(d.etichete || {}).sort((a, b) => b[1] - a[1]);
+  const numarate = Object.entries(d.numarate || {}).sort((a, b) => b[1] - a[1]);
   box.innerHTML = html`
     <label class="inline"><input type="checkbox" class="scena-activ" ${d.activ ? 'checked' : ''}>
       ${t('Detecție pe schimbare, în probă: învață fundalul camerei și îți arată ce e nou, fără să dea alarme')}</label>
@@ -1122,6 +1166,7 @@ async function renderScena(c, box) {
     ${d.activ ? html`<p class="hint">${t('{cadre} cadre · {cand} candidați acum · {inst}% zonă instabilă · {zg} cadre sărite (ploaie/zgomot) · {res} reînvățări (lumină)',
         { cadre: st.cadre || 0, cand: st.candidati || 0, inst: st.instabil_pct || 0, zg: st.cadre_zgomot || 0, res: st.resetari || 0 })}</p>` : ''}
     ${etichete.length ? html`<p class="hint">${t('Până acum')}: ${etichete.map(([k, n]) => `${numeEticheta(k)} ${n}`).join(' · ')} · ${t('verdicte')}: ✓ ${d.verdicte.ok} ✕ ${d.verdicte.gresit} ? ${d.verdicte.necunoscut}${d.fundal_exemple || d.obiecte_exemple ? ' · ' + t('{f} exemple de fundal și {o} de obiecte învățate din verdictele tale', { f: d.fundal_exemple || 0, o: d.obiecte_exemple || 0 }) : ''}</p>` : ''}
+    ${numarate.length ? html`<p class="hint scena-numarate">${t('Doar numărate, în ultimele 7 zile (nu era niciun obiect)')}: ${numarate.map(([k, n]) => `${numeEticheta(k)} ${n}`).join(' · ')}</p>` : ''}
     ${d.activ ? html`<label class="inline"><input type="checkbox" class="scena-cu-fundal" ${d.cu_fundal ? 'checked' : ''}>
       ${t('Arată și necunoscuții și fundalul (ploaie, umbre, frunze, fundal învățat)')}${!d.cu_fundal && d.ascunsi ? html` <span class="hint">${t('({n} ascunși)', { n: d.ascunsi })}</span>` : ''}</label>` : ''}
     ${lista(d.candidati || [], card, d.activ ? `<p class="hint">${t('Niciun candidat încă: când ceva nou apare în cadru, îl vezi aici cu eticheta propusă.')}</p>` : '')}
@@ -1172,7 +1217,7 @@ async function renderScena(c, box) {
   }
 }
 
-export { SOUND_RO, buildCamsTable, closeCamPanel, openCountEditor, openZoneEditor, pulseData };
+export { SOUND_RO, buildCamsTable, closeCamPanel, openCountEditor, openCamPanel, openZoneEditor, pulseData };
 
 /* ---------- sanatatea fiecarei camere in lista: ultimul segment, reporniri, golurile de azi ----------
    Datele vin din /api/continuity (un singur apel pentru toata lista), dupa ce randurile exista;
@@ -1187,7 +1232,7 @@ async function camSanatate() {
     const id = +st.dataset.cam, a = acum[id], g = goluri[id] || [];
     const parti = [];
     if (a && a.mod === 'continuous') {
-      parti.push(a.scrie ? t('scrie, ultimul segment acum {varsta}', { varsta: a.varsta < 90 ? a.varsta + ' s' : Math.round(a.varsta / 60) + ' min' })
+      parti.push(a.scrie ? t('ultima scriere acum {varsta}', { varsta: a.varsta < 90 ? a.varsta + ' s' : Math.round(a.varsta / 60) + ' min' })
                          : t('nu scrie de {min} min', { min: Math.round((a.varsta || 0) / 60) }));
       if (a.reporniri) parti.push(t('{n} reporniri', { n: a.reporniri }));
     } else if (a) parti.push(a.mod === 'motion' ? t('la mișcare') : t('înregistrare oprită'));
@@ -1220,6 +1265,34 @@ function hcSistem(s) {
   ];
   if (s.inregistrari_blocate) bits.unshift(hcRand(t('Înregistrare'), t('BLOCATĂ') + ' · ' + s.inregistrari_blocate, true));
   return html`<section class="hc-card"><h3>${t('Server')}</h3>${bits}</section>`;
+}
+
+// Hardware-ul gazdei (gazda.py): memoria ECC, temperaturile, SMART. Un modul de memorie care cedeaza
+// da semne cu saptamani inainte; aici se vad fara sa le caute cineva in /sys.
+function hcGazda(g) {
+  if (!g) return '';
+  const bits = [];
+  const e = g.ecc, kb = g.memorie_scoasa_kb;
+  if (e || kb != null) {
+    const rau = (e && e.ue > 0) || kb > 0;
+    const parti = [];
+    if (e) parti.push(e.ue > 0 ? t('{n} erori NECORECTABILE', { n: e.ue }) : e.ce > 0 ? t('{n} erori corectate', { n: e.ce.toLocaleString(LIMBA) }) : t('fără erori'));
+    if (kb > 0) parti.push(t('{mb} MB scoși din uz', { mb: Math.round(kb / 1024) }));
+    if (e && rau && e.module.length) parti.push(e.module.map((m) => m.eticheta).join(', '));
+    bits.push(hcRand(t('Memorie (ECC)'), parti.join(' · '), rau));
+  }
+  for (const tmp of g.temperaturi || []) {
+    const nume = { cpu: t('Procesor'), nvme: t('Disc NVMe'), gpu: t('Placă video'), disc: t('Disc') }[tmp.fel] || tmp.senzor;
+    bits.push(hcRand(t('Temperatură: {n}', { n: nume }), Math.round(tmp.c) + ' °C', tmp.c >= tmp.prag));
+  }
+  const sm = g.smart;
+  if (sm) {
+    const rele = (sm.discuri || []).filter((d) => d.ok === false || d.realocate > 0 || d.in_asteptare > 0 || d.necorectabile > 0);
+    bits.push(hcRand(t('Discuri (SMART)'), sm.vechi ? t('raport vechi — verifică timer-ul de pe gazdă')
+      : rele.length ? rele.map((d) => d.disc).join(', ') : t('{n} discuri în regulă', { n: (sm.discuri || []).length }), sm.vechi || rele.length > 0));
+  }
+  if (!bits.length) return '';
+  return html`<section class="hc-card"><h3>${t('Hardware')}</h3>${bits}</section>`;
 }
 
 function hcCanale(n) {
@@ -1291,7 +1364,7 @@ function hcCamere(cont, sab, pulse) {
     const parti = [];
     let rau = false;
     if (a && a.mod === 'continuous') {
-      if (a.scrie) parti.push(t('scrie, ultimul segment acum {varsta}', { varsta: _varsta(a.varsta) }));
+      if (a.scrie) parti.push(t('ultima scriere acum {varsta}', { varsta: _varsta(a.varsta) }));
       else { parti.push(t('nu scrie de {min} min', { min: Math.round((a.varsta || 0) / 60) })); rau = true; }
       if (a.reporniri) parti.push(t('{n} reporniri', { n: a.reporniri }));
     } else if (a) parti.push(a.mod === 'motion' ? t('la mișcare') : t('înregistrare oprită'));
@@ -1326,7 +1399,7 @@ async function renderSanatate() {
   body.replaceChildren();
   const wrap = document.createElement('div');
   wrap.className = 'hc-wrap';
-  wrap.innerHTML = html`${hcSistem(sis)}${hcCanale(sis.notificari || {})}${hcAi(sis.ai)}${hcNvr(sis.nvr)}${hcCamere(cont, sab, Array.isArray(pulse) ? pulse : [])}`;
+  wrap.innerHTML = html`${hcSistem(sis)}${hcGazda(sis.gazda)}${hcCanale(sis.notificari || {})}${hcAi(sis.ai)}${hcNvr(sis.nvr)}${hcCamere(cont, sab, Array.isArray(pulse) ? pulse : [])}`;
   body.appendChild(wrap);
   const fr = $('#health-fresh');
   if (fr) fr.textContent = t('actualizat {ora}', { ora: new Date().toLocaleTimeString(LIMBA) });

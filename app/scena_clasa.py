@@ -108,9 +108,10 @@ def _embeddings_vocab(nume):
 
 def _yolo(crop_bgr, model, clase, quantize=None, imgsz=320):
     try:
-        res = model.predict(crop_bgr, imgsz=imgsz, conf=0.25, verbose=False, quantize=quantize)[0]
+        res = model.predict(crop_bgr, imgsz=imgsz, conf=0.25, verbose=False, quantize=quantize,
+                            rect=False)[0]     # forma fixa: vezi detect.FORMA_FIXA
     except TypeError:                      # ultralytics fara `quantize`
-        res = model.predict(crop_bgr, imgsz=imgsz, conf=0.25, verbose=False)[0]
+        res = model.predict(crop_bgr, imgsz=imgsz, conf=0.25, verbose=False, rect=False)[0]
     best = None
     for b in res.boxes:
         lbl = clase.get(int(b.cls)) if clase else None

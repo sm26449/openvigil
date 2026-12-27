@@ -62,11 +62,15 @@ def motion_cleanup():
         t.daemon = True
         t.start()
         return
-    for cam in all_cams():
-        if cam.get("record") != "motion":
-            continue
+    la_miscare = [c for c in all_cams() if c.get("record") == "motion"]
+    try:
+        ev = record.event_times_toate() if la_miscare else {}
+    except OSError as e:
+        logare.info(f"[record] motion cleanup amânat — nu pot citi evenimentele: {e}")
+        la_miscare = []
+    for cam in la_miscare:
         try:
-            n = record.prune_motion(cam["id"], record.event_times(cam["id"]),
+            n = record.prune_motion(cam["id"], ev.get(cam["id"], []),
                                     protejat=prot.get(cam["id"]))
             if n:
                 logare.info(f"[record] cam{cam['id']}: sterse {n} segmente fara miscare")
@@ -151,6 +155,8 @@ def main():
     # minute fara inregistrare pe un disc lent (audit de performanta P-11). Se reprogrameaza singura.
     threading.Thread(target=record.prune, daemon=True, name="record-retentie").start()
     motion_cleanup()
+    import jurnal
+    jurnal.porneste_restante()           # evenimentele „gol de inregistrare” ramase dintr-o pana a bazei
     continuity.start(_problema, on_rezolvat=_rezolvat)
     # lantul de custodie: SHA-256 pe fiecare segment inchis (PostgreSQL, tabelul `segmente`, lant.py)
     lant.start(lambda cam: [(t, p, fn) for t, p, fn in record._files(cam)],

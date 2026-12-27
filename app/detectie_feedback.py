@@ -77,6 +77,10 @@ def _chenar(cale, eticheta):
     return [float(b["x"]), float(b["y"]), float(b["w"]), float(b["h"])], float(b.get("conf") or 0)
 
 
+def id_verdict(cam, zi, hms, eticheta):
+    return f"d-{zi.replace('-', '')}-{hms}-{int(cam)}-{eticheta}"[:32]
+
+
 def decupaj(cam, zi, hms, eticheta):
     """Decupajul chenarului, salvat in data/scena/<cam>/ cu nume de candidat
     (<YYYYMMDD>-<HHMMSS>-<n>.jpg, n = 9xxxxx din eticheta). (nume fisier, chenar, incredere, cadru)
@@ -106,7 +110,7 @@ def decupaj(cam, zi, hms, eticheta):
 def verdict(cam, zi, hms, eticheta, verdict, nume=None, cine=None):
     """Verdictul omului pe o detectie: rand in feedback.jsonl (cu decupajul, daca se poate)."""
     import scena_web
-    eid = f"d-{zi.replace('-', '')}-{hms}-{int(cam)}-{eticheta}"[:32]
+    eid = id_verdict(cam, zi, hms, eticheta)
     fn, chenar, conf, cadru = decupaj(cam, zi, hms, eticheta)
     initial = {"eticheta_initiala": eticheta, "sursa_initiala": "yolo", "cadru": cadru,
                "t_eveniment": f"{zi} {hms[:2]}:{hms[2:4]}:{hms[4:6]}"}

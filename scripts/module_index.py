@@ -21,35 +21,35 @@ RADACINA = ("config", "gen_go2rtc")   # module Python din rădăcina repo-ului, 
 # (titlu, module Python, module ES). Ordinea de aici e ordinea din hartă.
 DOMENII = [
     ("Pornire, configurare, infrastructură",
-     "config server_main server db store settings logare sdnotify i18n health metrici jobs routes_jobs routes_system prioritate",
+     "config server_main server db store settings logare sdnotify i18n health metrici metrici_prom jobs routes_jobs routes_system prioritate gazda",
      "00-core 05-navigare state"),
     ("Conturi, roluri și acces",
      "users totp routes_auth scoping audit",
      ""),
     ("Camere și flux video",
-     "gen_go2rtc stream_proxy camctl drivers onvif discover masca routes_cameras audio_level noise_stats",
-     "10-live 15-flux 20-hd 50-camere"),
+     "gen_go2rtc stream_proxy camctl drivers onvif discover masca routes_cameras audio_level noise_stats sunete routes_sunete routes_foc",
+     "10-live 15-flux 20-hd 21-panou 50-camere"),
     ("Înregistrare, redare, probe, date",
-     "record_main record continuity lant reencode probe routes_probe marcaje routes_marcaje verificare "
-     "routes_media routes_date backup backup_nocturn",
-     "30-redare 45-fisa"),
+     "record_main record continuity lant reencode probe routes_probe marcaje routes_marcaje verificare verificare_export simulare_retentie "
+     "partajare routes_partajare routes_media routes_date backup backup_nocturn",
+     "30-redare 31-investigatie 44-partajare 45-fisa 47-verifica-export"),
     ("Evenimente, reguli, notificări",
-     "hooks rules reguli jurnal snaps routes_automation mqtt notify push routes_push telegram_bot digest "
-     "escaladare mod detectie_feedback fata_feedback numar_feedback",
+     "hooks lucratori rules reguli explicatie jurnal snaps routes_automation mqtt mqtt_ha notify push routes_push telegram_bot digest "
+     "escaladare mod prezenta detectie_feedback fata_feedback numar_feedback",
      "40-evenimente 65-program"),
     ("Incidente și triaj",
-     "incidents routes_incidents cases absenta episoade stationar",
-     ""),
+     "incidents routes_incidents cases absenta vizite locuri_fixe acoperire_ai episoade stationar",
+     "43-tura"),
     ("AI: serviciul nvr-ai și percepția",
-     "ai_main ai_client ai_track ai_analytics ai_scene detect verify track faces plates reid reid_arhiva "
+     "ai_main ai_client sunete_model foc foc_verdicte ai_track banc ai_analytics ai_scene detect verify track faces plates reid reid_arhiva "
      "describe cadere cadere_pose scorer_fp recomandari vreme llm routes_analytics mcp_server",
      "46-reid 70-ai"),
     ("„Învață scena”",
-     "scena scena_web scena_clasa scena_fundal scena_lume",
+     "scena scena_web scena_clasa scena_fundal scena_zgomot scena_lume",
      ""),
     ("Antrenare și dataset",
      "antrenare adnotare nesigure routes_ai",
-     "75-adnotare"),
+     "75-adnotare 76-banc"),
     ("Căutare semantică și întrebări",
      "semantic semantic_store semantic_feedback semantic_pg ask search_journal search_time",
      "48-cauta 49-semantic-review"),
@@ -58,7 +58,7 @@ DOMENII = [
      "24-harta-metrica 25-harta 26-harta-calibrare 27-harta-limita"),
     ("Setări (interfață)",
      "",
-     "60-setari"),
+     "60-setari 61-sunete 62-simulare-retentie 63-foc"),
 ]
 
 # Ce caută des cine intră prima dată în cod și NU e unde s-ar aștepta. Căile din `…` sunt verificate.

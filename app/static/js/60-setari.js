@@ -4,11 +4,14 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, ADMIN, campInvalid, DET_RO, esc, fdia, html, LIMBA, lista, ME, numeCam, raw, runJob, t, toast } from './00-core.js';
+import { $, ADMIN, campInvalid, DET_RO, esc, fdia, html, LIMBA, lista, ME, numeCam, raw, runJob, selectorSubfile, t, toast } from './00-core.js';
 import { loadCameras, post } from './10-live.js';
 import { hdGoLive } from './20-hd.js';
 import { AL_ICO } from './40-evenimente.js';
 import { SOUND_RO } from './50-camere.js';
+import { loadSunete } from './61-sunete.js';
+import { loadFoc } from './63-foc.js';
+import { arataSimularea, confirmaRetentia, doarRetentia, retentiaDifera } from './62-simulare-retentie.js';
 /* ---------- tabul Setari ---------- */
 const SET_LABELS = ['person', 'dog', 'cat', 'bird', 'chicken', 'pigeon',
                     'horse', 'sheep', 'cow', 'bear',
@@ -78,8 +81,11 @@ async function loadSettings(force = false) {
   // durau 2.8 secunde, adica atat astepta si butonul "Renunta" pana sa se vada ceva.
   // loadBackupNocturn umple si el campuri din formular -> INAINTE de instantaneul de referinta,
   // altfel Setarile se cred „modificate" si cer confirmare la fiecare schimbare de tab
+  loadSunete();
+  loadFoc();
   await Promise.all([loadRetention(), loadNoise(), loadHooks(), loadBackupNocturn()]);
   loadNoiseProfile();
+  loadPrezenta();
   loadContinuity();
   loadSystem(); loadTimeStatus(); loadLog();
   clearInterval(noiseTimer);
@@ -205,6 +211,8 @@ function loadMqtt(s) {
   $('#mq-user').value = s.mqtt_user || '';
   $('#mq-pass').value = s.mqtt_pass || '';
   $('#mq-topic').value = s.mqtt_topic || 'nvr';
+  $('#mq-ha').checked = !!s.mqtt_ha;
+  $('#mq-mod').checked = s.mqtt_mod_set !== false;
 }
 $('#mq-test') && ($('#mq-test').onclick = async () => {
   $('#mq-status').textContent = t('Mă conectez...');
@@ -215,6 +223,8 @@ $('#mq-test') && ($('#mq-test').onclick = async () => {
     mqtt_user: $('#mq-user').value.trim(),
     mqtt_pass: $('#mq-pass').value,
     mqtt_topic: $('#mq-topic').value.trim() || 'nvr',
+    mqtt_ha: $('#mq-ha').checked,
+    mqtt_mod_set: $('#mq-mod').checked,
   });
   $('#mq-status').textContent = r && !r.error
     ? t('Conectat la {broker} ✓ — proba publicată pe „{topic}/proba”', { broker: r.broker, topic: $('#mq-topic').value || 'nvr' })
@@ -338,7 +348,7 @@ async function openMe() {
   $('#tfa-pas1').classList.add('hidden'); $('#tfa-pas2').classList.add('hidden');
   $('#tfa-off-box').classList.add('hidden'); $('#tfa-btns').classList.remove('hidden');
   if (!meDlg.open) meDlg.showModal();
-  await Promise.all([loadTfa(), loadPushState()]);
+  await Promise.all([loadTfa(), loadPushState(), loadTelefoane()]);
 }
 for (const b of document.querySelectorAll('.me-open')) b.onclick = openMe;
 
@@ -361,6 +371,83 @@ function limbiSelect() {
   };
 }
 $('#me-close').onclick = () => meDlg.close();
+
+/* ---------- telefoanele inscrise („plecat” automat, app/prezenta.py) ----------
+   Serverul stie telefonul dupa adresa cererii; aici tinem doar id-ul, ca adresa sa se
+   improspateze singura cand routerul da telefonului alta. */
+const TEL_CHEIE = 'nvr-telefon-' + ME.user;
+const telId = () => { try { return localStorage.getItem(TEL_CHEIE); } catch { return null; } };
+const telPune = (id) => { try { id ? localStorage.setItem(TEL_CHEIE, id) : localStorage.removeItem(TEL_CHEIE); } catch {} };
+
+function telStare(x) {
+  if (x.stare === 'prezent' || x.stare === 'tace') return t('acasă');
+  if (x.stare === 'absent') return t('lipsește de {n} min', { n: x.lipsa_min || 0 });
+  return t('încă neverificat');
+}
+function telRanduri(el, telefoane, cuCont, reincarca) {
+  el.innerHTML = html`${lista(telefoane, (x) => html`<div class="tel-rand">
+    <span><b>${x.nume}</b>${cuCont ? ` · ${x.user}` : ''} <span class="hint">${telStare(x)}</span></span>
+    <button type="button" class="link-btn tel-scoate" data-id="${x.id}" aria-label="${t('Scoate telefonul {n}', { n: x.nume })}">${t('scoate')}</button>
+  </div>`, html`<p class="hint">${t('Niciun telefon înscris.')}</p>`)}`;
+  for (const b of el.querySelectorAll('.tel-scoate')) {
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await fetch('/api/me/telefon/' + b.dataset.id, { method: 'DELETE' });
+        if (!r.ok) throw new Error((await r.json()).error || r.status);
+        if (telId() === b.dataset.id) telPune(null);
+      } catch (e) { toast(t('Eroare: {e}', { e: e.message }), true); }
+      reincarca();
+    };
+  }
+}
+async function loadTelefoane() {
+  const el = $('#tel-lista');
+  try {
+    const r = await fetch('/api/me/telefon');
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    telRanduri(el, d.telefoane || [], false, loadTelefoane);
+  } catch { el.innerHTML = html`<p class="hint">${t('Telefoanele nu s-au putut citi.')}</p>`; }
+}
+function telNume() {
+  const ua = navigator.userAgent;
+  return /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad'
+    : (/Android[^;)]*; ([^;)]+)/.exec(ua) || [])[1]?.replace(/ Build.*/, '').replace(/^K$/, 'Android') || t('telefon');
+}
+$('#tel-adauga').onclick = async () => {
+  // un calculator care sta mereu acasa ar bloca „plecat” pentru totdeauna
+  if (!/Android|iPhone|iPad|Mobile/.test(navigator.userAgent)
+      && !confirm(t('Dispozitivul ăsta nu pare un telefon. Dacă rămâne acasă, sistemul nu va trece niciodată singur pe „Plecat”. Îl înscrii totuși?'))) return;
+  const d = await post('/api/me/telefon', { nume: telNume() });
+  if (d && d.ok) { telPune(d.id); flash('#tel-msg', t('Telefon înscris.')); }
+  loadTelefoane();
+};
+if (telId()) {
+  fetch('/api/me/telefon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: telId() }) })
+    .then((r) => r.json()).then((d) => { if (d.scos) telPune(null); }).catch(() => {});
+}
+
+function prezArata(d) {
+  $('#prez-activ').checked = !!d.activ;
+  $('#prez-minute').value = d.minute || 15;
+  $('#prez-retele').value = (d.retele || []).join(', ');
+  telRanduri($('#prez-lista'), d.telefoane || [], true, loadPrezenta);
+}
+async function loadPrezenta() {
+  try {
+    const r = await fetch('/api/prezenta');
+    if (!r.ok) throw new Error(r.status);
+    prezArata(await r.json());
+  } catch { flash('#prez-msg', t('Telefoanele nu s-au putut citi.'), true); }
+}
+$('#prez-salveaza').onclick = async () => {
+  const d = await post('/api/prezenta', {
+    activ: $('#prez-activ').checked, minute: +$('#prez-minute').value || 15,
+    retele: $('#prez-retele').value.split(/[\s,;]+/).filter(Boolean),
+  });
+  if (d && d.ok) { prezArata(d); flash('#prez-msg', t('Salvat.')); } else loadPrezenta();
+};
 
 async function loadTfa() {
   try {
@@ -600,10 +687,12 @@ function settingsBody() {
     backup_fete: $('#bn-fete').checked,
     backup_dataset: $('#bn-dataset').checked,
     incident_gap_sec: +$('#inc-gap').value || 300,
+    incident_inchide_zile: Math.max(0, Math.round(+$('#inc-inchide').value || 0)),
     webhook_urls: $('#wh-urls').value.split('\n').map((s) => s.trim()).filter(Boolean),
     webhook_secret: $('#wh-secret').value.trim(),
     webhook_events: [...$('#wh-events').querySelectorAll('input:checked')].map((c) => c.dataset.ev),
     api_token: $('#wh-token').value.trim(),
+    metrics_token: $('#met-token').value.trim(),
     noise_alarm_enabled: $('#noise-on').checked,
     noise_threshold_db: numSau('#noise-thr', -25),
     noise_sustain_sec: numSau('#noise-sustain', 5),
@@ -767,6 +856,7 @@ async function loadNoise(liveOnly = false) {
     if (!liveOnly) {
       $('#noise-on').checked = d.reguli.noise_alarm_enabled;
       $('#inc-gap').value = d.reguli.incident_gap_sec ?? 300;
+      $('#inc-inchide').value = d.reguli.incident_inchide_zile ?? 0;
       $('#noise-thr').value = d.reguli.noise_threshold_db;
       $('#noise-sustain').value = d.reguli.noise_sustain_sec;
       $('#noise-spike').value = d.reguli.noise_spike_db;
@@ -801,6 +891,7 @@ async function loadNoise(liveOnly = false) {
 }
 $('#noise-on').onchange = checkDirty;
 $('#inc-gap').oninput = checkDirty;
+$('#inc-inchide').oninput = checkDirty;
 $('#wh-urls').oninput = checkDirty;
 $('#wh-secret').oninput = checkDirty;
 
@@ -814,6 +905,7 @@ async function loadHooks() {
     $('#wh-urls').value = (s.webhook_urls || []).join('\n');
     $('#wh-secret').value = s.webhook_secret || '';
     $('#wh-token').value = s.api_token || '';
+    $('#met-token').value = s.metrics_token || '';
     const alese = new Set(s.webhook_events || Object.keys(w.evenimente));
     $('#wh-events').innerHTML = html`<b>${t('Ce evenimente trimitem')}</b>${
       Object.entries(w.evenimente).map(([k, txt]) =>
@@ -845,6 +937,15 @@ $('#wh-token-new').onclick = () => {
   $('#wh-token').value = btoa(String.fromCharCode(...b)).replace(/[+/=]/g, '').slice(0, 32);
   checkDirty();
 };
+
+$('#met-token-new').onclick = () => {
+  if ($('#met-token').value && !confirm(t('Prometheus-ul care folosește jetonul actual nu va mai putea citi metricile. Generezi altul?'))) return;
+  const b = new Uint8Array(24);
+  crypto.getRandomValues(b);
+  $('#met-token').value = btoa(String.fromCharCode(...b)).replace(/[+/=]/g, '').slice(0, 32);
+  checkDirty();
+};
+$('#met-token-off').onclick = () => { $('#met-token').value = ''; checkDirty(); };
 
 /* ---------- continuitatea inregistrarii ---------- */
 const nume2 = (d, cid) => (d.acum.find((c) => c.id === +cid) || {}).name || t('cam {id}', { id: cid });
@@ -1280,6 +1381,8 @@ for (const b of document.querySelectorAll('.snav-item')) {
   };
 }
 
+selectorSubfile('#set-nav', '.snav-item', t('Toate secțiunile setărilor'));
+
 /* Un singur model de salvare: modificarile se aduna, bara de jos apare doar cand exista
    ceva nesalvat. Butoanele care FAC ceva (test, sincronizare, redare) raman separate. */
 let savedSnapshot = null;
@@ -1309,6 +1412,14 @@ window.addEventListener('beforeunload', (e) => {
 $('#s-save').onclick = async () => {
   const payload = settingsBody();
   const trimis = JSON.stringify(payload);   // ce TRIMITEM acum, nu ce e in formular dupa await
+  if (savedSnapshot && retentiaDifera(JSON.parse(savedSnapshot), payload)) {
+    const b = $('#s-save');
+    b.disabled = true;
+    flash('#s-msg-save', t('Verific ce s-ar șterge…'));
+    const da = await confirmaRetentia(doarRetentia(payload));
+    b.disabled = false;
+    if (!da) { flash('#s-msg-save', t('Nesalvat')); return; }
+  }
   const d = await post('/api/settings', payload);
   if (d && !d.error) {
     // Reper = payloadul confirmat, nu formularul curent: o editare facuta in timpul salvarii
@@ -1318,6 +1429,7 @@ $('#s-save').onclick = async () => {
     flash('#s-msg-save', t('Salvat'));
   } else flash('#s-msg-save', t('Eroare la salvare'), true);
 };
+$('#ret-sim').onclick = () => arataSimularea(settingsBody(), $('#ret-sim-rez'), $('#ret-sim'));
 $('#s-revert').onclick = () => { loadSettings(true); };   // „Renunta": reincarca intentionat, peste draft
 for (const btn of document.querySelectorAll('.s-test')) {
   btn.onclick = async () => {

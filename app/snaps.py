@@ -160,6 +160,15 @@ def _index_zi(day):
     return idx
 
 
+def exact(cam, day, sec, eticheta, marja=3):
+    """Cadrul cu eticheta ceruta salvat chiar atunci (±marja secunde), sau None."""
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", day or "") or cam is None or not eticheta:
+        return None
+    capat = f"_cam{int(cam)}_{eticheta}.jpg"
+    ale = [(abs(s - sec), fn) for s, fn in _index_zi(day).get(int(cam)) or [] if abs(s - sec) <= marja and fn.endswith(capat)]
+    return min(ale)[1] if ale else None
+
+
 def cel_mai_apropiat(cam, day, de_la, pana_la):
     """Cadrul salvat al camerei cel mai apropiat de mijlocul intervalului [de_la, pana_la]
     (secunde din zi), sau None. Pentru miniatura de pe cardurile de incident (audit UX-F)."""
@@ -256,6 +265,11 @@ def prune():
         scena_web.curata(keep_days)
     except Exception as e:
         logare.error(f"[snaps] curatarea decupajelor scenei a esuat: {str(e)[:60]}")
+    try:   # pozele recunoasterilor de foc si fum
+        import foc
+        foc.curata(keep_days)
+    except Exception as e:
+        logare.error(f"[snaps] curatarea pozelor de foc a esuat: {str(e)[:60]}")
     try:   # arhiva de corpuri (re-ID) are aceeasi retentie ca pozele
         import reid_arhiva
         reid_arhiva.curata()

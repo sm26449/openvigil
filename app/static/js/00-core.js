@@ -18,6 +18,33 @@ const $ = (s) => document.querySelector(s);
 
 // Comutator „mai multe" (butoanele „⋯"/„Unelte" de pe mobil): leaga btnSel sa comute clasa `cls`
 // pe targetSel si sa reflecte starea in aria-expanded. Un singur loc pentru cele 5 bare colapsabile.
+// Subfilele pe telefon sunt un rand derulabil: lista completa sta intr-un selector langa ele, ca
+// nicio sectiune sa nu depinda de derulare. Alegerea apasa fila, deci exista un singur drum.
+function selectorSubfile(navSel, itemSel, eticheta) {
+  const nav = $(navSel);
+  if (!nav) return;
+  const file = [...nav.querySelectorAll(itemSel)];
+  const sel = document.createElement('select');
+  sel.className = 'nav-toate';
+  sel.setAttribute('aria-label', eticheta);
+  sel.title = eticheta;
+  const reface = () => {
+    sel.innerHTML = '';
+    for (const b of file) {
+      if (getComputedStyle(b).display === 'none') continue;
+      const nume = [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+      sel.add(new Option(nume, b.dataset.pane, false, b.classList.contains('on')));
+    }
+  };
+  reface();
+  sel.addEventListener('focus', reface);
+  sel.onchange = () => {
+    const b = file.find((x) => x.dataset.pane === sel.value);
+    if (b) { b.click(); b.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+  };
+  nav.addEventListener('click', (e) => { if (e.target.closest(itemSel)) reface(); });
+  nav.prepend(sel);
+}
 function bindMore(btnSel, targetSel, cls) {
   const btn = $(btnSel), target = $(targetSel);
   if (!btn || !target) return;
@@ -261,7 +288,7 @@ S.cameras = [];
    job, noi intrebam /api/jobs/<id> pana e gata si descarcam fisierul. Tava din dreapta-jos
    arata progresul si lasa anularea. */
 const JOB_RO = { backup: 'Copie de siguranță', export: 'Export MP4', raport: 'Fișă probatorie', clip: 'Clip', chenare: 'Chenare pe clip',
-                 dosar: 'Dosar ZIP', camera_noua: 'Camera nouă' };
+                 dosar: 'Dosar ZIP', camera_noua: 'Camera nouă', banc: 'Banc de probă', partajare: 'Link de clip' };
 const JOB_STARE_RO = { asteapta: 'în coada', ruleaza: 'ruleaza', gata: 'gata', eroare: 'eroare', anulat: 'anulat' };
 const jobsSeen = new Map();   // id -> ultimul job vazut (pentru tava)
 function jobsTray() {
@@ -499,4 +526,4 @@ for (const sel of document.querySelectorAll('select[multiple]')) bifeMultiple(se
 
 // numele camerei pentru afisare; „cam N” doar daca a disparut din configurare (audit UX-D)
 const numeCam = (id) => (S.cameras.find((c) => c.id === +id) || {}).name || t('cam {id}', { id });
-export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, campInvalid, citesteJson, clipReady, esc, fdia, gridFrame, html, icon, lista, numeCam, raw, runJob, streamEl, t, talkStart, talkStop, toast };
+export { $, ADMIN, CAN_ACT, DET_RO, EV_RO, GO2RTC, HD_MODE, HLS_SUFFIX, JOB_STARE_RO, LIMBA, ME, bindMore, campInvalid, citesteJson, clipReady, esc, fdia, gridFrame, html, icon, jobWait, lista, numeCam, raw, runJob, selectorSubfile, streamEl, t, talkStart, talkStop, toast };

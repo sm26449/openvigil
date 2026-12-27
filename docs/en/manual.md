@@ -112,6 +112,23 @@ at the bottom right (progress from ffmpeg, cancel) and downloads the file from
 Clicking the timeline pre-fills the interval (+2 min). Local = instant cut (`-c copy`);
 NVR = real-time RTSP pull (takes about as long as the clip; HEVC, hvc1 tag). `GET /api/export`.
 
+**Expiring clip link** (`app/partajare.py`, administrator only): the *🔗 Link* button next to export or in an
+event sheet makes a copy of the interval (at most 10 minutes, H.264, silent unless you ask for sound) and
+gives an address `/p/<token>` that works for one hour, one day or 7 days, without an account. The page shows
+only that clip and not the camera name. The address is shown once; only its fingerprint stays in the
+database. Active links are listed and revoked from *My exports* → *Active links*; on expiry the copy is
+deleted. Someone outside the network can open it only if the application is reachable from the internet; in
+the proxy it is enough to publish the `/p/` path. The address base is the interface address from Settings or,
+if empty, the one in the browser.
+
+**Check before export** (`app/verificare_export.py`, `GET /api/export/verificare`): when the interval is
+complete, the file downloads directly. If something is missing, a dialog shows the gaps, the retention
+protection, the re-encoded segments and those without a fingerprint, and offers the continuous parts
+(over a gap the watermark would show the wrong time). The *Check* button opens it at any time, and
+*Verify fingerprints* recomputes SHA-256 for every source segment. For cases
+(`GET /api/cases/<id>/verificare`), the ZIP with `?bucati=1` holds one clip per continuous part; for
+every clip the manifest lists the source segments and their state.
+
 ## Events on the timeline
 The dots on the playback bar = the detections (green) and alarms (red) of the searched day
 (from the snapshots); click a dot = play from that moment.
@@ -132,6 +149,12 @@ its own list on the right (click = play, ✕ = remove protection). It may have a
 the operator only on their own cameras. Retention (`app/record.py`) reads the active
 protections once per pass; if the database is unavailable it defers cleanup for an hour
 rather than risk an evidence range.
+
+**Retention simulation** (`app/simulare_retentie.py`, `GET /api/retention/simulare`, admin only): in
+Settings → Recording, *Simulate cleanup* shows for every camera what would stay, move to the archive and be
+deleted at the next cleanup with the values in the form, plus what would be deleted only because of the
+change. It uses the same decision functions as the real deletion. Saving asks for confirmation when
+something extra would be lost; so do a camera's own retention and switching it to motion mode.
 
 ### The "Alarms" tab (snapshots + clips)
 On every YOLO detection (with the boxes drawn) and every camera alarm (motion,
@@ -268,6 +291,30 @@ refreshes every 10 s only while the grid is visible and only incrementally (`/ap
 new frames pulse for a moment. Thumbnails come from `/api/flux/thumb/<day>/<fn>` (200 px, in-memory
 cache, same access rules as `/snapshots`); 40 full-size photos would have been ~4 MB.
 Logic in `app/static/js/15-flux.js`, the category in `routes_analytics._flux_categorie`.
+
+**Tracking frames per second** (camera card → "AI detection"): 2.5 (normal), 5 or 7.5. At the normal rate a fast
+car moves too far between frames and is not counted; above 2.5 the camera gets frames more often and a wider
+match. The rate actually reached is shown under the choice: the graphics card may deliver less than requested, and
+the other cameras slow down slightly. It applies immediately. Raise it only where cars pass.
+
+**Several cameras on a common interval** (`js/31-investigatie.js`): with *+ cameras*, a coverage band per
+camera appears under the timeline (click = move playback). The common clock follows the camera furthest
+behind; the others wait for it. Where a camera has no footage its tile says until when, its stream stops and
+it restarts by itself at the first footage. The address is `#pb/<camera>/<day>/<second>/<other cameras>`.
+*Back to the event card / search / map* (or Back on a phone) reopens the screen you came from, filters included.
+
+**Shift report** (`app/absenta.py`, `app/acoperire_ai.py`): the "While you were away" card also shows
+recording gaps (continuous cameras), cameras from which tracking received no image (over 3 minutes, from
+`data/fara_analiza.json`), events that reached the log more than 2 minutes late (the *Only recovered late*
+filter in the Log) and, for admins, the last backup. A part that could not be read is reported as such.
+Analysis history and delays are recorded from this version on.
+
+**Alert explanation** (`app/explicatie.py`, `GET /api/incidents/<id>/explicatie`): in the event card, *Why
+the alert fired and where it went* shows the mode at the time, the severity, the rules that fired or were
+held back (pause, mode, day, hour), the AI check of perimeter alarms, the channels tried (push, Telegram,
+email, alert service, webhook) and the effect of the verdict on the learned filter. Steps are written as
+they happen, in the `alerta_pasi` table, and kept for 30 days; events from before this version have no
+channels. Detection messages with a photo are sent by the `ai` service and are not tracked here.
 
 **The event card** (`app/static/js/45-fisa.js`, native dialog `#fisa`): a single place for
 any event, opened from the feed (click a frame), from the log and from incidents (the
@@ -412,6 +459,71 @@ that the server has gone down). The "MQTT" action of a rule publishes any messag
 the light in Home Assistant/Zigbee2MQTT/Tasmota. The connection reconnects by itself; a downed
 broker stops nothing (events stay in the local log).
 
+**Home Assistant** (`app/mqtt_ha.py`, off by default): with "Show the cameras in Home Assistant" ticked, every
+camera appears there by itself as a device (person, vehicle, animal, connection), and the system gets the
+home / away / night switch and the number of unhandled incidents. Motion sensors turn off by themselves
+after 60 s. Added, renamed or deleted cameras are updated within a minute; unticking removes everything from
+Home Assistant. No images are sent. Steps: the MQTT integration in Home Assistant on the same broker, then the
+broker, account and checkbox here. The account must be able to write to `nvr/#` and `homeassistant/#` and read
+`nvr/mod/set` and `homeassistant/status` (on Mosquitto with an ACL a missing right gives no error: the entities
+simply do not appear). Whoever can write to `nvr/mod/set` can switch the system to "Home": use a broker with a
+password or untick "The … mode can be changed over MQTT". A command retained on the broker is ignored.
+
+## Sound recognition (trial)
+
+Settings → Detection → "Sound recognition" (`app/sunete.py`, `app/sunete_model.py`; off by default). It listens
+to the cameras with a microphone and recognizes two things:
+- **the alarm of a smoke detector**, by the rhythm of beeps on one frequency between 2.7 and 3.7 kHz: three
+  beeps and a pause (the standard pattern), or equal beeps lasting at least 20 s. Computed in `web`, so it
+  works with the AI service stopped. Low-tone detectors (520 Hz) are not recognized;
+- **breaking glass**, with a model running in `ai` (~170 MB VRAM). It only gets 5 s pieces where something
+  clearly stands out from the background. Dishes in a kitchen may rarely fool it. From far away or through
+  noise many breaks are missed: it is a help, not a burglar sensor.
+
+**Trial**: while ticked, recognitions are only noted (journal + the list below the settings, with the 12 s of
+sound), without incidents or rules. Listen and press "Real" / "False"; when satisfied, untick the trial: a
+smoke alarm becomes a critical incident, breaking glass an incident (critical at night), and the "Recognized
+sound" trigger can start rules. The list keeps the last 200.
+
+"Hear nothing" = the level of a camera has not moved at all for at least 12 hours: the camera reports a
+microphone, but nothing is connected to the input. This does not replace a certified smoke detector or alarm.
+
+## The camera panel: "What happened"
+
+Open a camera from Live: its panel sits to the right of the picture (on a phone, behind the ☰ button at the top).
+- **What it sees now**: the objects detected right now and, for the ignored ones, the reason.
+- **New since your last visit**: appearances close together (pause under 10 minutes) are one row, with a picture
+  and details; a click opens the recording at that moment. Below, what you already saw in the last 24 hours.
+
+- **True / False** (administrator): the verdict applies to the picture in the row and teaches detection, like the
+  Telegram buttons. When something **always appears in the same place** (a decorated tree, a post mistaken for a person),
+  the panel says so, and "False" stops all announcements from that exact box, whatever the label. People passing by are
+  still seen; someone standing right in front of it, covering it at the same size, is not announced while there. Undo it
+  under **Ignored places → Announce again**, further down the panel. If you move the thing, remove the place.
+- **How the camera is set up** (administrator): what runs on it, with a link to its settings.
+
+The visit is per account and camera, the same on all devices. It ends when you close the camera, switch to another,
+hide the window or leave the screen (3 minutes without any movement). With the panel closed and unseen news, they
+stay new. On a computer, hiding the panel is remembered. "Learn the scene" candidates and raw camera alarms are left out.
+
+## Fire and smoke in the picture (trial)
+
+Settings → Detection → "Fire and smoke in the picture" (`app/foc.py`; off by default). It looks at every tracked
+camera every ~5 s, on the already decoded frame. It notes something only after seeing flames or smoke **in the
+same place at least 3 times within 40 s**; a place already announced stays quiet while it keeps being seen and one more day,
+unless the certainty clearly rises above what is usual there. On infrared, "smoke" half the frame wide is fog.
+
+- **Second check**: if AI descriptions are on, their model is asked "is there fire or smoke?". The answer
+  is shown next to the announcement. A "no" does not stop it (at night it is often wrong), it only lowers the severity.
+- **Your verdict**: "False" asks for more certainty in the same place on the same camera (a lamp, a window at
+  sunset); a clear fire still gets through there. Press again to withdraw it.
+- **Trial**: while ticked it only notes (journal + the list with pictures). Without it, fire is a critical
+  incident, smoke an incident (critical at night), and the "Fire or smoke in the picture" trigger can start rules.
+
+The model (`data/modele/foc-fum-v1.pt`) does not ship with the Docker image; train it locally, from public
+pictures, with `scripts/foc_antreneaza.py`. Limits: thin smoke and very small flames are missed, and at night, on
+infrared, it sees much less. It does not replace a certified smoke detector or alarm.
+
 ## Dataset and training (YOLO fine-tuning, local)
 Besides the frames below, the **verdicts from "Learn the scene"** (and those under the YOLO detections
 on Telegram) feed the same dataset — confirmed crops as positive examples, "just
@@ -457,6 +569,14 @@ those under the threshold with a dashed line), the most uncertain first. The sou
 in the editor: you correct/confirm -> the frame goes into `images/train` as human-verified and leaves the
 queue; "Ignore" removes it without it going in. That way you correct the 50 frames that matter, not 7,000.
 (`app/nesigure.py`; routes `/api/adnotare/nesigure/scaneaza|stare`, `.../cadru/nesigure/<fn>/ignora`.)
+
+**Test set** (source "test set: measures detection"): how much the model finds and how much it misses. `data/dataset`
+only collects frames where the model saw something, so it cannot show what it misses; this set takes random moments from
+the recordings and from the cameras' own motion alarms. Mark everything you see and confirm, empty frames too. The order is
+random: stop whenever you like, the finished part is still a fair sample. The set is never used for training. Build it once
+with `python scripts/set_proba.py construieste`; `python scripts/set_proba.py masoara [--model ...] [--imgsz ...] [--conf ...]`
+prints found / missed / wrong for people, vehicles and animals and per camera, only from human-confirmed frames.
+It measures the model on a single frame; the zone, the two-frame confirmation and ignored places are not counted.
 
 ## Learn the scene: change detection, open vocabulary, verdicts (2026-10-26 … 11-01)
 Besides YOLO (which knows the classes it was trained on), each camera can learn what
@@ -700,8 +820,16 @@ Telegram remains the fallback channel, it does not depend on any phone.
   Notifications, "Accept commands", only from the configured chat), MQTT (`nvr/mod/set`, and
   the state is published retained on `nvr/mod`), the token API (`GET/POST /api/v1/mod`) or
   a rule. "Night automatically" (Settings) switches home → night at `night_start` and back at
-  `night_end`; "away" is never touched automatically. Every change goes into the log (event
+  `night_end`; "away" is set automatically only by the schedule or by phones (below). Every change goes into the log (event
   `mod`) and into the audit, with who and from where.
+  **"Away" based on phones** (`app/prezenta.py`, off by default): each person registers their phone in
+  "My account" → "This is my phone", from the phone, on the home Wi-Fi. The administrator turns the
+  feature on in Settings. When all phones are missing for 15 minutes (adjustable) the mode switches to
+  "Away"; when the first one returns it goes back to "Home" (or to the scheduled / night mode). A mode
+  chosen by a person in between is kept, and while the house is empty the schedule does not disarm.
+  Limits: anyone home without a registered phone is not seen; if only the Wi-Fi fails, phones look gone;
+  VPN addresses cannot be registered. If phones are on a different network than the server, enter that
+  network in Settings.
   The mode also changes **severity**: in "Home", an unknown person (episode, perimeter intruder,
   unrecognised face) drops one level — by day it stays in the log only, at night it is
   "attention", not "critical" — because on high-mounted cameras even the household is not
@@ -804,9 +932,13 @@ All from the Recordings tab (`app/analiza.py`, `app/routes_analiza.py`), on the 
   `arhiva_min_free_gb`. The main disk's space guard also moves the segments with
   events to the archive instead of deleting them. `record._files()` sees both tiers, so
   playback, export, coverage and the time-lapse do not know the difference. Off when the directory
-  is empty. Note: the 7.3 TB disk at /srv/nfs/disc2_8tb is NTFS mounted read-only and holds
-  other data — to be used, it must be remounted rw (or another disk), a decision to make
-  separately; Settings shows whether the directory exists and is writable.
+  is empty. "With events" means there are saved snapshots for that segment; a day that cannot be read,
+  or whose snapshots have already expired, counts as "unknown" and is kept as an event. If the archive
+  does not respond or the copy check fails, the segment stays on the primary disk and an alert is sent.
+  Under space pressure, segments without events go first, then those with events that do not fit in the
+  archive, and the shortened retention is announced. Protected intervals (evidence holds, case files)
+  are never deleted or re-encoded. Example: mount the second disk at `/srv/arhiva`, put the path in
+  `ARHIVA_DIR` in `.env`, then check in Settings that the directory exists and is writable.
 - **Encrypted nightly copy** (Settings → Tools; `app/backup_nocturn.py`): daily at
   `backup_ora`, a tar.gz encrypted in 8 MB chunks (Fernet, key from `data/backup_key`, 0600; built as a stream, without holding the backup in memory) with everything that
   cannot be rebuilt: the configuration, accounts, rules, incidents, case files, the mode, the map,

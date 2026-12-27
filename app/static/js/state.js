@@ -14,6 +14,9 @@ export const S = {
   // camerele suplimentare din redarea pe mai multe camere (id-uri), fara camera principala.
   // Scrie: 30-redare.js (+ camere), 40-evenimente.js (scoate camera aleasa ca principala).
   pbExtra: [],
+  // de unde s-a intrat in redare: {hash, eticheta, refa()} sau null; Inapoi redeschide fisa / cautarea.
+  // Scrie: 31-investigatie.js (laRedare), 05-navigare.js (o consuma in popstate, o uita la alt ecran).
+  pbRetur: null,
   // proba in asteptarea alegerii dosarului: {cam, start, end, nota, event_id} sau null.
   // Scrie: 45-fisa.js, 30-redare.js (marcaj), 40-evenimente.js (alegerea dosarului / renuntare).
   pendingProba: null,

@@ -20,6 +20,7 @@ pentru restul), iar codul care conteaza pe producator trece pe aici:
 Camera ONVIF isi tine URL-urile aflate la adaugare in `onvif: {main, sub, poza}` din
 registru, ca sa nu intrebe camera la fiecare pornire de flux.
 """
+import os
 import urllib.parse
 
 from i18n import t
@@ -29,6 +30,10 @@ VENDORI = {"hik": "Hikvision (ISAPI)", "onvif": "ONVIF (generic)", "demo": "Demo
 # camerele demo: go2rtc genereaza singur imaginea (ffmpeg lavfi), fara nicio camera reala —
 # interfata se poate vedea si testa pe o instalare goala, iar capturile publice nu arata
 # casa nimanui. Tiparul (testsrc2, smptebars...) vine din cam["demo"].
+# DEMO_FILME: o casa desenata in 3D (tot sintetica), cate un film de 24 s in bucla pe camera; in ele
+# detectia chiar gaseste omul si masina. Tiparele raman pentru camerele demo adaugate mai demult.
+DEMO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo")
+DEMO_FILME = ("intrare", "alee", "gradina", "strada")
 DEMO_TIPARE = ("testsrc2", "testsrc", "smptebars", "gradients")   # fara mandelbrot (135% CPU, bitrate urias) si fara life (arata ca zgomot)
 
 
@@ -37,6 +42,9 @@ def este_demo(cam):
 
 
 def demo_sursa(cam, mare):
+    film = (cam or {}).get("demo")
+    if film in DEMO_FILME:
+        return f"ffmpeg:{os.path.join(DEMO_DIR, film)}.mp4#input=demo" + ("#video=copy" if mare else "#video=h264#width=640")
     tipar = (cam or {}).get("demo") if (cam or {}).get("demo") in DEMO_TIPARE else DEMO_TIPARE[0]
     size = "1280x720" if mare else "640x360"
     return f"ffmpeg:virtual?video={tipar}&size={size}&rate=15#video=h264"

@@ -72,9 +72,14 @@ def calculeaza(perechi):
     _, s, vt = np.linalg.svd(np.array(rows))
     hn = vt[-1].reshape(3, 3)
     h = np.linalg.inv(tp) @ hn @ tc
-    if abs(h[2, 2]) < 1e-12 or abs(np.linalg.det(h)) < 1e-12:
+    h = h / np.abs(h[2]).max()
+    if abs(np.linalg.det(h)) < 1e-12:
         raise ValueError(t("punctele nu dau o transformare validă — verifică perechile"))
-    h = h / h[2, 2]
+    # Matricea e data pana la un semn: il alegem pe cel la care solul marcat e in fata camerei
+    # (w > 0). Impartirea la h[2,2] lua drept „in fata” coltul de sus al cadrului, adica cerul,
+    # si refuza orice camera care vede orizontul.
+    if h[2] @ np.append(cam.mean(axis=0), 1.0) < 0:
+        h = -h
     # toate punctele de calibrare trebuie sa cada in fata camerei (acelasi semn al lui w)
     err = 0.0
     for cx, cy, px, py in pp:

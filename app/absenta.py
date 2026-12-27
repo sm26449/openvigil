@@ -10,6 +10,7 @@ import time
 from collections import Counter
 
 import incidents
+import logare
 import rules
 
 MAX_ZILE = 7          # o absenta mai lunga se rezuma tot pe ultima saptamana
@@ -39,7 +40,70 @@ def _grupeaza(evs):
     return grupuri
 
 
-def rezumat(de_la, visible=None, acum=None):
+def _ora(ts):
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts))
+
+
+def _goluri(de_la, acum, visible):
+    """Golurile de inregistrare pe camerele continue: [{cam, n, sec, primul}], cele mai mari primele."""
+    import continuity
+    out = []
+    for c in continuity._cams():
+        if c.get("record", "continuous") != "continuous" or (visible is not None and c["id"] not in visible):
+            continue
+        gol, zi = [], de_la
+        while True:
+            for g in continuity.gaps(c["id"], time.strftime("%Y-%m-%d", time.localtime(zi))):
+                a, b = max(g["start"], de_la), min(g["end"], acum)
+                if gol and a - gol[-1][1] < 1:             # acelasi gol, taiat la miezul noptii
+                    gol[-1][1] = b
+                elif b - a >= 60:
+                    gol.append([a, b])
+            zi = continuity._day_bounds(time.strftime("%Y-%m-%d", time.localtime(zi)))[1] + 1
+            if zi >= acum:
+                break
+        if gol:
+            out.append({"cam": c["id"], "n": len(gol), "sec": round(sum(b - a for a, b in gol)), "primul": _ora(gol[0][0])})
+    return sorted(out, key=lambda x: -x["sec"])
+
+
+def _fara_analiza(de_la, acum, visible):
+    """[{cam (None = toate), sec, primul}]: camerele din care urmarirea n-a primit imagine."""
+    import acoperire_ai
+    pe = {}
+    for c, a, b in acoperire_ai.intervale(de_la, acum):
+        cam = None if c == acoperire_ai.TOATE else int(c)
+        if cam is not None and visible is not None and cam not in visible:
+            continue
+        r = pe.setdefault(cam, {"cam": cam, "sec": 0, "primul": _ora(a)})
+        r["sec"] += round(b - a)
+    return sorted(pe.values(), key=lambda x: -x["sec"])
+
+
+def _copie(*_):
+    import gazda
+    la = gazda.ultima_copie_la()
+    return {"la": _ora(la) if la else None,
+            "ok": gazda.stare_copie_acum() in ("ok", "prima_neprogramata")}
+
+
+def tura(de_la, acum, visible=None, admin=False):
+    """Ce a lipsit sistemului cat ai lipsit tu. O parte care nu se poate citi e None, nu „zero”."""
+    parti = {"goluri": _goluri, "fara_analiza": _fara_analiza,
+             "tarzii": lambda a, b, v: len(rules.journal(limit=5000, since=a, cams=v, cu="intarziere_s"))}
+    if admin:                                              # copiile sunt treaba administratorului
+        parti["copie"] = _copie
+    out = {}
+    for nume, fn in parti.items():
+        try:
+            out[nume] = fn(de_la, acum, visible)
+        except Exception as e:
+            logare.info(f"[absenta] {nume}: {str(e)[:80]}")
+            out[nume] = None
+    return out
+
+
+def rezumat(de_la, visible=None, acum=None, admin=False):
     acum = acum or time.time()
     de_la = max(float(de_la), acum - MAX_ZILE * 86400)
     evs = rules.journal(limit=5000, min_sev="atentie", since=de_la, cams=visible)
@@ -81,6 +145,8 @@ def rezumat(de_la, visible=None, acum=None):
         pass
     return {
         "de_la": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(de_la)),
+        "de_la_sec": round(de_la),
+        "tura": tura(de_la, acum, visible, admin),
         "ore": round((acum - de_la) / 3600, 1),
         "incidente": len(inc),
         "critice": sum(1 for e in inc if e["sev"] == "critic"),

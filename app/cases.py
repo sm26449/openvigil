@@ -13,7 +13,8 @@ ZIP le face routes_incidents.py (are acces la ffmpeg si la NVR).
 
 Probele pastreaza timpii exact cum vin din UI (timestamp Hik compact „…Z", dati asa
 mai departe la ffmpeg). Footage-ul pus intr-un dosar se auto-protejeaza de retentie
-printr-o intrare in tabelul `probe` (vezi _protejeaza_footage / app/probe.py).
+printr-o intrare in tabelul `probe`, scrisa in aceeasi tranzactie (add_proba, app/probe.py).
+Scoaterea din dosar NU ridica protectia: aceea se sterge doar explicit, din lista de probe.
 """
 import json
 import os
@@ -124,6 +125,7 @@ def get(cid):
             (cid,)).fetchall()
     c0 = dict(zip(_CAZ_COLS, row))
     c0["probe"] = [_proba_dict(r) for r in probe]
+    _marcheaza_protectia(c0["probe"])
     return c0
 
 
@@ -143,33 +145,45 @@ def _compact_local(compact):
         return None
 
 
-def _protejeaza_footage(cid, cam, start, end, who):
-    """Footage-ul pus intr-un dosar se auto-protejeaza de retentie (sursa='dosar:<cid>').
-    Best-effort: o problema la baza nu trebuie sa impiedice construirea dosarului."""
-    a, b = _compact_local(start), _compact_local(end)
-    if not a or not b:
-        return
-    try:
-        import probe
-        probe.create(cam, a, b, motiv=t("probă în dosar"), sursa=f"dosar:{cid}", who=who)
-    except Exception:
-        pass
-
-
 def add_proba(cid, cam, start, end, nota="", event_id=None, who=None):
     """Adauga o proba (interval pe o camera) la caz. start/end = timestamp Hik (…Z).
-    Footage-ul se auto-protejeaza de retentie (vezi _protejeaza_footage). Intoarce cazul
+    Intrarea si protectia footage-ului (sursa='dosar:<cid>', vezi app/probe.py) se scriu in ACEEASI
+    tranzactie: o intrare de dosar fara protectie ar arata pastrat un material pe care retentia il
+    sterge. Interval invalid sau prea lung = ValueError, fara nimic salvat. Intoarce cazul
     actualizat; ridica KeyError daca dosarul nu exista."""
+    import probe
     _init()
-    with db.conn() as c:
-        if not c.execute("SELECT 1 FROM dosare WHERE id = %s", (cid,)).fetchone():
+    probe._init()
+    cam = int(cam)
+    a, b = _compact_local(start), _compact_local(end)
+    if not a or not b:
+        raise ValueError(t("interval invalid"))
+    probe.valideaza(a, b)
+    with db.tx() as c:
+        if not c.execute("SELECT 1 FROM dosare WHERE id = %s FOR SHARE", (cid,)).fetchone():
             raise KeyError("caz inexistent")
         pid = uuid.uuid4().hex[:8]
         c.execute("INSERT INTO dosar_probe (id, dosar, cam, inceput, sfarsit, nota, event_id, "
                   "adaugat_de, adaugat) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                  (pid, cid, int(cam), start, end, (nota or "").strip(), event_id, who, _now()))
-    _protejeaza_footage(cid, cam, start, end, who)
+                  (pid, cid, cam, start, end, (nota or "").strip(), event_id, who, _now()))
+        probe.create(cam, a, b, motiv=t("probă în dosar"), sursa=f"dosar:{cid}", who=who,
+                     tx=c, dosar_proba=pid)
     return get(cid)
+
+
+def _marcheaza_protectia(probe_caz):
+    """Pune pe fiecare intrare `protejat`: True/False = intervalul e acoperit INTEGRAL de protectii
+    active; None = nu s-a putut verifica. Prinde dosarele vechi si protectiile sterse sau expirate."""
+    import jurnal
+    import probe
+    try:
+        active = probe.active_ranges()
+    except Exception:
+        active = None
+    for p in probe_caz:
+        a, b = _compact_local(p["start"]), _compact_local(p["end"])
+        p["protejat"] = None if active is None else bool(a and b) and probe.acopera_complet(
+            active.get(p["cam"]), jurnal._epoch(a), jurnal._epoch(b))
 
 
 def del_proba(cid, pid):

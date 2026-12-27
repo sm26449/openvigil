@@ -15,6 +15,7 @@ Asa cei ~475ms/ciclu (2.1 fps) devin ~batch-predict (63ms/5) -> tinta de 4 fps a
 curat. Bookkeeping-ul (numarare, directie) e din track.py; peste el, analitica (linii,
 zone, viteza). Evenimentele pleaca prin callback la nvr-web.
 """
+import itertools
 import os
 import queue
 import threading
@@ -23,6 +24,7 @@ import time
 import ai_analytics
 import ai_scene
 import detect
+import locuri_fixe
 import metrici
 import scena
 import scena_clasa
@@ -34,6 +36,8 @@ import logare
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONF = track.CONF
 FRAME_INTERVAL = track.FRAME_INTERVAL
+RITM_CAM_S = 20.0                   # fereastra pe care se masoara cadrele/s reale ale fiecarei camere
+TAMPON_RAPID = 0.5                  # masurat pe banc, 13 si 26 dec 2026: 78/87 fata de 52/87
 RTSP = track.RTSP
 
 _model = None
@@ -166,9 +170,93 @@ def _tracker_args():
     return _bt_args
 
 
-def _fresh_tracker():
+def largeste(box, tampon):
+    """Pur: chenarul xyxy largit cu `tampon` din latime/inaltime pe fiecare parte (buffered IoU)."""
+    x1, y1, x2, y2 = (float(v) for v in box[:4])
+    w, h = x2 - x1, y2 - y1
+    return [x1 - tampon * w, y1 - tampon * h, x2 + tampon * w, y2 + tampon * h]
+
+
+_id_urmatoare = itertools.count(1)
+
+
+def _iduri_monotone():
+    """ID-urile de urmarire vin dintr-un singur contor al procesului, care nu se reseteaza niciodata.
+    In ultralytics contorul e comun tuturor trackerelor, iar CONSTRUCTORUL unui tracker il pune la
+    zero: orice tracker nou (camera adaugata, clip de proba) dadea obiectelor de pe celelalte camere
+    ID-uri deja folosite, iar al doilea obiect disparea sub ID-ul primului (2026-12-25)."""
+    from ultralytics.trackers.basetrack import BaseTrack
+    if getattr(BaseTrack, "_ov_monoton", False):
+        return
+    BaseTrack.next_id = staticmethod(lambda: next(_id_urmatoare))
+    BaseTrack.reset_id = staticmethod(lambda: None)
+    BaseTrack._ov_monoton = True
+
+
+def tracker_cu_tampon(args, tampon=0.0):
+    """ByteTracker care potriveste chenarele LARGITE (buffered IoU, ca trackerul C-BIoU). De ce: la
+    cadenta buclei (~2,5 cadre/s) o masina care vine spre camera se muta si creste mult intre doua
+    cadre; chenarele ei se suprapun 0,1-0,3, iar ByteTrack cere peste 0,3 (prag fix in ultralytics)
+    ca sa confirme un obiect nou -> masina nu primea niciodata un id (bancul, 13 dec 2026: 0 din 22).
+    tampon=0 = ByteTracker-ul neschimbat."""
+    import numpy as np
     from ultralytics.trackers.byte_tracker import BYTETracker
-    return BYTETracker(_tracker_args())
+    from ultralytics.trackers.utils import matching
+    _iduri_monotone()
+
+    class _BYTETrackerTampon(BYTETracker):
+        def get_dists(self, tracks, detections):
+            if not tampon:
+                return super().get_dists(tracks, detections)
+            # ndarray: iou_distance recunoaste chenarele brute doar asa (altfel le ia drept STrack)
+            a = [np.asarray(largeste(t.xyxy, tampon), dtype=np.float32) for t in tracks]
+            b = [np.asarray(largeste(d.xyxy, tampon), dtype=np.float32) for d in detections]
+            dists = matching.iou_distance(a, b)
+            if self.args.fuse_score:
+                dists = matching.fuse_score(dists, detections)
+            return dists
+
+    return _BYTETrackerTampon(args)
+
+
+def ori_pe_tura(cam_id, cfg=None):
+    """De cate ori intra camera intr-o tura (1 = obisnuit), dupa cadrele/s cerute in fisa ei."""
+    c = detect.cam_cfg(cam_id) if cfg is None else cfg.get(str(cam_id), {})
+    return round(detect.cadre_cerute(c) / detect.CADRE_S[0])
+
+
+def pas_cam(cam_id):
+    """Secunde intre doua cadre date trackerului camerei (bucla si bancul de proba)."""
+    return FRAME_INTERVAL / ori_pe_tura(cam_id)
+
+
+def _tampon_cam(cam_id):
+    t = float(settings.get("track_tampon") or 0)
+    return max(t, TAMPON_RAPID) if cam_id is not None and ori_pe_tura(cam_id) > 1 else t
+
+
+def _fresh_tracker(cam_id=None):
+    bt = tracker_cu_tampon(_tracker_args(), _tampon_cam(cam_id))
+    bt.ov_tampon = _tampon_cam(cam_id)
+    return bt
+
+
+def impart_tura(ids, ori, parte):
+    """Pur: camerele unei parti a turei. `ori` = {cam: de cate ori pe tura}; tura are max(ori) parti.
+    O camera obisnuita intra intr-o singura parte, una ceruta mai des in mai multe, la distante egale.
+    Asa primeste cadre mai des, iar restul isi pastreaza aproape ritmul (o tura intreaga pe 18 camere
+    tine ~0,4 s, deci nu se putea pur si simplu scurta pauza). Toate obisnuite = tura intreaga."""
+    n = max([ori.get(c, 1) for c in ids], default=1)
+    des = [c for c in ids if ori.get(c, 1) > 1 and (parte * ori[c]) // n != ((parte - 1) * ori[c]) // n]
+    return sorted(des + [c for c in ids if ori.get(c, 1) == 1][parte::n])
+
+
+def _tracker_cam(cam_id):
+    """Trackerul camerei, construit o singura data (setdefault il construia la FIECARE cadru)."""
+    bt = _cam_trackers.get(cam_id)
+    if bt is None or getattr(bt, "ov_tampon", None) not in (None, _tampon_cam(cam_id)):
+        bt = _cam_trackers[cam_id] = _fresh_tracker(cam_id)      # camera noua sau setare schimbata
+    return bt
 
 
 class CamTrack(track.Tracker):
@@ -255,6 +343,25 @@ RITM_FEREASTRA_S = 60.0   # fereastra pe care se masoara ritmul decodarii (Frame
 RITM_MIN = 0.9            # sub atat, cititorul ramane in urma fluxului
 FARA_CADRE_S = 30.0       # camera urmarita fara niciun cadru nou de atata timp
 TURA_LUNGA_S = 1.0       # o tura peste atat se scrie in jurnal, cu timpii pe etape
+
+
+def detectii(tracked, forma_cadru, clase):
+    """Randurile ByteTracker-ului (x1,y1,x2,y2,id,conf,cls,idx) -> [(id, eticheta, cx, cy, box_normalizat)]
+    pentru CamTrack.update. Folosita de bucla si de bancul de proba (banc.py): acelasi cod."""
+    dets = []
+    fw, fh = float(forma_cadru[1]), float(forma_cadru[0])
+    for row in tracked:
+        if len(row) < 7:
+            continue
+        lbl = clase.get(int(row[6]))
+        if not lbl:
+            continue
+        # float() -> Python (numpy float32 nu e serializabil in JSON la emit)
+        # + box normalizat pentru registrul de stationare (episoade E1)
+        nbox = (float(row[0]) / fw, float(row[1]) / fh,
+                float(row[2] - row[0]) / fw, float(row[3] - row[1]) / fh)
+        dets.append((int(row[4]), lbl, float(row[0] + row[2]) / 2, float(row[1] + row[3]) / 2, nbox))
+    return dets
 
 
 class FrameReader(threading.Thread):
@@ -380,6 +487,11 @@ class BatchLoop(threading.Thread):
         # candidatii „Invata scena” maturi -> firul ai-scena (HD + clasificare in afara buclei)
         self._scena_coada = queue.Queue(maxsize=SCENA_COADA)
         self._scena_aruncate = 0
+        self._parti = 1                # in cate parti se face tura (1 = toate camerele deodata)
+        self._parte = 0                # partea in lucru
+        self._tura_dt = 0.0            # cat au tinut partile de pana acum ale turei
+        self.cadre_s = {}              # cam_id -> cadre/s date trackerului, masurate (fisa camerei)
+        self._cadre_de_la = None       # (moment, {cam: ct.frames}) la inceputul ferestrei
         self.tura_s = 0.0              # durata medie recenta a unei ture (EMA) -> /health
         # progresul real (time.monotonic): o bucla blocata in predict sau fara cadre pastra
         # tura_s de dinainte si parea sanatoasa (audit Codex 04); la fel firul ai-scena (18)
@@ -457,6 +569,19 @@ class BatchLoop(threading.Thread):
                 r.stop_flag = True
             logare.info("[ai-track] bucla batch oprita")
 
+    def _masoara_cadre(self, now):
+        """Cadrele/s chiar date fiecarei camere: placa sau fluxul pot da mai putin decat s-a cerut."""
+        de_la = self._cadre_de_la
+        if de_la and now - de_la[0] < RITM_CAM_S:
+            return
+        n = {c: ct.frames for c, ct in list(self.cams.items())}
+        if de_la:
+            self.cadre_s = {c: round((x - de_la[1][c]) / (now - de_la[0]), 1)
+                            for c, x in n.items() if x >= de_la[1].get(c, x + 1)}
+        else:
+            self.cadre_s = {}
+        self._cadre_de_la = (now, n)
+
     def _bucla(self, model):
         while not self.stop_flag:
             t0 = time.time()
@@ -477,6 +602,14 @@ class BatchLoop(threading.Thread):
                 self.tura_la = time.monotonic()   # nimic de urmarit e o stare voita, nu blocaj
                 time.sleep(1)
                 continue
+            cfg = detect.load_cfg()
+            ori = {c: ori_pe_tura(c, cfg) for c in ids}
+            parti = max(ori.values())
+            if parti != self._parti:           # setare schimbata din mers: tura si masuratoarea de la capat
+                self._parti, self._parte, self._tura_dt, self._cadre_de_la = parti, 0, 0.0, None
+            parte, self._parte = self._parte, (self._parte + 1) % parti
+            ids = impart_tura(ids, ori, parte)
+            pas = FRAME_INTERVAL / parti
             cadre = {c: self.readers[c].ultimul() for c in ids}
             now = time.time()
             valid, seq_noi = cadre_noi(cadre, self._seq_folosit)
@@ -485,7 +618,7 @@ class BatchLoop(threading.Thread):
                     for obj in self.cams[c].expire(now):
                         self.cams[c]._emit(obj)
             if not valid:
-                time.sleep(0.2)
+                time.sleep(0.05 if parti > 1 else 0.2)
                 continue
             t_cadre = time.time()
             t_cadre_m = time.monotonic()      # acelasi ceas ca _lacat_ultimul
@@ -495,8 +628,8 @@ class BatchLoop(threading.Thread):
                     # lock partajat cu clip_detect (nu doua predict simultan)
                     # half: FP16 pe GPU (pe placile Ada ~1,7x mai rapid, aceeasi precizie la
                     # detectie); ultralytics cade singur pe FP32 cand nu e CUDA
-                    results = model.predict([f for _, f in valid], imgsz=640, conf=CONF,
-                                            classes=list(_clase), verbose=False, quantize=_fp16())
+                    results = detect.predict_pe_forme(model, [f for _, f in valid], imgsz=640, conf=CONF,
+                                                      classes=list(_clase), verbose=False, quantize=_fp16())
             except Exception as e:
                 logare.info(f"[ai-track] predict: {str(e)[:80]}")
                 time.sleep(0.3)
@@ -508,26 +641,14 @@ class BatchLoop(threading.Thread):
                 _rezultate[c] = (acum, frame, res, _model_gen)
                 ct = self.cams[c]
                 ct._wh = (frame.shape[1], frame.shape[0])
-                bt = _cam_trackers.setdefault(c, _fresh_tracker())
+                bt = _tracker_cam(c)
                 try:
                     tracked = bt.update(res.boxes.cpu(), frame)   # ByteTracker pe CPU
                 except Exception as e:
                     logare.info(f"[ai-track] cam{c} track: {str(e)[:70]}")
                     continue
-                dets = []
-                fw, fh = float(frame.shape[1]), float(frame.shape[0])
-                for row in tracked:
-                    if len(row) < 7:
-                        continue
-                    lbl = _clase.get(int(row[6]))   # x1,y1,x2,y2,id,conf,cls,idx
-                    if not lbl:
-                        continue
-                    # float() -> Python (numpy float32 nu e serializabil in JSON la emit)
-                    # + box normalizat pentru registrul de stationare (episoade E1)
-                    nbox = (float(row[0]) / fw, float(row[1]) / fh,
-                            float(row[2] - row[0]) / fw, float(row[3] - row[1]) / fh)
-                    dets.append((int(row[4]), lbl, float(row[0] + row[2]) / 2,
-                                 float(row[1] + row[3]) / 2, nbox))
+                # un lucru fix (brad, stalp) nu deschide episoade; caderea de mai jos vede totul
+                dets = [d for d in detectii(tracked, frame.shape, _clase) if not locuri_fixe.ignorat(c, d[4])]
                 # o eroare pe o camera nu are voie sa omoare urmarirea TUTUROR:
                 # exact asta s-a intamplat pe 2026-09-09 (un unpack gresit a ucis
                 # tacut firul ai-batch pentru o zi intreaga, cu /health verde)
@@ -539,6 +660,10 @@ class BatchLoop(threading.Thread):
                         ct._emit(obj)
                 except Exception as e:
                     logare.info(f"[ai-track] cam{c} update: {str(e)[:100]}")
+                    continue
+                # caderile si scena isi numara cadrele la cadenta obisnuita: pe o camera rapida le
+                # hranim o data pe tura, altfel confirmarile lor s-ar scurta la jumatate
+                if ori[c] > 1 and parte:
                     continue
                 # regula de cadere: pe persoanele urmarite, doar pe camerele cu `cadere` pornit
                 # (bloc propriu — o eroare aici NU are voie sa opreasca urmarirea)
@@ -588,11 +713,16 @@ class BatchLoop(threading.Thread):
                             f"incarcarea gazdei {os.getloadavg()[0]:.0f}/{os.cpu_count()}")
             # cadenta reala a buclei (/metrici -> Stare): „tracking” masoara doar inferenta;
             # tura intreaga arata daca ceva din bucla o franeaza (vezi _scena_schimbare)
-            metrici.record("tracking_tura", dt)
-            self.tura_s = dt if not self.tura_s else 0.95 * self.tura_s + 0.05 * dt
+            # tura = toate partile ei (fiecare camera vazuta macar o data)
             self.tura_la = time.monotonic()
-            if dt < FRAME_INTERVAL:
-                time.sleep(FRAME_INTERVAL - dt)
+            self._tura_dt += dt
+            if parte == parti - 1:
+                tura, self._tura_dt = self._tura_dt, 0.0
+                self._masoara_cadre(self.tura_la)
+                metrici.record("tracking_tura", tura)
+                self.tura_s = tura if not self.tura_s else 0.95 * self.tura_s + 0.05 * tura
+            if dt < pas:
+                time.sleep(pas - dt)
 
 
 def _fp16():
@@ -737,6 +867,11 @@ def _scena_clasifica(self, c, sc, cand, nbox, frame, now, model):
     if _taci_necunoscut(rez["eticheta"], sc.vreme_rea, e_noapte):
         self._nec_tacut[c] = self._nec_tacut.get(c, 0) + 1
         return
+    # ploaie, umbre, frunze, „nimic”: un exemplu pe loc la cateva ore ajunge; restul doar se numara
+    if (rez["eticheta"] or "necunoscut") in scena_clasa.NEUTRE:
+        import scena_zgomot
+        if not scena_zgomot.de_scris(c, rez["eticheta"] or "necunoscut", nbox, now):
+            return
     fn = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{cand.id}.jpg"
     cale = os.path.join(_dir_scena(c), fn)
     ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
@@ -810,7 +945,7 @@ def _vehicule_gasite(model, img, ox, oy, W, H, imgsz, device):
     import stationar
     ids = [i for i, n in model.names.items() if n in stationar.VEHICULE]
     rez = model.predict(img, imgsz=imgsz, conf=VERIF_CONF, classes=ids, device=device,
-                        verbose=False)[0]
+                        verbose=False, rect=False)[0]   # forma fixa: vezi detect.FORMA_FIXA
     out = []
     for b in rez.boxes:
         bx1, by1, bx2, by2 = b.xyxy[0].tolist()

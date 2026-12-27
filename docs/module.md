@@ -39,10 +39,12 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/i18n.py` | Interfata multilingva (i18n): romana e limba sursa, restul sunt dictionare JSON. |
 | `app/health.py` | Verificari de sanatate: fluxul video al unei camere si starea serverului. |
 | `app/metrici.py` | Metrici per model (faza 6): cat de des si cat de repede lucreaza fiecare. |
+| `app/metrici_prom.py` | Metricile OpenVigil in formatul text Prometheus (`GET /metrics`), pentru un Prometheus/Grafana extern: camere (online, inregistreaza, varst… |
 | `app/jobs.py` | Coada de joburi: lucrul lung (export MP4, fisa probatorie, clip, chenare, dosar ZIP, adaugarea unei camere) ruleaza pe fire de lucru propri… |
 | `app/routes_jobs.py` | Blueprint: coada de joburi — stare, lista, descarcarea rezultatului, anulare. |
 | `app/routes_system.py` | Blueprint: stare & configurare sistem — monitorizare, spatiu, setari, unelte. |
 | `app/prioritate.py` | Lucrul greu la cerere (export, clipuri, time-lapse, antrenare) cu prioritate scazuta si plafon de fire, ca sa nu fure procesorul de la urma… |
+| `app/gazda.py` | Sanatatea gazdei vazuta din container: erorile de memorie ECC si memoria scoasa din uz, temperaturile (procesor, discuri NVMe, placa video)… |
 | `app/static/js/00-core.js` | Nucleu: importuri, html``, toast, sesiunea (ME), coada de joburi |
 | `app/static/js/05-navigare.js` | Navigare: taburi, rutare pe hash, taste globale, modul acasa/plecat/noapte, pulsul si legaturile din antet |
 | `app/static/js/state.js` | Starea partajata intre ecrane: variabilele scrise din mai multe module (ES nu lasa un modul |
@@ -71,9 +73,13 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/routes_cameras.py` | Blueprint: camere — CRUD, actiuni (sirena/strobo/say/volum), PTZ, stream, config. |
 | `app/audio_level.py` | Masurarea continua a zgomotului pe camerele cu microfon, cu reguli de alarma. |
 | `app/noise_stats.py` | Statistici orare de zgomot, pastrate pe disc, ca sa avem cu ce calibra pragurile. |
+| `app/sunete.py` | Recunoasterea sunetelor (in proba): geam spart, dupa model, si alarma de fum, dupa ritmul bipurilor. |
+| `app/routes_sunete.py` | Rutele recunoasterii de sunete: starea si setarile probei, inregistrarile, verdictul omului. |
+| `app/routes_foc.py` | Rutele recunoasterii de foc si fum: starea si setarile probei, pozele, verdictul omului. |
 | `app/static/js/10-live.js` | Live: grila, vizualizari, filtre, controalele camerei, badge-uri, pop-up la critic, panoul I/O, densitate/mod perete |
 | `app/static/js/15-flux.js` | Fluxul de evenimente de langa Live: ultimele cadre salvate azi (detectii, fete, numere, |
 | `app/static/js/20-hd.js` | HD: overlay-ul pe o camera (live, time-shift, PTZ, zoom digital, chenare) |
+| `app/static/js/21-panou.js` | Panoul camerei (langa imaginea HD): ce s-a intamplat de la ultima ta vizita si ce vede detectia acum |
 | `app/static/js/50-camere.js` | Camere: adaugare, editoare (zona, linii), operatii in masa, tabel, panoul de detaliu |
 
 ## Înregistrare, redare, probe, date
@@ -90,24 +96,34 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/marcaje.py` | Marcaje (bookmarks) pe inregistrari: un moment sau un interval pe o camera, cu eticheta. |
 | `app/routes_marcaje.py` | Blueprint: marcaje (bookmarks) pe inregistrari. |
 | `app/verificare.py` | Verificarea publica a probelor: un fisier exportat (sau un hash) -> „e al nostru si neatins?”. |
+| `app/verificare_export.py` | Verificarea dinaintea unui export: ce material exista in interval, din ce segmente vine si in ce stare sunt. |
+| `app/simulare_retentie.py` | Simularea retentiei: ce ar ramane, ce s-ar muta si ce s-ar sterge la urmatoarea curatare, cu alte setari. |
+| `app/partajare.py` | Linkuri de clip care expira: o copie a unui interval, vizibila fara cont, doar cat tine termenul. |
+| `app/routes_partajare.py` | Rutele linkurilor de clip: crearea/lista/retragerea (admin) si pagina publica /p/<jeton>. |
 | `app/routes_media.py` | Blueprint: media — clip/boxes, thumb, snapshots, recordings, play, export. |
 | `app/routes_date.py` | Blueprint: date care supravietuiesc — lantul de custodie al segmentelor si copia nocturna criptata. |
 | `app/backup.py` | Salvarea si refacerea configuratiei. |
 | `app/backup_nocturn.py` | Copia nocturna CRIPTATA a starii: tot ce nu se poate reface (configuratie, conturi, reguli, jurnalul de evenimente, marcaje, dosare, biblio… |
 | `app/static/js/30-redare.js` | Inregistrari: redare, timeline cu zoom, marcaje, export, analitica pe cadru (regiune, heatmap, time-lapse, masca) |
+| `app/static/js/31-investigatie.js` | Redarea mai multor camere pe un ceas comun: câte o bandă de acoperire pe cameră, golurile spuse |
+| `app/static/js/44-partajare.js` | Linkuri de clip care expira: creare (termen, sunet, filigran), copiere / trimitere, lista si retragere |
 | `app/static/js/45-fisa.js` | Fisa evenimentului: un singur loc pentru orice eveniment (din flux, jurnal, incidente): |
+| `app/static/js/47-verifica-export.js` | Verificarea dinaintea exportului: goluri, protectie, recodari, amprente; export pe bucati continue |
 
 ## Evenimente, reguli, notificări
 
 | Fișier | Rol |
 |---|---|
 | `app/hooks.py` | Iesirea catre automatizari: fiecare eveniment pleaca ca POST JSON catre Node-RED. |
+| `app/lucratori.py` | Coada de lucrari de retea lente (webhook-uri, actiuni de reguli): fire putine, coada marginita. |
 | `app/rules.py` | Motorul de reguli + jurnalul permanent de evenimente. |
 | `app/reguli.py` | Reguli de analiză: stratul subțire „ce înseamnă și pe cine anunț" peste percepție (YOLO / track / scenă / VLM). Vezi docs/reguli-analiza.md. |
+| `app/explicatie.py` | Explicatia unei alerte: de ce a pornit sau a fost oprita, pe ce canale a plecat, ce a facut verdictul. |
 | `app/jurnal.py` | Jurnalul permanent de evenimente — PostgreSQL (tabelul `events`, vezi app/db.py). |
 | `app/snaps.py` | Snapshot-uri la detectii YOLO si alarme de camera + listare pentru tabul "Alarme". |
 | `app/routes_automation.py` | Blueprint: jurnal de evenimente (+CSV), webhooks, MQTT. |
 | `app/mqtt.py` | Puntea MQTT — evenimentele sistemului, publicate pentru Home Assistant / Node-RED / orice altceva vorbeste MQTT, plus actiunea "mqtt" din m… |
+| `app/mqtt_ha.py` | Home Assistant prin MQTT: camerele si modul apar singure acolo (MQTT discovery), fara configurare de mana. |
 | `app/notify.py` | Notificari Telegram + email (text + poza) cu throttle, si watchdog pentru camerele standalone. Configurabile din UI (tabul Setari -> data/s… |
 | `app/push.py` | Web Push catre PWA: incidentele ajung pe telefon ca notificare nativa. |
 | `app/routes_push.py` | Blueprint: notificari push (Web Push) — abonarea dispozitivului curent si proba. |
@@ -115,6 +131,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/digest.py` | Rezumatul zilnic — ce s-a intamplat azi, dintr-o privire. |
 | `app/escaladare.py` | Escaladarea alertelor critice către un serviciu extern de notificări, printr-un `POST /v1/fire` (contractul: `{"type": ..., "context": {...… |
 | `app/mod.py` | Modul sistemului: acasa / plecat / noapte — comutatorul de „armare" (Home Mode). |
+| `app/prezenta.py` | Prezenta dupa telefoane: cand toate telefoanele inscrise lipsesc din Wi-Fi, modul trece pe „plecat”. |
 | `app/detectie_feedback.py` | Butoanele ✓ ✕ ∅ sub notificarile de detectie YOLO de pe Telegram (🚨 om / caine / pisica / urs, 👤 fata, 🚗 numar primesc doar textul; aici e… |
 | `app/fata_feedback.py` | Butoanele ✓ ✕ sub notificarile de FATA recunoscuta (👤 <nume>) de pe Telegram. |
 | `app/numar_feedback.py` | Butoanele ✓ ✕ sub notificarile de NUMAR de inmatriculare (🚗 <placa>) de pe Telegram. |
@@ -129,8 +146,12 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/routes_incidents.py` | Blueprint: incidente + dosare de caz + rezumat zilnic. |
 | `app/cases.py` | Pachetul de caz — un dosar de probe pentru un incident, gata de predat. |
 | `app/absenta.py` | „Cât ai lipsit” — ce s-a întâmplat de la ultima privire, în câteva rânduri. |
+| `app/vizite.py` | Ce s-a intamplat pe o camera de cand te-ai uitat ultima data: vizitele fiecarui cont si sumarul lor. |
+| `app/locuri_fixe.py` | Locurile fixe ale unei camere: un lucru care nu se misca (brad, papusa, stalp) si e luat mereu drept om. |
+| `app/acoperire_ai.py` | Istoricul camerelor ramase fara analiza: de cand pana cand urmarirea n-a primit imagine de la ele. |
 | `app/episoade.py` | Episoade de persoana (E2): detectiile-cadre devin povestea unei prezente. |
 | `app/stationar.py` | Registrul obiectelor stationare (episoade E1): parcarea e o STARE, nu un eveniment. |
+| `app/static/js/43-tura.js` | Raportul de tură din „Cât ai lipsit”: goluri de înregistrare, camere fără analiză, evenimente |
 
 ## AI: serviciul nvr-ai și percepția
 
@@ -138,7 +159,11 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 |---|---|
 | `app/ai_main.py` | Serviciul de inferenta nvr-ai: modelele AI intr-un singur proces. |
 | `app/ai_client.py` | Client subtire pe care nvr-web il foloseste sa vorbeasca cu serviciul nvr-ai. |
+| `app/sunete_model.py` | Modelul de sunete din nvr-ai: AST (AudioSet, 527 de clase), intrebat doar despre geam spart. |
+| `app/foc.py` | Foc si fum in imagine (in proba): detector propriu, confirmare in timp si a doua parere de la VLM. |
+| `app/foc_verdicte.py` | Verdictele omului pe recunoasterile de foc si fum: le scrie nvr-web, le citeste nvr-ai. |
 | `app/ai_track.py` | Urmarire cu model PARTAJAT + inferenta in LOT — nucleul nvr-ai. |
+| `app/banc.py` | Bancul de proba al urmaririi: clipuri reale taiate din inregistrari, cu ce ar trebui sa iasa (obiecte, treceri de linie, episoade), rulate… |
 | `app/ai_analytics.py` | Analitica peste urmarire (nvr-ai, Faza 2) — consuma track-uri, scoate intelesuri. |
 | `app/ai_scene.py` | Detector de obiect NOU aparut / DISPARUT pe camere statice. |
 | `app/detect.py` | Detectie animale/persoane pe camerele selectate (YOLO pe GPU, cu fallback CPU). |
@@ -168,6 +193,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/scena_web.py` | Partea de web a detectiei pe schimbare („Invata scena”, motorul e scena.py in nvr-ai): |
 | `app/scena_clasa.py` | Clasificarea unui decupaj „ceva nou” (din scena.py): ce e obiectul din regiunea schimbata. |
 | `app/scena_fundal.py` | Exemplele invatate din verdictele omului, per camera („Invata scena”, nvr-ai). |
+| `app/scena_zgomot.py` | Zgomotul „Invata scena” (ploaie, umbre, frunze, nimic, necunoscut): numarat, nu scris rand cu rand. |
 | `app/scena_lume.py` | YOLO-World pentru vocabularul deschis al „Invata scena” (in nvr-ai). |
 
 ## Antrenare și dataset
@@ -179,6 +205,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/nesigure.py` | Coada cadrelor „nesigure”: cadrele din data/dataset pe care modelul ACTIV le vede cu incredere intre LO si HI (nici sigur, nici nimic). Ast… |
 | `app/routes_ai.py` | Blueprint: antrenare model (fine-tune local, data/finetune) + Face ID. |
 | `app/static/js/75-adnotare.js` | Adnotare: etichetele datasetului de antrenament (data/finetune), cadru cu cadru |
+| `app/static/js/76-banc.js` | Bancul de proba al urmaririi (AI → Banc de proba): omul vede fiecare clip si scrie ce s-a |
 
 ## Căutare semantică și întrebări
 
@@ -214,3 +241,6 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | Fișier | Rol |
 |---|---|
 | `app/static/js/60-setari.js` | Setari: incarcare/salvare, semantic, card-tabs, MQTT, utilizatori, Contul meu, automatizari, continuitate, backup |
+| `app/static/js/61-sunete.js` | Recunoasterea sunetelor (Setari -> Detectie): pornire, proba, camerele care aud, ascultare si verdict |
+| `app/static/js/62-simulare-retentie.js` | Simularea retentiei: ce s-ar sterge la urmatoarea curatare, inainte de a salva alte termene |
+| `app/static/js/63-foc.js` | Foc si fum in imagine (Setari -> Detectie): pornire, proba, ce a recunoscut si verdictul |

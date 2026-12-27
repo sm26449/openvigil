@@ -21,7 +21,7 @@ def test_comenzi():
     assert telegram_bot.raspuns("/plecat", cine="telegram:Stefan").startswith("🔒 Mod: Plecat")
     assert mod.get()["mod"] == "plecat" and mod.get()["sursa"] == "telegram"
     assert "Deja" in telegram_bot.raspuns("/plecat")
-    assert telegram_bot.raspuns("/acasa@nvr_bot extra").startswith("🏠 Mod: Acasa")
+    assert telegram_bot.raspuns("/acasa@nvr_bot extra").startswith("🏠 Mod: Acasă")
     assert telegram_bot.raspuns("/stare").startswith("STARE")
     assert telegram_bot.raspuns("salut") is None
     assert telegram_bot.raspuns("") is None

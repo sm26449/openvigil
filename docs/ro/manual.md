@@ -112,6 +112,22 @@ din dreapta-jos (progres din ffmpeg, anulare) si descarca fisierul din
 Click pe timeline pre-completeaza intervalul (+2 min). Local = taiere instant (`-c copy`);
 NVR = pull RTSP in timp real (dureaza ~cat clipul; HEVC, tag hvc1). `GET /api/export`.
 
+**Link de clip care expira** (`app/partajare.py`, doar administratorul): butonul *🔗 Link* de langa export
+sau din fisa unui eveniment face o copie a intervalului (cel mult 10 minute, H.264, fara sunet daca nu il
+ceri) si da o adresa `/p/<jeton>` care merge o ora, o zi sau 7 zile, fara cont. Pagina arata doar clipul
+acela, nu si numele camerei. Adresa se vede o singura data; in baza ramane doar amprenta ei. Linkurile
+active se vad si se retrag din *Exporturile mele* → *Linkuri active*; la expirare copia se sterge. Cine e in
+afara retelei il poate deschide doar daca aplicatia e accesibila din internet; in proxy ajunge publicata
+calea `/p/`. Baza adresei e „Adresa interfetei” din Setari sau, daca lipseste, cea din browser.
+
+**Verificarea dinaintea exportului** (`app/verificare_export.py`, `GET /api/export/verificare`): cand
+intervalul e complet, fisierul se descarca direct. Daca lipseste ceva, un dialog arata golurile,
+protectia de retentie, segmentele recomprimate si cele fara amprenta, si ofera bucatile continue (peste
+un gol filigranul ar arata o ora gresita). Butonul *Verifică* il deschide oricand, iar *Verifică
+amprentele* recalculeaza SHA-256 pe fiecare segment-sursa. La dosare (`GET /api/cases/<id>/verificare`),
+ZIP-ul cu `?bucati=1` contine cate un clip pe bucata continua; manifestul listeaza pentru fiecare clip
+segmentele-sursa si starea lor.
+
 ## Evenimente pe timeline
 Punctele de pe bara de playback = detectiile (verde) si alarmele (rosu) din ziua cautata
 (din snapshot-uri); click pe punct = redare de la acel moment.
@@ -131,6 +147,12 @@ Footage-ul pus intr-un dosar de caz se auto-protejeaza (sursa `dosar:<id>`). Sta
 PostgreSQL (tabelul `probe`, `app/probe.py`, API `/api/probe`); operatorul doar pe camerele
 lui. Retentia (`app/record.py`) citeste protectiile active o data pe tura; daca baza nu
 raspunde, amana curatarea o ora in loc sa riste o proba.
+
+**Simularea retentiei** (`app/simulare_retentie.py`, `GET /api/retention/simulare`, doar admin): in
+Setari → Inregistrare, *Simulează curățarea* arata pe fiecare camera ce ar ramane, s-ar muta in arhiva si
+s-ar sterge la urmatoarea curatare cu valorile din formular, plus ce s-ar sterge doar din cauza
+schimbarii. Foloseste aceleasi functii de decizie ca stergerea reala. La salvare, daca se pierde ceva in
+plus, se cere confirmarea; la fel pentru termenul propriu al unei camere si trecerea pe „la mișcare”.
 
 ### Tabul "Alarme" (snapshot-uri + clipuri)
 La fiecare detectie YOLO (cu chenarele desenate) si la fiecare alarma de camera (miscare,
@@ -268,6 +290,30 @@ reimprospateaza la 10 s doar cat grila e vizibila si doar incremental (`/api/flu
 cadrele noi pulseaza o clipa. Miniaturile vin din `/api/flux/thumb/<zi>/<fn>` (200 px, cache
 in memorie, aceleasi reguli de acces ca `/snapshots`); 40 de poze intregi ar fi fost ~4 MB.
 Logica in `app/static/js/15-flux.js`, categoria in `routes_analytics._flux_categorie`.
+
+**Cadre pe secunda la urmarire** (fisa camerei → „Detecție AI”): 2,5 (obisnuit), 5 sau 7,5. O masina rapida se
+muta prea mult intre doua cadre la ritmul obisnuit si nu e numarata; peste 2,5 camera primeste cadre mai des si
+o potrivire mai larga. Sub alegere scrie cate cadre ies de fapt: placa video poate da mai putin decat s-a cerut,
+iar celelalte camere incetinesc putin. Se aplica imediat. Ridica-l doar unde trec masini.
+
+**Mai multe camere pe un interval comun** (`js/31-investigatie.js`): cu *+ camere*, sub linia de timp apare
+cate o banda de acoperire pe camera (clic = muta redarea). Ceasul comun e al camerei celei mai din urma;
+celelalte o asteapta. Unde o camera n-are material, dala ei spune pana cand, fluxul se opreste si reporneste
+singur la primul material. Adresa e `#pb/<camera>/<zi>/<secunda>/<alte camere>`. *Înapoi la fișă / căutare /
+hartă* (sau Inapoi pe telefon) redeschide ecranul de unde s-a pornit, cu filtrele lui.
+
+**Raportul de tura** (`app/absenta.py`, `app/acoperire_ai.py`): cardul „Cât ai lipsit” arata si golurile
+de inregistrare (camerele continue), camerele din care urmarirea n-a primit imagine (peste 3 minute, din
+`data/fara_analiza.json`), evenimentele ajunse in jurnal cu peste 2 minute intarziere (filtrul *Doar
+recuperate târziu* din Jurnal) si, pentru admin, ultima copie. O parte care nu s-a putut citi e spusa ca
+atare. Istoricul analizei si intarzierile se noteaza de la aceasta versiune incolo.
+
+**Explicatia alertei** (`app/explicatie.py`, `GET /api/incidents/<id>/explicatie`): in fisa, *De ce și
+unde a plecat alerta* arata modul de atunci, gravitatea, regulile pornite sau oprite (pauza, mod, zi,
+ora), verificarea AI a alarmelor de perimetru, canalele incercate (push, Telegram, email, serviciul de
+alerte, webhook) si efectul verdictului asupra filtrului invatat. Pasii se scriu cand se petrec, in
+tabelul `alerta_pasi`, si se tin 30 de zile; evenimentele de dinainte de aceasta versiune nu au canale.
+Mesajele cu poza ale detectiei pleaca din serviciul `ai` si nu sunt urmarite aici.
 
 **Fisa evenimentului** (`app/static/js/45-fisa.js`, dialog nativ `#fisa`): un singur loc pentru
 orice eveniment, deschis din flux (click pe cadru), din jurnal si din incidente (butonul
@@ -409,6 +455,71 @@ caderea serverului). Actiunea „MQTT" a unei reguli publica orice mesaj pe oric
 lumina din Home Assistant/Zigbee2MQTT/Tasmota. Conexiunea reconecteaza singura; un
 broker cazut nu opreste nimic (evenimentele raman in jurnalul local).
 
+**Home Assistant** (`app/mqtt_ha.py`, oprit implicit): cu bifa „Arată camerele în Home Assistant”, fiecare
+camera apare singura acolo ca dispozitiv (om, vehicul, animal, conexiune), iar sistemul are comutatorul
+acasa / plecat / noapte si numarul incidentelor netratate. Senzorii de miscare se sting singuri dupa 60 s.
+Camerele adaugate, redenumite sau sterse se actualizeaza intr-un minut; la debifare, totul dispare din Home
+Assistant. Nu se trimit imagini. Pasi: integrarea MQTT din Home Assistant pe acelasi broker, apoi aici
+brokerul, contul si bifa. Contul trebuie sa poata scrie pe `nvr/#` si `homeassistant/#` si citi
+`nvr/mod/set` si `homeassistant/status` (la Mosquitto cu ACL, un drept lipsa nu da nicio eroare: entitatile
+pur si simplu nu apar). Cine poate scrie pe `nvr/mod/set` poate trece sistemul pe „Acasa”: foloseste un
+broker cu parola sau debifeaza „Modul… se poate schimba prin MQTT”. O comanda retinuta pe broker e ignorata.
+
+## Recunoasterea sunetelor (in proba)
+
+Setari → Detectie → „Recunoașterea sunetelor” (`app/sunete.py`, `app/sunete_model.py`; oprita implicit).
+Asculta camerele cu microfon si recunoaste doua lucruri:
+- **alarma unui detector de fum**, dupa ritmul bipurilor pe o singura frecventa intre 2,7 si 3,7 kHz: trei
+  bipuri si pauza (ritmul standard), sau bipuri egale care tin cel putin 20 s. Se calculeaza in `web`,
+  deci merge si cu serviciul AI oprit. Detectoarele cu ton jos (520 Hz) nu sunt recunoscute;
+- **geamul spart**, cu un model care ruleaza in `ai` (~170 MB VRAM). Primeste doar bucati de 5 s in care ceva
+  iese clar din fondul locului. Vesela dintr-o bucatarie poate insela rar. De departe sau prin zgomot, multe
+  geamuri sparte scapa: e un ajutor, nu un senzor de efractie.
+
+**Proba**: cat e bifata, recunoasterile sunt doar notate (jurnal + lista de sub setari, cu sunetul de 12 s),
+fara incidente si fara reguli. Asculta-le si apasa „Adevărat” / „Fals”; cand esti multumit, debifeaza proba:
+alarma de fum devine incident grav, geamul spart incident (grav noaptea), iar declansatorul „Sunet
+recunoscut” poate porni reguli. Lista tine ultimele 200.
+
+„Nu aud nimic” = nivelul unei camere nu s-a miscat deloc in cel putin 12 ore: camera anunta microfon, dar
+la intrare nu e conectat nimic. Recunoasterea nu inlocuieste un detector de fum sau o alarma certificata.
+
+## Panoul camerei: „Ce s-a întâmplat”
+
+Deschide o camera din Live: in dreapta imaginii (pe telefon, din butonul ☰ de sus) sta panoul ei.
+- **Ce vede acum**: obiectele detectate in clipa asta si, la cele ignorate, motivul.
+- **Noi de la ultima ta vizita**: aparitiile apropiate (pauza sub 10 minute) sunt un singur rand, cu poza si
+  detaliile lor; un clic deschide inregistrarea la acel moment. Mai jos, ce ai vazut deja in ultimele 24 de ore.
+
+- **Adevarat / Fals** (administrator): verdictul se da pe poza din rand si invata detectia, ca butoanele din Telegram.
+  Cand ceva **apare mereu in acelasi loc** (un brad impodobit, un stalp luat drept om), panoul o spune, iar „Fals”
+  opreste de tot anunturile din chenarul acela, pe orice eticheta. Cine trece pe langa se vede in continuare; cine sta
+  fix in fata lucrului, acoperindu-l la aceeasi marime, nu se mai anunta cat sta acolo. Locul se scoate din
+  **Locuri ignorate → Anunta din nou**, mai jos in panou. Daca muti lucrul, scoate locul.
+- **Cum e setata camera** (administrator): ce ruleaza pe ea si legatura spre setarile ei.
+
+Vizita e pe cont si pe camera, aceeasi pe toate dispozitivele. Se incheie cand inchizi camera, treci la alta,
+ascunzi fereastra sau pleci de la ecran (3 minute fara nicio miscare). Cu panoul inchis si noutati nevazute, ele raman noi. Pe
+calculator, ascunderea panoului se tine minte. Candidatii „Invata scena” si alarmele brute ale camerei nu apar.
+
+## Foc si fum in imagine (in proba)
+
+Setari → Detectie → „Foc și fum în imagine” (`app/foc.py`; oprita implicit). Se uita la fiecare camera urmarita
+la ~5 s, pe cadrul deja decodat. Noteaza ceva doar dupa ce vede flacari sau fum **in acelasi loc de cel putin
+3 ori in 40 s**; un loc deja anuntat tace cat se tot vede si inca o zi, in afara de cazul
+in care increderea creste clar peste cea obisnuita acolo. Pe infrarosu, „fumul” cat jumatate de cadru e ceata.
+
+- **A doua verificare**: daca descrierile AI sunt pornite, modelul lor e intrebat „se vede foc sau fum?”. Raspunsul
+  apare langa anunt. Un „nu” nu il opreste (noaptea greseste des), doar ii coboara gravitatea.
+- **Verdictul tau**: „Fals” cere mai multa siguranta in acelasi loc de pe aceeasi camera (un bec, un geam in
+  apus); un foc clar trece si acolo. Apasat din nou, se retrage.
+- **Proba**: cat e bifata, doar noteaza (jurnal + lista cu poze). Fara ea, focul e incident grav, fumul
+  incident (grav noaptea), iar declansatorul „Foc sau fum în imagine” poate porni reguli.
+
+Modelul (`data/modele/foc-fum-v1.pt`) nu vine cu imaginea Docker; se antreneaza local, din imagini publice, cu
+`scripts/foc_antreneaza.py`. Limite: fumul subtire si flacarile foarte mici scapa, iar noaptea, pe infrarosu,
+vede mult mai slab. Nu inlocuieste un detector de fum sau o alarma certificata.
+
 ## Dataset si antrenament (fine-tuning YOLO, local)
 Pe langa cadrele de mai jos, **verdictele din „Invata scena"** (si cele de sub detectiile YOLO
 de pe Telegram) alimenteaza acelasi dataset — decupaje confirmate ca exemple pozitive, „doar
@@ -454,6 +565,14 @@ cele sub prag cu linie intrerupta), cele mai nesigure primele. Sursa „coada: c
 din editor: corectezi/confirmi -> cadrul intra in `images/train` ca verificat de om si iese din
 coada; „Ignora" il scoate fara sa intre. Asa corectezi 50 de cadre care conteaza, nu 7.000.
 (`app/nesigure.py`; rute `/api/adnotare/nesigure/scaneaza|stare`, `.../cadru/nesigure/<fn>/ignora`.)
+
+**Set de proba** (sursa „set de proba: masoara detectia"): cat gaseste si cat rateaza modelul. `data/dataset` aduna
+doar cadre in care modelul a vazut ceva, deci nu poate arata ce ii scapa; setul ia momente la intamplare din inregistrari
+si din alarmele de miscare ale camerelor. Marchezi tot ce vezi si confirmi, si cadrele goale. Ordinea e trasa la sorti: poti
+opri oricand, partea facuta ramane un esantion corect. Setul nu intra in antrenare. Se face o data cu
+`python scripts/set_proba.py construieste`, iar `python scripts/set_proba.py masoara [--model ...] [--imgsz ...] [--conf ...]`
+da gasite / ratate / gresite pe oameni, vehicule si animale si pe camere, doar din cadrele confirmate de om.
+Masoara modelul pe un singur cadru; zona, confirmarea pe doua cadre si locurile ignorate nu intra in socoteala.
 
 ## Invata scena: detectie pe schimbare, vocabular deschis, verdicte (2026-10-26 … 11-01)
 Pe langa YOLO (care stie clasele cu care a fost antrenat), fiecare camera poate invata ce
@@ -696,8 +815,15 @@ Telegram ramane canalul de rezerva, nu depinde de niciun telefon.
   Notificari, „Accepta comenzi", doar din chat-ul configurat), MQTT (`nvr/mod/set`, iar
   starea e publicata retained pe `nvr/mod`), API cu jeton (`GET/POST /api/v1/mod`) sau
   o regula. „Noaptea automat" (Setari) trece acasa → noapte la `night_start` si inapoi la
-  `night_end`; „plecat" nu se atinge automat. Orice schimbare intra in jurnal (eveniment
+  `night_end`; „plecat" se atinge automat doar din program sau după telefoane (mai jos). Orice schimbare intra in jurnal (eveniment
   `mod`) si in audit, cu cine si de unde.
+  **„Plecat” după telefoane** (`app/prezenta.py`, oprit implicit): fiecare își înscrie telefonul din
+  „Contul meu” → „Acesta e telefonul meu”, de pe telefon, pe Wi-Fi-ul casei. Administratorul pornește
+  funcția din Setări. Când toate telefoanele lipsesc 15 minute (reglabil), modul trece pe „Plecat”; la
+  primul întors revine la „Acasă” (sau la modul din program / noapte). Un mod ales de om între timp
+  rămâne, iar cât casa e goală programul nu dezarmează. Limite: cine e acasă fără telefon înscris nu e
+  văzut; dacă pică doar Wi-Fi-ul, telefoanele par plecate; adresele prin VPN nu se pot înscrie. Dacă
+  telefoanele sunt în altă rețea decât serverul, scrie rețeaua lor în Setări.
   Modul schimbă și **gravitatea**: pe „Acasă”, un om necunoscut (episod, intrus la perimetru,
   față nerecunoscută) coboară o treaptă — ziua rămâne doar în jurnal, noaptea e „atenție”, nu
   „critic” —, pentru că pe camerele de sus nici cei din casă nu sunt recunoscuți. Pe „Plecat” și
@@ -799,9 +925,13 @@ Toate din tabul Inregistrari (`app/analiza.py`, `app/routes_analiza.py`), pe cam
   `arhiva_min_free_gb`. Garda de spatiu a discului principal muta si ea segmentele cu
   evenimente in arhiva in loc sa le stearga. `record._files()` vede ambele niveluri, deci
   redarea, exportul, acoperirea si time-lapse-ul nu stiu diferenta. Oprit cand directorul
-  e gol. Nota: discul de 7,3 TB de pe /srv/nfs/disc2_8tb e NTFS montat read-only si tine
-  alte date — ca sa fie folosit, trebuie remontat rw (sau alt disc), decizie de luat
-  separat; Setarile arata daca directorul exista si se poate scrie.
+  e gol. „Cu evenimente” inseamna ca exista poze salvate in dreptul segmentului; o zi necitibila
+  sau cu pozele deja expirate e tratata ca „necunoscut” si se pastreaza ca eveniment. Daca arhiva nu
+  raspunde sau verificarea copiei pica, segmentul ramane pe discul principal si pleaca o alerta.
+  Sub presiune de spatiu se sterg intai segmentele fara evenimente, apoi cele cu evenimente care nu
+  incap in arhiva, iar scurtarea retentiei se anunta. Intervalele protejate (probe, dosare) nu se
+  sterg si nu se recodeaza niciodata. Exemplu: montezi al doilea disc la `/srv/arhiva`, pui calea in
+  `ARHIVA_DIR` din `.env`, apoi verifici in Setari ca directorul exista si se poate scrie.
 - **Copia nocturna criptata** (Setari → Unelte; `app/backup_nocturn.py`): zilnic la
   `backup_ora`, un tar.gz criptat pe bucăți de 8 MB (Fernet, cheia din `data/backup_key`, 0600; construit în flux, fără să țină copia în memorie) cu tot ce nu
   se poate reface: configuratia, conturile, regulile, incidentele, dosarele, modul, harta,

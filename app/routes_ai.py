@@ -253,6 +253,70 @@ def api_train_revert():
     return jsonify(rasp), cod
 
 
+# ---- bancul de proba al urmaririi (banc.py): asteptarile completate de om, rularea ca job ----
+@bp.route("/api/banc")
+def api_banc():
+    import banc
+    return jsonify(banc.pentru_interfata())
+
+
+@bp.route("/api/banc/video/<nume>")
+def api_banc_video(nume):
+    import banc
+    try:
+        f = banc.cale(nume, ".mp4")
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if not os.path.isfile(f):
+        return jsonify({"error": t("clipul nu există")}), 404
+    return send_file(f, mimetype="video/mp4", conditional=True, max_age=0)
+
+
+@bp.route("/api/banc/clip/<nume>", methods=["POST", "DELETE"])
+def api_banc_clip(nume):
+    import banc
+    try:
+        if request.method == "DELETE":
+            banc.sterge(nume)
+            audit.log("banc: clip șters", nume)
+            return jsonify({"ok": True})
+        b = request.get_json(silent=True) or {}
+        meta = banc.salveaza(nume, b.get("asteptat"), b.get("nota"))
+        audit.log("banc: așteptări salvate", nume, meta["asteptat"])
+    except FileNotFoundError:
+        return jsonify({"error": t("clipul nu există")}), 404
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"ok": True, "asteptat": meta["asteptat"], "completat": banc.completat(meta["asteptat"])})
+
+
+@bp.route("/api/banc/ruleaza", methods=["POST"])
+def api_banc_ruleaza():
+    import jobs
+    u = current_user() or {}
+    return jsonify(jobs.submit("banc", {}, who=u.get("user"))), 202
+
+
+def _job_banc(job):
+    import banc
+    import jobs
+
+    def la_proces(p):
+        job.proc = p
+    try:
+        return banc.ruleaza_job(job.progres, la_proces, lambda: job.anulat)
+    except (ValueError, RuntimeError) as e:
+        raise jobs.JobError(str(e))
+
+
+def _inregistreaza_joburi():
+    import jobs
+    jobs.register("banc", _job_banc)
+
+
+_inregistreaza_joburi()
+
+
 # ---- editorul de adnotare (data/finetune) ----
 @bp.route("/api/adnotare")
 def api_adnotare_lista():

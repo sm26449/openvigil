@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Masurarea continua a zgomotului pe camerele cu microfon, cu reguli de alarma.
 
-Un fir per camera: ffmpeg decodeaza DOAR audio (8 kHz mono = 16 KB/s, cost neglijabil),
+Un fir per camera: ffmpeg decodeaza DOAR audio (16 kHz mono = 32 KB/s, cost neglijabil),
 iar noi calculam nivelul in dBFS o data pe secunda. Pastram un istoric de o ora si
 comparam cu un prag adaptiv (mediana ultimelor minute), ca sa nu depinda de cat de
 zgomotoasa e in general locatia.
@@ -21,6 +21,7 @@ import urllib.parse
 
 import noise_stats
 import logare
+import sunete
 
 import config as C
 
@@ -48,6 +49,7 @@ class AudioMonitor(threading.Thread):
         self.on_event = on_event
         self._loud_since = None
         self._last_alarm = 0
+        self._ascultator = None
         self.error = None
 
     def _urls(self):
@@ -75,12 +77,12 @@ class AudioMonitor(threading.Thread):
                      # ar tine read()-ul de mai jos blocat la nesfarsit (aceeasi lectie ca la
                      # record.py); cu el, ffmpeg iese si se trece la sursa urmatoare
                      "-timeout", "20000000",
-                     "-i", url, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                     "-i", url, "-vn", "-ac", "1", "-ar", str(sunete.RATA), "-f", "s16le", "-"],
                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
                 self.error = None
                 while not self.stop_flag:
-                    raw = p.stdout.read(16000)      # o secunda de audio
-                    if not raw or len(raw) < 8000:
+                    raw = p.stdout.read(sunete.RATA * 2)      # o secunda de audio
+                    if not raw or len(raw) < sunete.RATA:
                         break
                     # pe rezerva directa (parola in linia de comanda) nu ramanem la nesfarsit:
                     # cand go2rtc raspunde din nou, ne intoarcem la el (aici nu se pierde nimic)
@@ -93,6 +95,7 @@ class AudioMonitor(threading.Thread):
                     rms = float(np.sqrt(np.mean(a * a)))
                     db = round(20 * float(np.log10(max(rms, 1e-7))), 1)
                     self._add(db)
+                    self._asculta(raw)
             except Exception as e:
                 self.error = str(e)[:80]
             finally:
@@ -105,6 +108,19 @@ class AudioMonitor(threading.Thread):
                 attempt = 0        # urmatoarea incercare: iar sursa preferata (go2rtc)
             if not self.stop_flag and not revenire:
                 time.sleep(5)      # camera indisponibila -> reincearca
+
+    def _asculta(self, raw):
+        """Recunoasterea sunetelor (geam, alarma de fum); o eroare a ei nu opreste masurarea."""
+        try:
+            if not sunete.activ():
+                self._ascultator = None
+                return
+            if self._ascultator is None:
+                self._ascultator = sunete.Ascultator(self.cam_id)
+            self._ascultator.adauga(raw[:len(raw) // 2 * 2], self.baseline)
+        except Exception as e:
+            self._ascultator = None
+            logare.info(f"[sunete] cam{self.cam_id}: {str(e)[:100]}")
 
     def _add(self, db):
         now = time.time()

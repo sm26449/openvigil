@@ -30,17 +30,22 @@ def fara_parole(text):
     return _re.sub(r"://[^/@\s]+@", "://***@", text or "")
 
 
+def _linie(parti):
+    """Mesajul, fara jetonul botului Telegram: erorile de retea repeta adresa ceruta, cu el in cale."""
+    return _re.sub(r"/bot\d+:[\w-]+", "/bot***", " ".join(str(p) for p in parti))
+
+
 def info(*parti):
-    _logger.info(" ".join(str(p) for p in parti))
+    _logger.info(_linie(parti))
 
 
 def warning(*parti):
-    _logger.warning(" ".join(str(p) for p in parti))
+    _logger.warning(_linie(parti))
 
 
 def error(*parti):
-    _logger.error(" ".join(str(p) for p in parti))
+    _logger.error(_linie(parti))
 
 
 def debug(*parti):
-    _logger.debug(" ".join(str(p) for p in parti))
+    _logger.debug(_linie(parti))

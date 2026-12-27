@@ -8,7 +8,8 @@ import { $, ADMIN, CAN_ACT, LIMBA, ME, html, icon, t, toast } from './00-core.js
 import { ZOOM_MAX_MS, pollEvents, post } from './10-live.js';
 import { closeHD, hdCam, hdIsLive, openHD } from './20-hd.js';
 import { loadHarta } from './25-harta.js';
-import { localDay, pbDate, pbPos, playFrom, searchRecordings } from './30-redare.js';
+import { PB_MAX, localDay, pbDate, pbPos, playFrom, renderMultiList, searchRecordings } from './30-redare.js';
+import { arataRetur } from './31-investigatie.js';
 import { initView, loadAlarms, loadIncidents, loadJournal, refreshIncBadge } from './40-evenimente.js';
 import { closeCamPanel, openSanatate, pulseData } from './50-camere.js';
 import { openProgram } from './65-program.js';
@@ -35,6 +36,8 @@ function show(view, updateHash = true) {
   if (view !== ecranAnterior) { ecranAnterior = view; window.scrollTo(0, 0); }
   if (view !== 'cams') closeCamPanel();   // panoul de administrare a camerei nu ramane peste alt ecran (audit C3)
   if (view === 'harta') loadHarta();
+  if (view !== 'pb') S.pbRetur = null;
+  arataRetur();
   if (updateHash) {
     const ecranVechi = (location.hash.slice(1).split('/')[0]) || 'live';
     setHash(view === 'pb' && pbDate !== null ? pbHash() : view === 'ev' ? '#ev/' + evPane : '#' + view,
@@ -141,19 +144,35 @@ asazaNav();
 const DOAR_ADMIN = ['ai', 'cams', 'set'];   // ecranele de configurare (tab-urile lor sunt ascunse non-adminilor)
 // nou=true: o schimbare de ECRAN facuta de om intra in istoric (Inapoi revine la ecranul anterior,
 // si in PWA); pozitia in redare, filtrele si subpaginile doar inlocuiesc adresa (audit UX U15)
+let plecat = null;      // adresa de pe care tocmai s-a apasat Inapoi, pana raspunde browserul
+// Inapoi din butonul paginii: cat browserul nu a raspuns, redarea veche nu mai are voie sa scrie adresa
+// (un replaceState intre timp anuleaza intoarcerea)
+function inapoi() { plecat = location.hash; setTimeout(() => { plecat = null; }, 1500); history.back(); }
 function setHash(h, nou = false) {
-  if (location.hash === h) return;
+  if (location.hash === h || plecat) return;
   if (nou) history.pushState(null, '', h); else history.replaceState(history.state, '', h);
 }
-function pbHash() { return `#pb/${$('#pb-cam').value}/${pbDate}/${Math.floor(pbPos || 0)}`; }
-let routing = false;
-async function routeHash() {
+// camerele suplimentare intra in adresa: legatura trimisa si Inapoi pastreaza tot grupul
+function pbHash() {
+  const extra = S.pbExtra.filter((x) => x !== +$('#pb-cam').value);
+  return `#pb/${$('#pb-cam').value}/${pbDate}/${Math.floor(pbPos || 0)}${extra.length ? '/' + extra.join(',') : ''}`;
+}
+let routing = false, ruta = null;
+// o adresa noua sosita cat cea veche inca se incarca nu se pierde: se trateaza imediat dupa ea
+function routeHash() {
+  if (!routing) return (ruta = urmeazaAdresa());
+  const h = location.hash;
+  return (ruta = ruta.then(() => (h === location.hash && h !== rutata ? urmeazaAdresa() : undefined)));
+}
+let rutata = null;
+async function urmeazaAdresa() {
+  rutata = location.hash;
   const h = location.hash.slice(1);
   if (!h) { setHash('#live'); return; }        // adresa spune mereu unde esti
   if (routing) return;
   routing = true;
   try {
-    const [view, a, b, c] = h.split('/');
+    const [view, a, b, c, d] = h.split('/');
     if (view === 'hd' && a) {
       const cam = S.cameras.find((x) => x.id === +a);
       show('live', false);
@@ -199,8 +218,13 @@ async function routeHash() {
       if (+$('#pb-cam').value === +a && pbDate === zi && sec !== null && Math.abs(sec - (pbPos || 0)) < 15) return;
       $('#pb-cam').value = String(+a);
       $('#pb-date').value = zi;
+      const cerute = d === undefined ? S.pbExtra : d.split(',').map(Number);
+      S.pbExtra = [...new Set(cerute)].filter((x) => x !== +a && S.cameras.some((y) => y.id === x)).slice(0, PB_MAX - 1);
+      if (!$('#pb-multi-list').classList.contains('hidden')) renderMultiList();
+      const adresa = location.hash;
       await searchRecordings();
-      if (sec !== null) playFrom(zi, sec);
+      // intre timp s-a plecat in alta parte: redarea veche nu mai porneste
+      if (sec !== null && !plecat && (location.hash === adresa || location.hash.startsWith(`#pb/${+a}/${zi}`))) playFrom(zi, sec);
       return;
     }
     show(view, false); initView(view);   // #pb fara camera: tot cauta inregistrarile zilei
@@ -208,11 +232,14 @@ async function routeHash() {
 }
 window.addEventListener('hashchange', routeHash);
 window.addEventListener('popstate', (e) => {
+  plecat = null;
   if (S.popIgnora) { const r = S.popIgnora; S.popIgnora = null; r(); return; }   // back()-ul din closeHD
   if (hdCam && !(e.state && e.state.hd)) { closeHD(true); return; }
   // fisa (dialog nativ) nu ramane deschisa peste ecranul la care te-a dus Inapoi (audit UX V07)
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
-  routeHash();
+  const retur = S.pbRetur;
+  const gata = routeHash();
+  if (retur && location.hash === retur.hash) { S.pbRetur = null; arataRetur(); gata.then(() => retur.refa && retur.refa()); }
 });
 /* ---------- taste: Esc inchide orice overlay, sagetile rotesc camera in HD ----------
    Esc: intai HD-ul, apoi orice overlay vizibil (mascat, regiune, zona, dosare...), prin
@@ -455,7 +482,7 @@ document.addEventListener('visibilitychange', () => {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
-export { MOD_ICO, camLinks, evPane, pbHash, routeHash, setHash, show, showEv };
+export { MOD_ICO, camLinks, evPane, inapoi, pbHash, routeHash, setHash, show, showEv };
 
 // „Stare” in antet: deschide Centrul de sanatate (serverul, canalele, AI-ul, fiecare camera)
 // intr-un overlay propriu, de oriunde — un singur loc pentru „merge totul?".

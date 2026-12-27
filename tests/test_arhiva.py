@@ -30,7 +30,7 @@ def mediu(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "get", lambda k: cfg.get(k))
     monkeypatch.setattr(record, "_cam_retention", lambda cid: (cfg["retention_days"], cfg["retention_event_days"]))
     evs = {}
-    monkeypatch.setattr(record, "event_times", lambda cid, days=3: evs.get(cid, []))
+    monkeypatch.setattr(record, "event_times_toate", lambda days=3: evs)
     yield rec, arh, cfg, evs
     lant.reset()
 

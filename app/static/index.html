@@ -92,8 +92,8 @@
   </div>
   <div class="live-bar">
     <div class="seg" id="density" role="group" aria-label="Camere pe rând">
-      <button data-cols="2">2</button><button data-cols="3">3</button>
-      <button data-cols="4">4</button><button data-cols="6">6</button>
+      <button data-cols="2">2</button><button data-cols="3" class="dens-mare">3</button>
+      <button data-cols="4" class="dens-mare">4</button><button data-cols="6" class="dens-mare">6</button>
       <button data-cols="auto" class="on">Auto</button>
     </div>
     <button id="preview" class="live-sec" title="Imagini reîmprospătate la 5s în loc de video — mult mai ușor la multe camere">Previzualizare</button>
@@ -192,6 +192,7 @@
 <section id="pb" class="view hidden">
   <div class="pb-controls">
     <select id="pb-cam" aria-label="Camera"></select>
+    <button id="pb-retur" class="hidden"></button>
     <button id="pb-multi" title="Urmărește mai multe camere în același moment">+ camere</button>
     <input type="date" id="pb-date" aria-label="Ziua">
     <button id="pb-search">Caută</button>
@@ -204,7 +205,9 @@
       <span class="exp">
         Export: <input type="time" id="exp-a" step="1" aria-label="Export de la ora"> – <input type="time" id="exp-b" step="1" aria-label="Export până la ora">
         <button id="exp-btn" title="Descarcă intervalul ca fișier MP4 (max 30 min)">Descarcă MP4</button>
+        <button id="exp-verif" title="Arată golurile, protecția și amprentele înainte de descărcare">Verifică</button>
         <label class="inline" title="Gravează camera și ora în imagine (pentru probe)"><input type="checkbox" id="exp-wm"> filigran</label>
+        <button id="exp-link" class="admin-only" title="Link care expiră, pentru cineva fără cont (max 10 min de clip)">🔗 Link</button>
         <button id="pb-exports" class="link-btn" title="Toate exporturile recente: stare, interval, rezultat, descărcare din nou">📁 Exporturile mele</button>
       </span>
       <span class="exp an">
@@ -224,7 +227,7 @@
            iar secundarele (.pb-sec: cadru, ±1min, Eveniment prev/next, Captura, Marcaj, Link,
            calitate) se pliaza sub butonul „⋯". Pe desktop .pb-sec sunt mereu vizibile. -->
       <div id="pb-nav">
-        <button id="pb-play" title="Pauză / redă (Space sau K)">⏸ Pauză</button>
+        <button id="pb-play" class="paused" disabled title="Pauză / redă (Space sau K)">▶ Redă primul interval</button>
         <button id="pb-ev-prev" class="pb-sec" title="Evenimentul anterior">Eveniment anterior</button>
         <button data-seek="-60" class="pb-sec" title="Un minut înapoi (Shift+←)">-1min</button>
         <button data-seek="-10" title="10 secunde înapoi (J sau ←)">-10s</button>
@@ -256,6 +259,7 @@
           <span class="hint tl-keys">Space pauză · J/L ±10s · , . cadru · [ ] viteza · M marcaj</span>
         </div>
         <div id="timeline" role="group" aria-label="Linia de timp a zilei: săgețile derulează ±10 s, Shift ±1 min" tabindex="0"></div>
+        <div id="pb-benzi" class="hidden"></div>
         <div id="ticks"></div>
       </div>
     </div>
@@ -312,6 +316,8 @@
         <button id="ev-filter">Filtrează</button>
         <label class="inline"><input id="ev-grup" type="checkbox" checked>
           Episoade cu durata</label>
+        <label class="inline" title="Evenimente ajunse în jurnal la peste 2 minute după ce s-au petrecut"><input id="ev-tarzii" type="checkbox">
+          Doar recuperate târziu</label>
         <a id="ev-csv" href="/api/journal.csv"><button type="button">Descarcă CSV</button></a>
       </div>
       <p class="hint">Grupate: evenimentele de același fel, pe aceeași camera, la sub
@@ -341,12 +347,15 @@
 
 <!-- AI: persoane, masini, reguli, jurnal de evenimente -->
 <section id="ai" class="view hidden">
-  <nav class="set-nav" id="ai-nav">
+  <nav class="set-nav" id="ai-nav" aria-label="AI">
+    <div class="snav-tabs" role="tablist" aria-label="Secțiunile AI">
     <button class="ainav-item on" data-pane="pers">Persoane <small>cine intră?</small></button>
     <button class="ainav-item" data-pane="auto">Mașini <small>ce mașini vin?</small></button>
     <button class="ainav-item" data-pane="reguli">Reguli <small>ce se întâmplă și ce facem</small></button>
     <button class="ainav-item" data-pane="adnot">Adnotare <small>învață modelul</small></button>
+    <button class="ainav-item" data-pane="banc">Banc de probă <small>numără corect?</small></button>
     <button class="ainav-item" data-pane="config">Configurare <small>ce pornim, cât de strict</small></button>
+    </div>
   </nav>
   <div class="set-body">
   <div class="ai-pane" id="aipane-pers">
@@ -438,25 +447,28 @@
       <p class="hint ai-stare" id="ai-stare-adnot"></p>
     </header>
     <div class="ad-bar">
-      <select id="ad-split" aria-label="Sursa cadrelor"><option value="">dataset: train + val</option><option value="train">dataset: train</option><option value="val">dataset: val</option><option value="nesigure">coada: cadre nesigure</option></select>
-      <label class="inline">scanează <input id="ad-scan-n" type="number" min="10" max="20000" step="100" value="500" style="width:80px" aria-label="Câte cadre brute, cele mai noi, să scaneze modelul"> cadre
+      <select id="ad-split" aria-label="Sursa cadrelor"><option value="proba">set de probă: măsoară detecția</option><option value="">dataset: train + val</option><option value="train">dataset: train</option><option value="val">dataset: val</option><option value="nesigure">coada: cadre nesigure</option></select>
+      <label class="inline ad-antr">scanează <input id="ad-scan-n" type="number" min="10" max="20000" step="100" value="500" style="width:80px" aria-label="Câte cadre brute, cele mai noi, să scaneze modelul"> cadre
         <button id="ad-scan" class="btn sm" title="Modelul activ caută în cadrele brute (data/dataset) pe cele unde nu e sigur (încredere 0,30–0,55) și le pune în coadă, pre-etichetate">Caută cadre nesigure</button></label>
-      <span id="ad-scan-st" class="hint" aria-live="polite"></span>
+      <span id="ad-scan-st" class="hint ad-antr" aria-live="polite"></span>
       <label class="inline"><input id="ad-nev" type="checkbox"> doar neverificate</label>
       <input id="ad-cam" type="number" min="1" placeholder="cam" style="width:70px" aria-label="Filtru după id-ul camerei">
       <span id="ad-count" class="hint"></span>
       <span class="hint ad-keys">← → cadrul · trage pe gol = chenar nou · trage chenar/colț = mută/redimensionează · Delete șterge · 1–9 clasa · Ctrl+Z anulează · Enter salvează</span>
     </div>
+    <p id="ad-proba" class="hint hidden">Cadre luate la întâmplare din înregistrări. Marchează fiecare om, vehicul și animal pe care îl vezi, și cele mici sau pe jumătate acoperite; șterge ce e greșit; apoi Confirmă, chiar dacă în cadru nu e nimic. Chenarele puse deja sunt propuneri, pot greși. Nu intră în antrenare.</p>
     <div class="ad-body">
       <aside id="ad-list" class="ad-list" aria-label="Cadrele datasetului" tabindex="0"></aside>
       <div class="ad-main">
         <canvas id="ad-canvas" aria-label="Cadrul cu chenarele etichetelor"></canvas>
+        <div id="ad-boxes" class="ad-boxes"></div>
         <div class="ad-foot">
           <span id="ad-info" class="hint"></span>
           <div id="ad-legend" class="ad-legend"></div>
           <div class="ad-actions">
             <button id="ad-prev" title="Cadrul anterior (←)">‹</button>
             <button id="ad-next" title="Cadrul următor (→)">›</button>
+            <button id="ad-sterge" title="Șterge chenarul ales (Delete)">Șterge chenarul</button>
             <button id="ad-ignore" class="hidden" title="Cadrul nu e de interes: iese din coadă fără să intre în dataset">Ignoră</button>
             <button id="ad-confirm" class="btn sm" title="Etichetele sunt corecte: salvează și marchează verificat (Enter)">Confirmă</button>
           </div>
@@ -464,6 +476,58 @@
       </div>
     </div>
     <span class="s-msg" id="ad-msg"></span>
+  </div>
+  <div class="ai-pane hidden" id="aipane-banc">
+    <header class="pane-head">
+      <h2>Banc de probă</h2>
+      <p>Clipuri reale cu ce trebuia să iasă: le vezi, scrii ce s-a întâmplat de fapt, iar bancul trece clipurile prin urmărirea din producție și spune cât de corect a numărat.</p>
+      <p class="hint ai-stare" id="ai-stare-banc"></p>
+    </header>
+    <div class="ad-bar">
+      <label class="inline"><input id="bc-nec" type="checkbox"> doar necompletate</label>
+      <span id="bc-scor" class="hint" aria-live="polite"></span>
+      <button id="bc-ruleaza" class="btn sm" title="Trece toate clipurile prin urmărirea din producție, pe procesor (cam cât durează clipurile)">Rulează bancul</button>
+      <span class="hint ad-keys">Spațiu redă/oprește · ← → 2 secunde · Enter salvează și trece la următorul</span>
+    </div>
+    <div class="ad-body">
+      <aside id="bc-list" class="ad-list" aria-label="Clipurile bancului"></aside>
+      <div class="ad-main">
+        <div class="bc-video">
+          <video id="bc-video" controls muted playsinline preload="metadata"></video>
+          <canvas id="bc-linii" aria-hidden="true"></canvas>
+        </div>
+        <div class="ad-foot">
+          <span id="bc-info" class="hint"></span>
+          <span class="bc-viteza" role="group" aria-label="Viteza de redare">
+            <button data-v="1" class="on">1×</button><button data-v="2">2×</button><button data-v="4">4×</button>
+          </span>
+        </div>
+        <form id="bc-form" class="bc-form" autocomplete="off">
+          <fieldset><legend>Obiecte care au trecut prin cadru</legend>
+            <p class="hint">Câte obiecte distincte au ieșit din cadru în timpul clipului. Nu pune ce stă pe loc tot clipul (o mașină parcată). Gol = nu se punctează.</p>
+            <div id="bc-obiecte" class="bc-grid"></div>
+          </fieldset>
+          <fieldset id="bc-treceri-fs"><legend>Treceri de linie</legend>
+            <p class="hint">Câte au trecut fiecare linie, pe sensuri; săgeata de pe imagine arată sensul „intră”.</p>
+            <div id="bc-treceri" class="bc-grid"></div>
+          </fieldset>
+          <fieldset><legend>Oameni</legend>
+            <div class="bc-grid">
+              <label>Episoade <input type="number" min="0" max="999" data-k="episoade"></label>
+              <label>Cel mult deodată <input type="number" min="0" max="99" data-k="persoane_max"></label>
+            </div>
+          </fieldset>
+          <label class="bc-nota">Notă <textarea id="bc-nota" rows="2" maxlength="2000" placeholder="ce e greu în clipul ăsta (ploaie, două mașini una după alta…)"></textarea></label>
+          <div class="ad-actions">
+            <button type="button" id="bc-sterge" class="link-btn">Șterge clipul</button>
+            <button type="button" id="bc-gol" title="Golește câmpurile: clipul nu se punctează">Golește</button>
+            <button type="submit" id="bc-salveaza" class="btn sm">Salvează și următorul</button>
+          </div>
+        </form>
+        <details class="bc-rez"><summary>Ce a găsit bancul la ultima rulare</summary><div id="bc-rezultat" class="hint"></div></details>
+      </div>
+    </div>
+    <span class="s-msg" id="bc-msg"></span>
   </div>
   <div class="ai-pane hidden" id="aipane-reguli">
     <header class="pane-head">
@@ -768,6 +832,8 @@
         liniște. Când spațiul scade sub prag, se șterg întâi înregistrările fără
         evenimente, și abia după aceea cele cu evenimente — cele mai vechi primele.</p>
       <div id="ret-report" class="hint"></div>
+      <button type="button" id="ret-sim" title="Arată ce ar rămâne, s-ar muta și s-ar șterge cu valorile din formular, fără să șteargă nimic">Simulează curățarea</button>
+      <div id="ret-sim-rez" role="status"></div>
     </div>
 
     <div class="set-card">
@@ -825,6 +891,44 @@
         comparând cu fondul obișnuit al locului — deci se adaptează singură.</p>
     </div>
 
+    <div class="set-card wide" id="sun-card">
+      <h2 data-ic="listen">Recunoașterea sunetelor</h2>
+      <p class="hint">Ascultă camerele cu microfon și recunoaște geamul spart și alarma unui detector de fum.
+        Totul se face local. Se păstrează doar cele 12 secunde din jurul unei recunoașteri.</p>
+      <label class="inline"><input id="sun-activ" type="checkbox"> Ascultă și recunoaște</label>
+      <label class="inline"><input id="sun-proba" type="checkbox"> În probă: doar notează, fără alarme</label>
+      <label>Geam spart
+        <select id="sun-prag">
+          <option value="0.045">prinde mai multe, cu mai multe greșeli</option>
+          <option value="0.07">echilibrat</option>
+          <option value="0.12">doar când e foarte clar</option>
+        </select></label>
+      <div id="sun-camere"></div>
+      <p class="hint">Alarma de fum se poate proba cu butonul de test al detectorului: ține-l apăsat 15–20 de secunde.</p>
+      <h3>Ce a recunoscut</h3>
+      <p id="sun-bilant" class="hint"></p>
+      <div id="sun-lista" class="sun-lista"></div>
+    </div>
+
+    <div class="set-card wide" id="foc-card">
+      <h2 data-ic="warn">Foc și fum în imagine</h2>
+      <p class="hint">Se uită la fiecare cameră urmărită la câteva secunde și notează când vede flăcări sau fum în același loc
+        de mai multe ori. Totul se face local. Noaptea, pe imaginea alb-negru, vede mult mai slab. Nu înlocuiește un detector de fum.</p>
+      <label class="inline"><input id="foc-activ" type="checkbox"> Caută foc și fum</label>
+      <label class="inline"><input id="foc-proba" type="checkbox"> În probă: doar notează, fără alarme</label>
+      <label class="inline"><input id="foc-vlm" type="checkbox"> Cere și a doua părere, de la modelul care descrie imagini (dacă e pornit)</label>
+      <label>Cât de sigur să fie
+        <select id="foc-prag">
+          <option value="0.35">prinde mai multe, cu mai multe greșeli</option>
+          <option value="0.5">echilibrat</option>
+          <option value="0.7">doar când e foarte clar</option>
+        </select></label>
+      <div id="foc-stare"></div>
+      <h3>Ce a recunoscut</h3>
+      <p id="foc-bilant" class="hint"></p>
+      <div id="foc-lista" class="sun-lista"></div>
+    </div>
+
     <div class="set-card" data-avansat>
       <h2 data-ic="paw">Detecție pe regiuni (obiecte la distanța)</h2>
       <p class="hint">Pe substream (640px) un om la capătul străzii are ~20px și cade sub
@@ -872,6 +976,17 @@
         <code>/api/v1/stare</code> și <code>GET /api/v1/camera/&lt;id&gt;/poza</code>.
         Generând altul, fluxurile care îl foloseau pe cel vechi se opresc.</p>
 
+      <h3 class="wh-h3">Metrici pentru Prometheus</h3>
+      <div class="wh-tok">
+        <input id="met-token" type="text" readonly placeholder="oprit — niciun jeton generat">
+        <button class="btn sm" id="met-token-new">Generează</button>
+        <button class="btn sm" id="met-token-off">Oprește</button>
+      </div>
+      <p class="hint">Cu un jeton generat, <code>GET /metrics</code> dă starea camerelor, a urmăririi,
+        a modelelor AI, a hardware-ului și a copiei de siguranță, în formatul Prometheus. Jetonul se
+        trimite ca antet <code>Authorization: Bearer</code> (în Prometheus: <code>authorization:
+        credentials</code>) și nu permite nimic altceva.</p>
+
       <details class="wh-det"><summary>Ultimele livrări</summary>
         <div id="wh-log"></div></details>
     </div>
@@ -880,6 +995,10 @@
       <h2 data-ic="alarm">Cum se grupează alarmele</h2>
       <label>Cadre la mai puțin de atât distanța sunt aceeași întâmplare
         <input id="inc-gap" type="number" min="30" max="1800" step="30"> secunde</label>
+      <label>Închide singur incidentele minore netratate după
+        <input id="inc-inchide" type="number" min="0" max="365" step="1"> zile</label>
+      <p class="hint">0 = niciodată. Cele critice rămân mereu în listă până le tratezi tu. Ce s-a închis
+        singur apare ca „închis automat”, se poate redeschide și nu învață filtrul.</p>
       <p class="hint">Alarmele nu se mai afișează cadru cu cadru: cele apropiate de pe aceeași
         camera devin o singură întâmplare, cu interval și număr de cadre. Cu 300 de secunde,
         o zi de 5800 de cadre devine circa 600 de întâmplări. Prea mic și revii la lista
@@ -989,6 +1108,21 @@
         acasă → noapte la începutul nopții și înapoi dimineața (orele din Detecție)</label>
     </div>
 
+    <div class="set-card" id="prez-card">
+      <h2 data-ic="lock">„Plecat” automat, după telefoane</h2>
+      <p class="hint">Când toate telefoanele înscrise lipsesc din Wi-Fi, modul trece pe „Plecat”; la întoarcerea
+        primului, revine. Fiecare își înscrie telefonul din <b>Contul meu</b>. Cine rămâne acasă fără telefon
+        înscris nu e văzut, deci sistemul poate trece pe „Plecat” cu el înăuntru.</p>
+      <label class="inline"><input id="prez-activ" type="checkbox"> Trece singur pe „Plecat”</label>
+      <label>După câte minute fără niciun telefon
+        <input id="prez-minute" type="number" min="5" max="240" value="15"></label>
+      <label>Rețelele casei (goale = rețeaua serverului)
+        <input id="prez-retele" type="text" placeholder="192.168.1.0/24" autocomplete="off"></label>
+      <div id="prez-lista"></div>
+      <div class="s-btns row"><button type="button" id="prez-salveaza">Salvează</button></div>
+      <span class="s-msg" id="prez-msg" role="status"></span>
+    </div>
+
     <div class="set-card">
       <h2 data-ic="alarm">Notificări push (telefon)</h2>
       <p class="hint">Incidentele (atenție/critic) ajung ca notificări native pe telefoanele
@@ -1091,6 +1225,11 @@
         <label>Parola <input id="mq-pass" type="password" autocomplete="off"></label>
         <label>Topic de baza <input id="mq-topic" placeholder="nvr"></label>
       </div>
+      <label class="inline"><input id="mq-ha" type="checkbox"> Arată camerele în Home Assistant (apar singure, prin MQTT)</label>
+      <label class="inline"><input id="mq-mod" type="checkbox"> Modul acasă / plecat / noapte se poate schimba prin MQTT</label>
+      <p class="hint">Pentru Home Assistant: aceeași adresă de broker în integrarea MQTT de acolo. Contul de aici trebuie
+        să poată scrie pe <code>nvr/#</code> și <code>homeassistant/#</code> și citi <code>nvr/mod/set</code> și
+        <code>homeassistant/status</code>. Nu se trimit imagini.</p>
       <div class="s-btns"><button id="mq-test">Salvează și testează</button></div>
       <div id="mq-status" class="hint"></div>
       <p class="hint">Toate evenimentele se publica pe <code>nvr/evenimente/&lt;tip&gt;</code>
@@ -1214,7 +1353,7 @@
 
     <div class="set-card" id="demo-card">
       <h2 data-ic="camera">Mod demo</h2>
-      <p class="hint">Patru camere sintetice (imaginea o generează go2rtc, fără nicio cameră
+      <p class="hint">Patru camere care filmează o casă desenată (fără nicio cameră
         reală): vezi interfața și înregistrarea pe o instalare goală, faci capturi fără casa
         nimănui. Se înregistrează ca orice cameră, deci scoate-le când nu-ți mai trebuie.</p>
       <div class="s-btns">
@@ -1457,9 +1596,20 @@
   <div id="hd-bar">
     <span id="hd-title"></span>
     <div id="hd-ctrls"></div>
+    <button type="button" id="hd-panou-btn" aria-expanded="false" aria-controls="hd-panou" title="Ce s-a întâmplat pe camera asta și ce vede detecția acum">☰ <span class="hd-close-txt">Ce s-a întâmplat</span><span id="hd-panou-nr" hidden></span></button>
     <button id="hd-close" title="Închide (Esc)" aria-label="Închide">✕ <span class="hd-close-txt">Închide</span></button>
   </div>
-  <div id="hd-player"></div>
+  <div id="hd-mijloc">
+    <div id="hd-player"></div>
+    <aside id="hd-panou" aria-labelledby="hd-panou-titlu" hidden>
+      <div class="pan-cap"><h2 id="hd-panou-titlu">Ce s-a întâmplat</h2>
+        <button type="button" id="hd-panou-x" aria-label="Ascunde panoul">✕</button></div>
+      <h3>Ce vede acum</h3>
+      <div id="hd-panou-acum"></div>
+      <div id="hd-panou-lista"></div>
+      <div id="hd-panou-setari"></div>
+    </aside>
+  </div>
   <div id="hd-tl-wrap">
     <div id="hd-shift">
       <button id="hd-live" class="on">Live</button>
@@ -1553,6 +1703,7 @@
     <div id="exports-head">
       <b id="exports-title">Exporturi</b>
       <span class="hint">Fișierele se păstrează aproximativ o oră.</span>
+      <button id="exports-linkuri" class="link-btn admin-only">🔗 Linkuri active</button>
       <button id="exports-refresh" class="link-btn" title="Reîmprospătează">↻</button>
       <button id="exports-close" aria-label="Închide">✕</button>
     </div>
@@ -1611,6 +1762,19 @@
 <dialog id="semantic-review-photo" aria-labelledby="semantic-review-photo-caption">
   <button id="semantic-review-photo-close">Închide</button><p id="semantic-review-photo-caption"></p><img id="semantic-review-photo-img" alt="Imagine mărită">
 </dialog>
+<!-- Verificarea dinaintea exportului (js/47-verifica-export.js): apare singura doar cand lipseste ceva -->
+<dialog id="vexp" aria-labelledby="vexp-title">
+  <div class="fisa-box">
+    <div class="fisa-head"><h2 id="vexp-title">Verificare înainte de export</h2>
+      <button id="vexp-close" class="ov-close" aria-label="Închide">✕</button></div>
+    <div id="vexp-body"></div>
+    <div class="fisa-acts">
+      <span id="vexp-acts"></span>
+      <button id="vexp-amprente" title="Recalculează SHA-256 pe fiecare segment și îl compară cu cel de la înregistrare">Verifică amprentele</button>
+      <span id="vexp-info" class="hint" role="status"></span>
+    </div>
+  </div>
+</dialog>
 <dialog id="fisa" aria-labelledby="fisa-title">
   <div class="fisa-box">
     <div class="fisa-head"><h2 id="fisa-title">Eveniment</h2><span id="fisa-sev" class="chip hidden"></span>
@@ -1618,6 +1782,10 @@
     <div class="fisa-body">
       <div class="fisa-media"><img id="fisa-img" alt="Cadrul evenimentului" class="hidden"><p id="fisa-noimg" class="hint">Fără poză salvată; clipul și redarea sunt mai jos.</p></div>
       <div id="fisa-meta" class="fisa-meta"></div>
+      <details id="fisa-explicatie" class="fisa-explicatie hidden">
+        <summary>De ce și unde a plecat alerta</summary>
+        <div id="fisa-explicatie-rez" aria-live="polite"></div>
+      </details>
     </div>
     <!-- ierarhia actiunilor (audit UX 2026-11-27 U18): verdictul (+ „Următorul” dupa el), apoi o
          singura actiune principala de vizionare; probele si restul intr-un meniu, nu la egalitate -->
@@ -1632,6 +1800,7 @@
         <summary>Probe și altele</summary>
         <div class="fisa-mai-lista">
           <a id="fisa-export" class="link-btn job-link" href="#" title="Export MP4 cu filigran, 30 s în jurul momentului">⬇ Export 30 s</a>
+          <button id="fisa-link" class="admin-only" title="Link care expiră, pentru cineva fără cont: 30 s în jurul momentului">🔗 Link de clip</button>
           <button id="fisa-dosar" class="act-only" title="Adaugă la un dosar de caz">🗂 La dosar</button>
           <button id="fisa-reid" class="hidden" title="Caută omul din această poză în toate camerele, după siluetă și haine (re-ID), în ultimele zile">🔎 Găsește-l pe toate camerele</button>
           <button id="fisa-regula" class="admin-only hidden" title="Deschide formularul de reguli precompletat cu acest tip de eveniment și camera">⚙ Regulă din asta</button>
@@ -1640,6 +1809,32 @@
       </details>
       <input type="hidden" id="fisa-sec">
     </div>
+  </div>
+</dialog>
+<dialog id="part-dlg" aria-labelledby="part-title">
+  <div class="me-box">
+    <h2 id="part-title">Link de clip</h2>
+    <section id="part-nou">
+      <p id="part-ce"></p>
+      <p class="hint">Oricine are linkul vede clipul fără cont, până expiră sau îl retragi. Nu vede camera live și
+        nici restul înregistrărilor. Cine l-a descărcat îl păstrează.</p>
+      <p class="hint">Din afara rețelei tale merge doar dacă adresa aplicației poate fi deschisă din internet.</p>
+      <label>Cât timp merge
+        <select id="part-ore"><option value="1">o oră</option><option value="24" selected>24 de ore</option><option value="168">7 zile</option></select></label>
+      <label>Titlu, văzut de cine deschide (opțional)
+        <input id="part-titlu" maxlength="80" autocomplete="off"></label>
+      <label class="inline"><input id="part-sunet" type="checkbox"> Cu sunet</label>
+      <label class="inline"><input id="part-wm" type="checkbox"> Scrie numele sistemului, al camerei și ora pe imagine</label>
+      <div class="s-btns row"><button type="button" id="part-creeaza">Creează linkul</button></div>
+    </section>
+    <span class="s-msg" id="part-info" role="status"></span>
+    <section id="part-gata" class="hidden">
+      <label>Linkul (se arată doar acum) <input id="part-link" readonly></label>
+      <div class="s-btns row"><button type="button" id="part-copiaza">Copiază</button>
+        <button type="button" id="part-trimite">Trimite…</button></div>
+    </section>
+    <section><h3>Linkuri active</h3><div id="part-lista"></div></section>
+    <div class="s-btns row"><button type="button" id="part-inchide">Închide</button></div>
   </div>
 </dialog>
 <dialog id="me-dlg">
@@ -1701,6 +1896,14 @@
         <button type="button" id="push-test" class="hidden">Trimite o notificare de proba</button>
       </div>
       <span class="s-msg" id="push-msg"></span>
+    </section>
+    <section>
+      <h3>Telefonul meu</h3>
+      <p class="hint">Când toate telefoanele înscrise pleacă din Wi-Fi-ul casei, sistemul poate trece singur
+        pe „Plecat”. Deschide pagina asta de pe telefon, conectat la Wi-Fi și fără VPN, apoi apasă butonul.</p>
+      <div id="tel-lista"></div>
+      <div class="s-btns row"><button type="button" id="tel-adauga">Acesta e telefonul meu</button></div>
+      <span class="s-msg" id="tel-msg" role="status"></span>
     </section>
     <section>
       <h3>Limba</h3>

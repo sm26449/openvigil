@@ -24,6 +24,10 @@ DEFAULTS = {
     "telegram_comenzi": False,
     # modul trece singur acasa -> noapte la night_start si inapoi la night_end
     "mod_auto_noapte": False,
+    # „plecat” automat cand toate telefoanele inscrise lipsesc din Wi-Fi (prezenta.py)
+    "prezenta_activ": False,
+    "prezenta_minute": 15,
+    "prezenta_retele": [],       # retelele casei, ex. ["192.168.1.0/24"]; gol = reteaua serverului
     # NVR-ul Hikvision e scos din functiune: nu mai e supravegheat, nu mai apare in Stare si
     # nu se mai incearca nimic prin el (istoric vechi, rezerva de inregistrare/export, sync
     # de setari pe canalele lui). Camerele inregistreaza direct aici. Reversibil.
@@ -80,7 +84,10 @@ DEFAULTS = {
     "webhook_events": ["detectie", "alarma_camera", "zgomot", "camera_offline",
                        "camera_online", "gol_inregistrare", "sirena"],
     "api_token": "",             # jeton pentru comenzile venite din afara
+    "metrics_token": "",
+    "track_tampon": 0.0,         # urmarirea potriveste chenare largite cu atat (0 = ByteTrack simplu; ai_track)         # jeton doar pentru GET /metrics (Prometheus); gol = endpoint oprit
     "incident_gap_sec": 300,     # cat de departe pot fi doua cadre si tot o intamplare
+    "incident_inchide_zile": 0,  # incidentele minore netratate mai vechi de atat se inchid singure (0 = niciodata)
     # Recunoastere persoane (Face ID). Pragul e similaritate cosinus ArcFace:
     # aceeasi persoana da de regula 0.5-0.8, persoane diferite sub 0.3.
     "face_enabled": False,
@@ -181,10 +188,21 @@ DEFAULTS = {
     "mqtt_user": "",
     "mqtt_pass": "",
     "mqtt_topic": "nvr",
+    "mqtt_mod_set": True,        # <baza>/mod/set poate schimba modul acasa/plecat/noapte
+    "mqtt_ha": False,            # camerele si modul apar singure in Home Assistant (mqtt_ha.py)
     "noise_alarm_enabled": False,
     "noise_threshold_db": -25,   # peste atat inseamna "tare"
     "noise_sustain_sec": 5,      # cat trebuie sa tina ca sa fie alarma
     "noise_spike_db": 18,        # crestere fata de fondul obisnuit = varf brusc
+    # Recunoasterea sunetelor (sunete.py): geam spart si alarma de fum, pe camerele cu microfon
+    "sunete_activ": False,
+    "sunete_proba": True,        # doar consemnate in jurnal si in lista din Setari, fara alarma
+    "sunete_prag_geam": 0.07,    # suma scorurilor „spart” de la care e geam spart
+    # Foc si fum in imagine (foc.py), pe camerele urmarite
+    "foc_activ": False,
+    "foc_proba": True,           # doar consemnate, fara incident si fara reguli
+    "foc_vlm": True,             # a doua parere de la modelul care descrie, doar daca descrierile sunt pornite
+    "foc_prag": 0.5,             # increderea detectorului de la care conteaza
     # Serverul de timp pentru camere (gol = doar setam ora direct, fara NTP)
     "ntp_server": "",
     "views": [],

@@ -13,6 +13,8 @@ import { hdBufferTarget, hdHeightParam, qualityMode } from './60-setari.js';
 /* ---------- HD on-demand (click pe o camera) ---------- */
 let hdCam = null;
 let hdPos = null;      // secunda din zi redata in HD (null = live)
+let hdZi = null;       // ziua ei (panoul poate deschide si un moment de ieri)
+const anuntaCamera = () => document.dispatchEvent(new CustomEvent('hd-camera', { detail: hdCam ? hdCam.id : null }));   // 21-panou.js
 // Jeton de generatie: fiecare pornire (live / time-shift / alta camera) il incrementeaza.
 // Dupa fiecare `await`, daca jetonul s-a schimbat intre timp, raspunsul venit tarziu nu mai
 // scrie in player — altfel doua click-uri rapide pe doua camere amestecau fluxurile sub
@@ -156,6 +158,7 @@ async function openHD(c, fromRoute = false) {
   ctrls.appendChild(buildCtrls(c, wrap, true));
   ov.classList.remove('hidden');
   gridPause(true);          // sub overlay nu se vede grila: 17 fluxuri degeaba
+  anuntaCamera();
   const gen = ++hdGen;
   await hdGoLive(gen);
   if (gen !== hdGen) return;   // alta camera deschisa intre timp: nu-i mai incarcam bara
@@ -183,7 +186,7 @@ function initHdSwipe() {
     activ = false;
     if (e.touches.length !== 1) return;                                   // pinch = zoom
     if ($('#hd-player').classList.contains('zoomed')) return;             // imagine marita = pan
-    if (e.target.closest('#hd-bar, #hd-tl-wrap, button, select, input, a')) return;  // nu peste controale
+    if (e.target.closest('#hd-bar, #hd-tl-wrap, #hd-panou, button, select, input, a')) return;  // nu peste controale
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); activ = true;
   }, { passive: true });
   ov.addEventListener('touchend', (e) => {
@@ -243,7 +246,7 @@ async function hdGoLive(gen) {
   wrap.appendChild(poster);
   $('#hd-when').textContent = '';
   $('#hd-live').classList.add('on');
-  hdPos = null;
+  hdPos = hdZi = null;
   // Ce flux arata HD-ul, ales in „Calitate” (ca la Synology: fluxul camerei mic sau mare):
   //   mic  -> DOAR substream-ul camerei (rapid, putine date)
   //   eco/max -> DOAR fluxul HD (720p / nativ), fara nimic dedesubt
@@ -307,19 +310,20 @@ async function hdGoLive(gen) {
   hdMark(null);
 }
 
-// time-shift: redare din inregistrari de la un moment (Date) al zilei de azi
+// time-shift: redare din inregistrari de la un moment (Date)
 async function hdPlayAt(when) {
   const wrap = $('#hd-player');
   const gen = ++hdGen;
   if (wrap._hdMon) { clearInterval(wrap._hdMon); wrap._hdMon = null; }   // opresc monitorul HD-live
   if (wrap._pbTimer) { clearTimeout(wrap._pbTimer); wrap._pbTimer = null; }
   stopHdBoxes();   // chenarele sunt LIVE (din bucla curenta) — pe inregistrare ar minti
-  const date = localDay();
+  const date = localDay(when), azi = date === localDay();
   const sec = when.getHours() * 3600 + when.getMinutes() * 60 + when.getSeconds();
   const start = compact(date, sec);
+  hdPos = sec; hdZi = date;      // de aici nu mai e live, chiar daca inregistrarea lipseste
   wrap.textContent = t('Caut înregistrarea...');
   $('#hd-live').classList.remove('on');
-  $('#hd-when').textContent = t('⏱ {ora} (înregistrare)', { ora: hms(sec) });
+  $('#hd-when').textContent = t('⏱ {ora} (înregistrare)', { ora: (azi ? '' : date.slice(8) + '.' + date.slice(5, 7) + ' ') + hms(sec) });
   const d = await (await fetch(`/api/play?channel=${hdCam.id}&start=${start}${hdHeightParam()}`)).json();
   if (gen !== hdGen || !hdCam) return;   // depasit (alta camera / live / inchis) cat am asteptat
   if (d.error) { wrap.innerHTML = html`<span class="hd-err">${d.error}</span>`; return; }
@@ -334,8 +338,7 @@ async function hdPlayAt(when) {
     wrap.appendChild(streamEl(d.stream, HD_MODE, false, hdBufferTarget()));
   }, 400);
   attachDigitalZoom(wrap);
-  hdMark(sec);
-  hdPos = sec;
+  hdMark(azi ? sec : null);      // linia de timp de jos e a zilei de azi
 }
 /* --- overlay de chenare pe HD live (faza 6): ce vede modelul + de ce a filtrat ---
    Verde = detectie raportata; gri punctat = vazuta dar inghitita de un filtru
@@ -344,7 +347,7 @@ async function hdPlayAt(when) {
    o mica nepotrivire pe obiecte rapide e normala. */
 let hdBoxTimer = null;
 const FILTRU_RO = { marime: 'marime', margine: 'margine', zona: 'în afara zonei',
-                    neconfirmat: 'neconfirmat încă', stationar: 'parcat (suprimat)' };
+                    neconfirmat: 'neconfirmat încă', stationar: 'parcat (suprimat)', loc_fix: 'loc ignorat' };
 
 function stopHdBoxes() {
   if (hdBoxTimer) { clearInterval(hdBoxTimer); hdBoxTimer = null; }
@@ -438,7 +441,7 @@ $('#hd-topb').onclick = () => {
   // duce camera + momentul curent in tabul Inregistrari (context complet): daca te uiti la o
   // inregistrare (time-shift), pastram si SECUNDA ca redarea sa se deschida exact acolo, nu doar
   // camera+ziua de azi (audit R2). Capturam inainte de closeHD (care reseteaza hdCam/hdPos).
-  const c = hdCam, sec = hdPos, zi = localDay();
+  const c = hdCam, sec = hdPos, zi = hdZi || localDay();
   closeHD().then(() => {
     show('pb');
     $('#pb-cam').value = c.id;
@@ -525,8 +528,9 @@ function closeHD(fromPop = false) {
   wrap.innerHTML = '';   // opreste stream-ul HD
   gridPause(false);
   $('#hd-timeline').innerHTML = '';
-  hdPos = null;
+  hdPos = hdZi = null;
   hdCam = null;
+  anuntaCamera();
   // Inchis din buton: scoatem intrarea #hd din istoric. popstate-ul care urmeaza e al
   // nostru (nu o navigare a utilizatorului) si nu trebuie sa schimbe ecranul; promisiunea
   // se rezolva dupa el, ca apelantul sa poata trece in alt tab fara sa fie suprascris.
@@ -549,7 +553,7 @@ $('#hd-mark').onclick = () => {
   if (!hdCam) return;
   const n = new Date();
   const sec = hdPos ?? (n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds());
-  addMark(hdCam.id, localDay(n), sec, drawHdMarks);
+  addMark(hdCam.id, hdZi || localDay(n), sec, drawHdMarks);
 };
 
-export { closeHD, hdCam, hdGoLive, hdIsLive, openHD };
+export { closeHD, hdCam, hdGoLive, hdIsLive, hdPlayAt, openHD };

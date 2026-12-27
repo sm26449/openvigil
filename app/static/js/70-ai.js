@@ -4,11 +4,12 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, campInvalid, DET_RO, EV_RO, html, lista, numeCam, raw, t, toast } from './00-core.js';
+import { $, campInvalid, DET_RO, EV_RO, html, lista, numeCam, raw, selectorSubfile, t, toast } from './00-core.js';
 import { MOD_ICO, setHash } from './05-navigare.js';
 import { post } from './10-live.js';
 import { wireClips } from './40-evenimente.js';
 import { SET_LABELS, flash } from './60-setari.js';
+import { loadBanc } from './76-banc.js';
 /* ---------- recunoastere persoane (Face ID) ---------- */
 async function loadFaces() {
   try {
@@ -455,12 +456,13 @@ function incarcaAiPane(pane) {
   else if (pane === 'auto') { loadPlates(); loadTrack(); }
   else if (pane === 'reguli') loadRules();
   else if (pane === 'config') loadAiConfig();
+  else if (pane === 'banc') loadBanc();
   // 'adnot' isi incarca cadrele din controalele proprii (ad-split/ad-nev/ad-cam)
 }
 function aiPaneActiv() {
   return (document.querySelector('.ainav-item.on') || {}).dataset?.pane || 'pers';
 }
-$('#ai-nav')?.setAttribute('role', 'tablist');   // model de taburi ARIA (audit T2)
+// model de taburi ARIA (audit T2): rolul tablist sta pe .snav-tabs, langa selectorul cu toate sectiunile
 for (const p of document.querySelectorAll('.ai-pane')) p.setAttribute('role', 'tabpanel');
 for (const b of document.querySelectorAll('.ainav-item')) {
   b.setAttribute('role', 'tab');
@@ -480,6 +482,8 @@ for (const b of document.querySelectorAll('.ainav-item')) {
     window.scrollTo({ top: 0 });
   };
 }
+
+selectorSubfile('#ai-nav', '.ainav-item', t('Toate secțiunile AI'));
 
 /* ---------- motorul de reguli ---------- */
 let ruMeta = { triggers: {}, actions: {}, capabilities: {}, persons: [], plates: [] };
@@ -563,6 +567,8 @@ function buildRuleValueList() {
     dl.innerHTML = html`<option value="biciclist">${t('biciclist (om cu viteză de bicicletă)')}</option>${SET_LABELS.map((l) => html`<option value="${l}">${t(DET_RO[l] || l)}</option>`)}`;
   } else if (tip === 'detectie' || tip === 'intrus' || tip === 'parcare_inceput') {
     dl.innerHTML = html`${SET_LABELS.map((l) => html`<option value="${l}">${t(DET_RO[l] || l)}</option>`)}`;
+  } else if (tip === 'sunet') {
+    dl.innerHTML = html`<option value="geam">${t('Geam spart')}</option><option value="alarma_fum">${t('Alarmă de fum')}</option>`;
   } else if (tip === 'trecere') {
     // liniile desenate pe camere (Camere → Linii/zone): „poarta”, „poarta:intra”, „poarta:iese”
     const opts = [['intra', t('orice linie, sens intră')], ['iese', t('orice linie, sens iese')]];

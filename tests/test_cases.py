@@ -59,7 +59,7 @@ def test_add_si_del_proba():
 
 def test_add_proba_caz_inexistent():
     with pytest.raises(KeyError):
-        cases.add_proba("nuexista", 1, "a", "b")
+        cases.add_proba("nuexista", 1, "20260101T000000Z", "20260101T000100Z")
 
 
 def test_del_proba_caz_inexistent():
@@ -94,7 +94,7 @@ def test_lista_ordonata_nou_primul():
 
 def test_persistenta():
     cid = cases.create("Persistent")["id"]
-    cases.add_proba(cid, 14, "s", "e")
+    cases.add_proba(cid, 14, "20260101T000000Z", "20260101T000100Z")
     # o citire noua vede aceeasi proba (persista in baza)
     assert cases.get(cid)["probe"][0]["cam"] == 14
 
@@ -110,7 +110,7 @@ def test_add_proba_concurent_nu_pierde():
         try:
             bariera.wait()
             for i in range(per):
-                cases.add_proba(cid, 1, f"2026{k:02d}{i:02d}T000000Z", f"2026{k:02d}{i:02d}T000100Z")
+                cases.add_proba(cid, 1, f"2026{k + 1:02d}{i + 1:02d}T000000Z", f"2026{k + 1:02d}{i + 1:02d}T000100Z")
         except Exception as e:      # noqa: BLE001
             erori.append(e)
 
@@ -121,3 +121,32 @@ def test_add_proba_concurent_nu_pierde():
         th.join()
     assert not erori, erori
     assert len(cases.get(cid)["probe"]) == fire_n * per
+
+
+def test_proba_si_protectia_se_scriu_impreuna(monkeypatch):
+    """R2: interval de 9 zile sau o eroare la scrierea protectiei = nimic in dosar."""
+    cid = cases.create("Protectie")["id"]
+    with pytest.raises(ValueError):
+        cases.add_proba(cid, 1, "20260101T000000Z", "20260110T000000Z")
+    with pytest.raises(ValueError):
+        cases.add_proba(cid, 1, "s", "e")
+    monkeypatch.setattr(probe, "create", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("PG")))
+    with pytest.raises(RuntimeError):
+        cases.add_proba(cid, 1, "20260101T000000Z", "20260101T000100Z")
+    assert cases.get(cid)["probe"] == [] and probe.lista() == []
+
+
+def test_intrarea_spune_daca_e_protejata():
+    cid = cases.create("Stare")["id"]
+    c = cases.add_proba(cid, 1, "20260101T000000Z", "20260101T000100Z")
+    assert c["probe"][0]["protejat"] is True
+    p = probe.lista()[0]
+    assert p["dosar_proba"] == c["probe"][0]["id"] and p["sursa"] == f"dosar:{cid}"
+    probe.delete(p["id"])
+    assert cases.get(cid)["probe"][0]["protejat"] is False
+
+
+def test_acoperire_completa_din_bucati():
+    assert probe.acopera_complet([(0, 10), (8, 20)], 2, 18)
+    assert not probe.acopera_complet([(0, 10), (12, 20)], 2, 18)
+    assert not probe.acopera_complet([], 2, 18)

@@ -7,13 +7,14 @@
    clasa (a selectiei sau cea curenta), Ctrl+Z = anuleaza, Esc = deselecteaza, Enter = salveaza.
    Modul ES al interfetei (app/static/js/); intrarea e app/static/app.js.
    ==================================================================== */
-import { $, esc, html, lista, t } from './00-core.js';
+import { $, DET_RO, esc, html, lista, t } from './00-core.js';
 import { post } from './10-live.js';
 
 const CULORI = ['#3fb950', '#58a6ff', '#f0883e', '#d2a8ff', '#ffa657', '#79c0ff', '#ff7b72', '#a5d6ff', '#e3b341', '#7ee787', '#f778ba'];
 let adCadre = [], adIdx = -1, adCur = null, adImg = null, adClase = [], adTotal = 0;
 let adSel = -1, adClasa = 0, adDirty = false, adUndo = [], adDrag = null, adTemp = null;
 const MANER = 7;   // px: zona de prindere a coltului
+const numeClasa = (c) => t(DET_RO[adClase[c]] || adClase[c] || String(c));
 const clasaCuloare = (c) => CULORI[c % CULORI.length];
 
 function adParams() {
@@ -21,19 +22,34 @@ function adParams() {
   if ($('#ad-split').value) p.set('split', $('#ad-split').value);
   if ($('#ad-nev').checked) p.set('neverificate', '1');
   if ($('#ad-cam').value) p.set('cam', $('#ad-cam').value);
-  p.set('limit', '200');
+  p.set('limit', $('#ad-split').value === 'proba' ? '500' : '200');
   return p.toString();
 }
 
+let adProba = { total: 0, facute: 0 };
+const adProbaText = () => (adProba.total && adProba.facute >= adProba.total ? t('Gata: toate cele {n} de cadre sunt confirmate.', { n: adProba.total })
+  : t('{v} din {n} confirmate', { v: adProba.facute, n: adProba.total }));
+let adAles = false;            // sursa aleasa de om (sau hotarata la prima deschidere) nu se mai schimba singura
 async function loadAdnotare(pastreaza = false) {
   let d;
   try { d = await (await fetch('/api/adnotare?' + adParams())).json(); } catch { return; }
   if (!d || d.error) return;
+  const pr = d.proba || { total: 0, facute: 0 };
+  if (!adAles) {
+    // cat setul de proba nu e gata, editorul se deschide pe el; altfel, pe datasetul de antrenare
+    adAles = true;
+    const vrea = pr.facute < pr.total ? 'proba' : '';
+    if ($('#ad-split').value !== vrea) { $('#ad-split').value = vrea; loadAdnotare(); return; }
+  }
+  const eProba = $('#ad-split').value === 'proba';
+  document.querySelectorAll('#aipane-adnot .ad-antr').forEach((x) => x.classList.toggle('hidden', eProba));
   adCadre = d.cadre || []; adClase = d.clase || []; adTotal = d.total || 0;
-  $('#ad-count').textContent = ($('#ad-split').value === 'nesigure'
+  adProba = pr;
+  $('#ad-count').textContent = eProba ? adProbaText() : ($('#ad-split').value === 'nesigure'
     ? t('{n} cadre nesigure în coadă (cele mai nesigure primele)', { n: adTotal })
     : t('{n} cadre ({v} verificate de om, {u} în coada de nesigure)', { n: adTotal, v: d.verificate, u: d.nesigure || 0 })) + (adTotal > adCadre.length ? ', ' + t('primele {n}', { n: adCadre.length }) : '');
   $('#ad-ignore').classList.toggle('hidden', $('#ad-split').value !== 'nesigure');
+  $('#ad-proba').classList.toggle('hidden', $('#ad-split').value !== 'proba');
   $('#ad-list').innerHTML = lista(adCadre, (c, i) => html`
     <div class="ad-row" data-i="${i}" title="${c.split}/${c.fn}">
       <span>${c.fn.replace(/\.jpg$/, '').replace(/^cam(\d+)-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)$/, 'cam$1 $4.$3 $5:$6:$7')}</span>
@@ -44,7 +60,7 @@ async function loadAdnotare(pastreaza = false) {
     row.onclick = () => adDeschide(+row.dataset.i);
   }
   if (!adCadre.length) { adCur = null; adDeseneaza(); return; }
-  if (!(pastreaza && adIdx >= 0 && adIdx < adCadre.length)) adIdx = 0;
+  if (!(pastreaza && adIdx >= 0 && adIdx < adCadre.length)) adIdx = $('#ad-split').value === 'proba' ? Math.max(0, adCadre.findIndex((c) => !c.verificat)) : 0;   // setul de proba se reia de unde ai ramas
   adDeschide(adIdx);
 }
 
@@ -75,11 +91,22 @@ async function adDeschide(i) {
 function adLegenda() {
   const nr = {};
   for (const b of (adCur ? adCur.boxes : [])) nr[b.cls] = (nr[b.cls] || 0) + 1;
-  $('#ad-legend').innerHTML = html`${adClase.map((n, i) => html`<span class="${i === adClasa ? 'on' : ''}" style="--c:${clasaCuloare(i)}" data-cls="${i}" title="${t('tasta {k}: clasa pentru chenarele noi sau pentru cel selectat', { k: (i + 1) % 10 })}">${n}${nr[i] ? ' ×' + nr[i] : ''}</span>`)}`;
+  $('#ad-legend').innerHTML = html`${adClase.map((n, i) => html`<span class="${i === adClasa ? 'on' : ''}" style="--c:${clasaCuloare(i)}" data-cls="${i}" title="${t('tasta {k}: clasa pentru chenarele noi sau pentru cel selectat', { k: (i + 1) % 10 })}">${numeClasa(i)}${nr[i] ? ' ×' + nr[i] : ''}</span>`)}`;
   for (const el of document.querySelectorAll('#ad-legend span')) el.onclick = () => adSetClasa(+el.dataset.cls);
   adStare();
 }
+// cate un buton ✕ pentru fiecare chenar: se sterge si fara sa-l nimeresti pe imagine
+function adCipuri() {
+  const el = $('#ad-boxes'); if (!el) return;
+  const bs = adCur ? adCur.boxes : [];
+  el.innerHTML = html`${bs.map((b, i) => html`<button type="button" class="${i === adSel ? 'on' : ''}" style="--c:${clasaCuloare(b.cls)}" data-i="${i}" aria-label="${t('Șterge chenarul {n}: {ce}', { n: i + 1, ce: numeClasa(b.cls) })}">${i + 1}. ${numeClasa(b.cls)} ✕</button>`)}`;
+  for (const x of el.querySelectorAll('button')) {
+    x.onclick = () => { adSel = +x.dataset.i; adSterge(); };
+    x.onpointerenter = (e) => { if (e.pointerType === 'mouse' && !adDrag && adSel !== +x.dataset.i) { adSel = +x.dataset.i; for (const y of el.children) y.classList.toggle('on', y === x); adDeseneaza(); } };
+  }
+}
 function adStare() {
+  adCipuri();
   const b = $('#ad-confirm'); if (!b) return;
   b.textContent = adDirty ? t('Salvează') : t('Confirmă');
   b.title = adDirty ? t('Scrie etichetele modificate și marchează cadrul verificat (Enter)') : t('Etichetele sunt corecte: salvează și marchează verificat (Enter)');
@@ -115,10 +142,10 @@ function adDeseneaza() {
       g.fillStyle = '#fff';
       for (const [hx, hy] of [[x, y], [x + bw, y], [x, y + bh], [x + bw, y + bh]]) g.fillRect(hx - 4, hy - 4, 8, 8);
     }
-    const t = (adClase[b.cls] || ('cls ' + b.cls)) + (b.conf !== undefined ? ` ${Math.round(b.conf * 100)}%` : '');
-    g.font = '12px sans-serif'; const tw = g.measureText(t).width + 8;
+    const txt = (i + 1) + '. ' + numeClasa(b.cls) + (b.conf !== undefined ? ` ${Math.round(b.conf * 100)}%` : '');
+    g.font = '12px sans-serif'; const tw = g.measureText(txt).width + 8;
     g.fillStyle = clasaCuloare(b.cls); g.fillRect(x, Math.max(0, y - 16), tw, 16);
-    g.fillStyle = '#000'; g.fillText(t, x + 4, Math.max(12, y - 4));
+    g.fillStyle = '#000'; g.fillText(txt, x + 4, Math.max(12, y - 4));
   });
   if (adTemp) { g.setLineDash([6, 4]); g.lineWidth = 2; g.strokeStyle = clasaCuloare(adClasa); g.strokeRect(adTemp[0] * cv.width, adTemp[1] * cv.height, adTemp[2] * cv.width, adTemp[3] * cv.height); g.setLineDash([]); }
 }
@@ -141,6 +168,12 @@ function adLoveste(p) {
     const colturi = { nw: [x, y], ne: [x2, y], sw: [x, y2], se: [x2, y2] };
     for (const k in colturi) if (Math.abs(px - colturi[k][0]) <= MANER && Math.abs(py - colturi[k][1]) <= MANER) return { i, colt: k };
     if (px >= x && px <= x2 && py >= y && py <= y2) return { i, colt: null };
+  }
+  // langa chenar (cele mici se nimeresc greu) sau pe eticheta de deasupra lui
+  for (const i of ordine) {
+    const b = adCur.boxes[i], x = (b.cx - b.w / 2) * cv.width, y = (b.cy - b.h / 2) * cv.height;
+    if (px >= x - MANER && px <= x + Math.max(b.w * cv.width + MANER, 60) && py >= y - 16 && py <= Math.max(y, 16)) return { i, colt: null };
+    if (px >= x - MANER && px <= x + b.w * cv.width + MANER && py >= y - MANER && py <= y + b.h * cv.height + MANER) return { i, colt: null };
   }
   return null;
 }
@@ -165,6 +198,7 @@ function adWireCanvas() {
   cv.onpointerdown = (e) => {
     if (!adCur) return;
     e.preventDefault(); cv.setPointerCapture?.(e.pointerId);
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();   // altfel Delete ramane la lista sau bifa atinsa inainte
     const p = adPos(e), hit = adLoveste(p);
     if (hit) {
       adSel = hit.i; adClasa = adCur.boxes[hit.i].cls;
@@ -196,7 +230,9 @@ function adWireCanvas() {
   cv.onpointercancel = () => { adDrag = null; adTemp = null; adDeseneaza(); };
 }
 function adSterge() {
-  if (!adCur || adSel < 0) return;
+  if (!adCur || !adCur.boxes.length) return;
+  if (adSel < 0 && adCur.boxes.length === 1) adSel = 0;
+  if (adSel < 0) { $('#ad-msg').textContent = t('Alege întâi chenarul: atinge-l pe imagine sau apasă ✕ în dreptul lui.'); return; }
   adPush(); adCur.boxes.splice(adSel, 1); adSel = -1; adDirty = true; adLegenda(); adDeseneaza();
 }
 function adAnuleaza() {
@@ -237,6 +273,7 @@ async function adConfirma() {
   if (d && d.ok) {
     adDirty = false; adUndo = [];
     if (adCur.split === 'nesigure') { adScoateCurent(t('„{fn}” a intrat în dataset: {n} chenare, verificat ✓', { fn: adCur.fn, n: d.n })); return; }
+    if (adCur.split === 'proba' && !adCadre[adIdx].verificat) { adProba.facute++; $('#ad-count').textContent = adProbaText(); }
     adCadre[adIdx].verificat = true;
     const row = document.querySelector(`#ad-list .ad-row[data-i="${adIdx}"]`);
     if (row && !row.querySelector('.v')) row.insertAdjacentHTML('beforeend', `<span class="v" title="${esc(t('verificat de om'))}">✓</span>`);
@@ -249,18 +286,21 @@ async function adConfirma() {
 $('#ad-prev') && ($('#ad-prev').onclick = () => adDeschide(adIdx - 1));
 $('#ad-next') && ($('#ad-next').onclick = () => adDeschide(adIdx + 1));
 $('#ad-confirm') && ($('#ad-confirm').onclick = adConfirma);
+$('#ad-sterge') && ($('#ad-sterge').onclick = () => adSterge());
 $('#ad-ignore') && ($('#ad-ignore').onclick = adIgnora);
 $('#ad-scan') && ($('#ad-scan').onclick = async () => {
   const n = +$('#ad-scan-n').value || 500;
   const d = await post('/api/adnotare/nesigure/scaneaza', { n });
   if (d && !d.error) { $('#ad-scan-st').textContent = d.ok ? t('scanarea a pornit…') : t('o scanare rulează deja'); adScanTimer = setTimeout(adScanStare, 1500); }
 });
-for (const id of ['ad-split', 'ad-nev', 'ad-cam']) { const el = $('#' + id); if (el) el.onchange = () => loadAdnotare(); }
+for (const id of ['ad-split', 'ad-nev', 'ad-cam']) { const el = $('#' + id); if (el) el.onchange = () => { adAles = true; loadAdnotare(); }; }
 window.addEventListener('resize', () => { if (!$('#aipane-adnot').classList.contains('hidden')) adDeseneaza(); });
 document.addEventListener('keydown', (e) => {
   if ($('#aipane-adnot').classList.contains('hidden') || $('#ai').classList.contains('hidden')) return;
   if (document.querySelector('dialog[open]')) return;   // un modal nativ e deasupra — nu confirmam cadrul din fundal (audit A4)
-  if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  const el = document.activeElement, bifa = el.type === 'checkbox', del = e.key === 'Delete' || e.key === 'Backspace';
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !(del && (bifa || el.tagName === 'SELECT'))) return;
+  if (e.key === 'Enter' && el.tagName === 'BUTTON') return;   // Enter pe un buton il apasa pe el
   if (e.key === 'ArrowRight') { adDeschide(adIdx + 1); e.preventDefault(); }
   else if (e.key === 'ArrowLeft') { adDeschide(adIdx - 1); e.preventDefault(); }
   else if (e.key === 'Enter') { adConfirma(); e.preventDefault(); }

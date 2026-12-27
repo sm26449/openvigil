@@ -76,7 +76,7 @@ def second_label(crop_bgr):
     m = _get_model()
     with _lock:
         res = m.predict(crop_bgr, imgsz=320, conf=STOCK_MIN, device=_device,
-                        verbose=False)[0]
+                        verbose=False, rect=False)[0]   # forma fixa: vezi detect.FORMA_FIXA
     best, bestc = None, 0.0
     for b in res.boxes:
         c = float(b.conf)

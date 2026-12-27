@@ -299,6 +299,28 @@ def api_retention():
                                 "arhiva_min_free_gb")}})
 
 
+@bp.route("/api/retention/simulare")
+def api_retention_simulare():
+    """Ce ar face urmatoarea curatare cu setarile din query (cele lipsa = cele salvate), fara sa atinga
+    nimic. cam=&cam_record=&cam_days=&cam_event_days= -> schimbarea propusa pe o singura camera."""
+    import simulare_retentie as sim
+    a, propus, camera = request.args, {}, None
+    try:
+        for k in sim.GLOBALE:
+            if k in a:
+                propus[k] = a[k].strip() if k == "arhiva_dir" else max(0 if "free" in k else 1, int(a[k]))
+        if a.get("cam"):
+            camera = {"id": int(a["cam"]), "record": a.get("cam_record") or None,
+                      "days": int(a.get("cam_days") or 0), "event_days": int(a.get("cam_event_days") or 0)}
+    except ValueError:
+        return jsonify({"error": t("valori invalide")}), 400
+    try:
+        return jsonify(sim.simuleaza(propus, camera))
+    except Exception as e:
+        logare.info(f"[retentie] simulare: {str(e)[:120]}")
+        return jsonify({"error": t("nu pot citi probele sau evenimentele; nici curățarea nu șterge nimic până nu se pot citi")}), 503
+
+
 @bp.route("/api/noise/export.csv")
 def api_noise_csv():
     """Orele masurate, ca CSV — pentru cine vrea sa le rasuceasca in altceva."""
@@ -347,23 +369,34 @@ def api_noise():
     s = settings.load()
     return jsonify({"camere": out, "reguli": {k: s[k] for k in
                     ("noise_alarm_enabled", "noise_threshold_db",
-                     "noise_sustain_sec", "noise_spike_db", "incident_gap_sec")}})
+                     "noise_sustain_sec", "noise_spike_db", "incident_gap_sec", "incident_inchide_zile")}})
 
 
 def _gpu_mem():
-    """VRAM: folosit / liber / total (MiB) + procent — pentru a vedea cat de aproape de
-    OOM suntem. `free` din mem_get_info e VRAM-ul liber real pe placa (tot sistemul)."""
-    try:
-        import torch
-        if not torch.cuda.is_available():
-            return None
-        free, total = torch.cuda.mem_get_info()
-        return {"folosit_mb": round((total - free) / 2**20),
-                "liber_mb": round(free / 2**20),
-                "total_mb": round(total / 2**20),
-                "procent": round((total - free) / total * 100)}
-    except Exception:
+    """VRAM: folosit / liber / total (MiB) + procent — cat de aproape de OOM suntem (toata placa).
+    Din nvidia-smi (gazda.py), nu din torch: in procesul web, torch.cuda deschidea un context CUDA
+    (~90 MiB de VRAM tinuti cat traieste procesul) doar ca sa citeasca un numar."""
+    import gazda
+    g = next((x for x in gazda.stare_memorata(ttl=15)["temperaturi"] if x.get("mem_total_mb")), None)
+    if not g:
         return None
+    return {"folosit_mb": g["mem_mb"], "liber_mb": g["mem_total_mb"] - g["mem_mb"],
+            "total_mb": g["mem_total_mb"], "procent": round(g["mem_mb"] / g["mem_total_mb"] * 100)}
+
+
+@bp.route("/metrics")
+def metrics():
+    """Metricile in formatul Prometheus (metrici_prom.py). Oprit (404) pana se genereaza jetonul din
+    Setari → Integrari; jetonul se trimite ca `Authorization: Bearer` si nu deschide nimic altceva."""
+    import metrici_prom
+    tok = settings.get("metrics_token")
+    if not tok:
+        return Response("not found\n", 404, mimetype="text/plain")
+    if not metrici_prom.jeton_ok(metrici_prom.jeton_din_cerere(request.headers), tok):
+        return Response("unauthorized\n", 401, mimetype="text/plain",
+                        headers={"WWW-Authenticate": 'Bearer realm="openvigil-metrics"'})
+    return Response(metrici_prom.colecteaza(), mimetype="text/plain; version=0.0.4; charset=utf-8",
+                    headers={"Cache-Control": "no-store"})
 
 
 @bp.route("/api/system")
@@ -412,6 +445,8 @@ def api_system():
     if caps:
         st["ai"]["metrici"] = ai_client.metrici()   # cine munceste si cat de repede
         st["ai"]["urmarire"] = urmarire_rezumat(ai_client.health())
+    import gazda
+    st["gazda"] = gazda.stare_memorata()     # memoria ECC, temperaturi, SMART (Centrul de sanatate)
     import server
     # codarea video pe placa: None = nicio placa NVIDIA vizibila (instalare fara GPU, nu o defectiune)
     st["ai"]["video_gpu"] = server.HW if server.GPU_PREZENT else None

@@ -16,32 +16,36 @@ o singură comandă de instalare.
 
 ## Capturi
 
-Făcute în modul demo (camere sintetice), deci fără imagini reale.
+Făcute în modul demo: o casă desenată în 3D, deci fără imagini reale și fără casa cuiva.
 
-| Live | Înregistrări cu timeline |
+| Live | O cameră, cu ce s-a întâmplat acolo |
 |---|---|
-| ![Live](docs/img/ro/live-1366.png) | ![Înregistrări](docs/img/ro/inregistrari-1366.png) |
+| ![Live](site/img/ro/live.webp) | ![O cameră, cu ce s-a întâmplat acolo](site/img/ro/panou.webp) |
 
-| HD | Setări → Stare |
+| Redare cu axa zilei | Triaj (incidente grupate) |
 |---|---|
-| ![HD](docs/img/ro/hd-1366.png) | ![Stare](docs/img/ro/stare-1366.png) |
+| ![Redare cu axa zilei](site/img/ro/redare.webp) | ![Triaj (incidente grupate)](site/img/ro/triaj.webp) |
 
-| Triaj (incidente grupate) | Harta proprietății cu harta de căldură |
-|---|---|
-| ![Triaj](docs/img/2.2.0/ro/triaj-1366.png) | ![Harta](docs/img/2.2.0/ro/harta-caldura-1366.png) |
+![Harta proprietății cu harta de căldură pe o săptămână](site/img/ro/harta.webp)
 
-<p align="center"><img src="docs/img/ro/live-telefon.png" width="200" alt="Live pe telefon"> <img src="docs/img/ro/inregistrari-telefon.png" width="200" alt="Înregistrări pe telefon"> <img src="docs/img/ro/meniu-telefon.png" width="200" alt="Meniul pe telefon"></p>
+<p align="center"><img src="site/img/ro/tel-live.webp" width="240" alt="Live pe telefon"> <img src="site/img/ro/tel-triaj.webp" width="240" alt="Triaj pe telefon"></p>
 
-## Ce e nou în 2.2.0
+## Ce e nou în 2.3.0
 
-Triaj mai rapid (incidente grupate, cu poze, glisare pe telefon, rezumatul „Cât ai lipsit”), o
-hartă a proprietății care știe unde se întâmplă lucrurile (imaginea camerei pe plan, înălțimea și
-înclinarea montajului, scara planului și zona de sol văzută, calibrarea fiecărei camere cu puncte
-live și harta de căldură a întregii proprietăți), alegerea fluxului în HD, o interfață accesibilă
-pe orice ecran, Telegram configurat în trei pași, alerte de sistem care nu se uită și, opțional,
-căutare semantică persistentă. **Unde găsești fiecare lucru și cum îl folosești:
-[docs/ro/noutati-2.2.0.md](docs/ro/noutati-2.2.0.md)**; lista completă e în
-[CHANGELOG.md](CHANGELOG.md).
+- **Panoul camerei**: ce s-a întâmplat pe o cameră de când te-ai uitat ultima oară, ce vede detecția
+  acum și de ce ignoră ceva, cu butoanele Adevărat / Fals lângă imagine.
+- **Probe pe care te poți baza**: verificarea golurilor înainte de export, link de clip care expiră și
+  ora exactă în filigran (putea fi în avans cu până la 17 secunde; exportă din nou clipurile vechi
+  folosite ca probe).
+- **„Plecat” automat** când toate telefoanele au ieșit din Wi-Fi, **Home Assistant** prin MQTT și 5
+  sau 7,5 cadre pe secundă la urmărire, pe camerele care au nevoie.
+- **În probă, oprite implicit**: focul și fumul în imagine, alarma de fum și geamul spart după sunet.
+- **Sănătatea gazdei**: erori de memorie, temperaturi, discuri și vechimea copiei de siguranță, cu
+  alerte și metrici Prometheus.
+- **Modul demo** cu o casă desenată, în care detecția găsește un om și o mașină.
+
+Lista completă e în [CHANGELOG.md](CHANGELOG.md). Pentru versiunea dinainte (harta, triajul,
+Telegram) vezi [docs/ro/noutati-2.2.0.md](docs/ro/noutati-2.2.0.md).
 
 ## Ce face
 
@@ -172,10 +176,10 @@ ce lipsește.
 
 ## Mod demo
 
-N-ai camere încă? **Setări → Unelte → Mod demo** adaugă patru camere sintetice (imaginea o
-generează go2rtc din sursele de test ale ffmpeg). Transmit, înregistrează și se redau ca
-cele reale, deci poți vedea interfața, testa o instalare sau face capturi care nu arată
-casa nimănui. Le scoți din același card.
+N-ai camere încă? **Setări → Unelte → Mod demo** adaugă patru camere sintetice în jurul unei case
+desenate în 3D: intrare, alee, grădină și stradă. Transmit, înregistrează și se redau ca cele reale,
+iar după ce le pornești detecția, ea găsește omul care vine acasă și mașina care trece. Le scoți din
+același card.
 
 ## Acces din afară
 

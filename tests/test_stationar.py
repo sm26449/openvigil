@@ -530,3 +530,52 @@ def test_dublura_e_info_si_spune_a_cui_e(monkeypatch):
     assert a_doua["dublura_de"] == 7
     assert rules.severity("parcare_sfarsit", a_doua, False) == "info"
     assert "Camera 7" in stationar.text_eveniment({"tip": "parcare_sfarsit", **a_doua})
+
+
+# ---- decupajul HD (regiune): masina parcata, vazuta intreaga sau pe jumatate ----
+DECUPAJ = (0.47, 0.30, 0.90, 0.90)       # taie masina parcata (0.40..0.50) la x = 0.47
+
+
+def _parcheaza(registru):
+    registru[7] = {"a": {"lbl": "car", "box": list(BOX), "t0": 1.0, "last": 1.0, "absente": 0}}
+
+
+def test_decupaj_masina_parcata_intreaga_sau_taiata(curat):
+    _parcheaza(stationar._reg)
+    assert stationar.parcat_in_decupaj(7, (0.47, 0.41, 0.03, 0.06), DECUPAJ) == "car"
+    assert stationar._reg[7]["a"]["last"] == 1.0                 # o bucata nu dovedeste prezenta
+    assert stationar.parcat_in_decupaj(7, BOX, (0.1, 0.1, 0.9, 0.9)) == "car"
+    assert stationar._reg[7]["a"]["last"] > 1.0
+
+
+def test_decupaj_masina_mica_din_spatele_celei_parcate_trece(curat):
+    _parcheaza(stationar._reg)
+    assert stationar.parcat_in_decupaj(7, (0.44, 0.41, 0.03, 0.02), (0.1, 0.1, 0.9, 0.9)) is None
+    assert stationar.parcat_in_decupaj(7, (0.47, 0.60, 0.03, 0.06), DECUPAJ) is None   # taiata, dar alt loc
+
+
+def test_parcarea_pierduta_din_vedere_tace_la_detectie_nu_la_intrus(curat):
+    _parcheaza(stationar._pierdute)
+    assert stationar.parcat_in_decupaj(7, BOX, DECUPAJ) == "car"
+    assert stationar.suprapune(7, BOX, refresh=True, pierdute=True) == "car"
+    assert stationar.suprapune(7, BOX) is None                   # confirmarea de intrus
+
+
+# ---- chenarul care tremura (masina taiata de marginea cadrului, masurat 2026-12-26) ----
+def test_chenarul_care_isi_schimba_inaltimea_nu_e_o_plecare(curat):
+    tr = _tracker()
+    jos, tot = (0.0, 0.70, 0.073, 0.295), (0.0, 0.555, 0.073, 0.44)
+    _sta(tr, 1, 1000.0, box=jos)
+    _sta(tr, 1, 1130.0, box=jos)
+    for i in range(20):
+        _sta(tr, 1, 1140.0 + 10 * i, box=tot if i % 2 else jos)
+    assert [e[0] for e in curat] == ["parcare_inceput"]
+
+
+def test_plecarea_lenta_se_consemneaza(curat):
+    tr = _tracker()
+    _sta(tr, 1, 1000.0)
+    _sta(tr, 1, 1130.0)
+    for i in range(1, 11):                                # 1% din cadru pe secunda
+        _sta(tr, 1, 1130.0 + i, box=(BOX[0] + 0.01 * i, *BOX[1:]))
+    assert [e[0] for e in curat] == ["parcare_inceput", "parcare_sfarsit"]

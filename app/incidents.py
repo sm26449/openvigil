@@ -52,6 +52,14 @@ def _rev():
     return f"{time.time_ns():x}"
 
 
+def _redeschide(data, event_id, who):
+    """Inapoi la „nou”. Ce fusese inchis automat ramane insemnat ca redeschis de om: altfel
+    inchiderea dupa vechime l-ar inchide la loc in ora urmatoare."""
+    vechi = data.pop(event_id, None) or {}
+    if vechi.get("cine") == "auto" or vechi.get("stare") == "nou":
+        data[event_id] = {"stare": "nou", "cine": who, "cand": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+
 def set_state(event_id, stare, who=None, rol=None):
     """Marcheaza un incident: confirmat / fals / nou (dez-confirmare)."""
     if stare not in STARI:
@@ -59,7 +67,7 @@ def set_state(event_id, stare, who=None, rol=None):
     with _lock:      # RMW sub lock: doi operatori (sau resolve_recent + UI) nu pierd ACK-uri
         data = _load()
         if stare == "nou":
-            data.pop(event_id, None)
+            _redeschide(data, event_id, who)
         else:
             data[event_id] = {"stare": stare, "cine": who,
                               "cand": time.strftime("%Y-%m-%d %H:%M:%S")}
@@ -142,7 +150,7 @@ def din_verdict(cam, t, eticheta, verdict, vid, cine=None, evenimente=None):
         for eid in ids:
             st = data.get(eid) or {}
             cine_vechi = st.get("cine") or ""
-            if st and not cine_vechi.startswith(_DIN_VERDICT) and cine_vechi != "auto":
+            if st and st.get("stare") != "nou" and not cine_vechi.startswith(_DIN_VERDICT) and cine_vechi != "auto":
                 continue                       # omul a decis in triaj: ramane decizia lui
             verdicte = dict(st.get("verdicte") or {})
             verdicte[vid] = verdict
@@ -245,10 +253,69 @@ def resolve_recent(cam_id, tip, who="auto"):
     ack = _load()
     n = 0
     for e in rules.journal(limit=400, tip=tip, cam=cam_id):
-        if e.get("id") and not ack.get(e["id"]):
+        if e.get("id") and (ack.get(e["id"]) or {}).get("stare", "nou") == "nou":
             set_state(e["id"], "confirmat", who=who)
             n += 1
     return n
+
+
+# camera_offline se inchide singura cand camera revine; cat timp e in lista, e o problema de acum
+NU_SE_INCHID = ("camera_offline",)
+
+
+def inchide_vechi(zile=None, now=None):
+    """Incidentele MINORE netratate, mai vechi de `zile` (setarea incident_inchide_zile; 0 = oprit),
+    se inchid ca „auto”: nu sunt verdicte, deci nu ating filtrul invatat si nici precizia. Cele
+    critice raman mereu omului, si cele coborate doar de modul „acasa”. Intoarce cate a inchis."""
+    import rules
+    import settings
+    try:
+        zile = int(settings.get("incident_inchide_zile") or 0) if zile is None else int(zile)
+    except (TypeError, ValueError):
+        return 0
+    if zile <= 0:
+        return 0
+    prag = (now or time.time()) - zile * 86400
+    ids = [e["id"] for e in feed(limit=None, doar_noi=True, fereastra=5000)
+           if e.get("id") and 0 < float(e.get("ts") or 0) < prag and e.get("tip") not in NU_SE_INCHID
+           and e.get("sev") != "critic" and rules.event_severity(e, fara_mod=True) != "critic"]
+    if not ids:
+        return 0
+    acum, n = time.strftime("%Y-%m-%d %H:%M:%S"), 0
+    with _lock:
+        data = _load()
+        for eid in ids:
+            if eid not in data:              # intre timp a decis un om, sau l-a redeschis
+                data[eid] = {"stare": "confirmat", "cine": "auto", "cand": acum}
+                n += 1
+        if n:
+            _write(data)
+    if n:
+        logare.info(f"[incidente] {n} incidente minore mai vechi de {zile} zile, inchise automat")
+    return n
+
+
+def porneste_inchiderea():
+    """Firul din nvr-web: o trecere pe ora."""
+    def bucla():
+        while True:
+            time.sleep(60)
+            try:
+                inchide_vechi()
+            except Exception as e:
+                logare.info(f"[incidente] inchiderea automata: {str(e)[:80]}")
+            time.sleep(3540)
+    threading.Thread(target=bucla, daemon=True, name="incidente-vechi").start()
+
+
+def stare_bruta(event_id):
+    """Starea salvata a unui incident (cu propunere / aprobat_de / respins_de), sau None."""
+    return _load().get(event_id)
+
+
+def in_coada(event_id):
+    """Verdictul acestui incident asteapta inca sa intre in filtru?"""
+    return any(event_id in (x.get("ids") or []) for x in _coada_load())
 
 
 def annotate(events):
@@ -268,7 +335,33 @@ def annotate(events):
 FEED_FEREASTRA = 800   # cele mai noi evenimente (sev >= prag) din care se face coada
 
 
-def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None, info=None):
+# tipurile a caror gravitate depinde de orele de noapte sau de lumina: salvate „info”, pot deveni
+# incidente cand se schimba setarea (severitatea se recalculeaza la citire, dar filtrul SQL pe cea
+# salvata le ascundea — sonda T1, 2026-12-25)
+TIPURI_REEVALUATE = ("numar", "episod", "alarma_camera")
+_urcate_cache = {}             # (min_sev, camere) -> (moment, evenimente fara stare)
+
+
+def _urcate(min_sev, cams, de_la):
+    """Evenimentele salvate sub prag care azi il ating, de la `de_la` (epoch) incoace."""
+    import copy
+    import rules
+    cheie = (min_sev, tuple(cams) if cams is not None else None)
+    v = _urcate_cache.get(cheie)
+    if not v or time.time() - v[0] >= COBORATE_TTL:
+        prag = rules.SEV_RANK.get(min_sev, 0)
+        since = time.time() - ACK_KEEP_DAYS * 86400
+        evs = [e for tip in TIPURI_REEVALUATE
+               for e in rules.journal(limit=COBORATE_MAX, tip=tip, cams=cams, since=since)
+               if rules.SEV_RANK.get(e.get("sev"), 0) < prag
+               and rules.SEV_RANK.get(rules.event_severity(e), 0) >= prag]
+        if len(_urcate_cache) > 16:
+            _urcate_cache.clear()
+        v = _urcate_cache[cheie] = (time.time(), evs)
+    return [copy.deepcopy(e) for e in v[1] if e.get("ts", 0) >= de_la]
+
+
+def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None, info=None, fereastra=None):
     """Incidentele recente, prioritizate: critic inaintea atentiei, apoi cele mai noi.
     visible = None (tot) sau multime de camere permise (operator restrans). `info` (dict, optional)
     primeste {"plin": fereastra de FEED_FEREASTRA a fost plina, "de_la": cel mai vechi moment}:
@@ -282,9 +375,12 @@ def feed(limit=60, min_sev="atentie", doar_noi=False, visible=None, info=None):
     # restrictia pe camere IN interogare, inainte de limita: altfel camerele altora umpleau
     # fereastra si incidentele camerelor operatorului nu mai apareau (audit F2)
     cams = sorted(visible) if visible is not None else None
-    brute = rules.journal(limit=FEED_FEREASTRA, min_sev=min_sev, cams=cams)
+    fereastra = max(FEED_FEREASTRA, int(fereastra or 0))
+    brute = rules.journal(limit=fereastra, min_sev=min_sev, cams=cams)
+    plin = len(brute) >= fereastra
+    brute += _urcate(min_sev, cams, min((e.get("ts", 0) for e in brute), default=0) if plin else 0)
     if info is not None:
-        info["plin"] = len(brute) >= FEED_FEREASTRA
+        info["plin"] = plin
         info["de_la"] = min((e.get("t", "") for e in brute), default="")
     for e in brute:
         e["sev"] = rules.event_severity(e)   # recalcul retroactiv (rafinarea logicii)
@@ -624,7 +720,7 @@ def set_state_bloc(ids, stare, who=None, rol=None):
         data = _load()
         for eid in ids:
             if stare == "nou":
-                data.pop(eid, None)
+                _redeschide(data, eid, who)
             else:
                 data[eid] = {"stare": stare, "cine": who, "cand": acum}
                 if _propune(rol):

@@ -11,7 +11,10 @@ Supervizare cu restart, retentie dupa zile + garda de spatiu liber.
 Playback-ul/exportul folosesc concat demuxer (lista de fisiere + inpoint pentru pornire
 exacta in interiorul unui segment).
 """
+import bisect
 import calendar
+import collections
+import concurrent.futures
 import errno
 import os
 import re
@@ -395,7 +398,9 @@ def _files(cam_id, arhiva=True):
     out = _listeaza(REC_DIR, cam_id)
     ad = archive_dir() if arhiva else None
     if ad:
-        out += _listeaza(ad, cam_id)
+        # acelasi segment pe ambele niveluri (oprire intre copiere si stergere): o singura data
+        primare = {fn for _, _, fn in out}
+        out += [f for f in _listeaza(ad, cam_id) if f[2] not in primare]
     out.sort()
     return out
 
@@ -427,32 +432,43 @@ def reset_codec(cam_id):
 
 def video_codec(cam_id):
     """Codecul video al inregistrarilor camerei ("h264"/"hevc"), din ultimul segment."""
-    if cam_id in _codec_cache:
-        return _codec_cache[cam_id]
     files = _files(cam_id)
     if not files:
         return None
-    try:
-        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
-                            "-show_entries", "stream=codec_name", "-of", "csv=p=0",
-                            files[-1][1]], capture_output=True, text=True, timeout=20)
-        codec = r.stdout.strip() or None
-    except subprocess.TimeoutExpired:
-        codec = None
-    if codec:
-        _codec_cache[cam_id] = codec
-    return codec
+    # tinut minte pe SEGMENT, nu pe camera: codecul se poate schimba si din interfata camerei, iar
+    # atunci redarea cerea alt decodor pana la repornire
+    # (cel mai nou poate fi in curs de scriere, inca necitibil: atunci cel dinaintea lui)
+    for _, cale, _ in files[-1:-3:-1]:
+        if _codec_cache.get(cam_id, (None, None))[0] == cale:
+            return _codec_cache[cam_id][1]
+        try:
+            r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                                "-show_entries", "stream=codec_name", "-of", "csv=p=0",
+                                cale], capture_output=True, text=True, timeout=20)
+        except subprocess.TimeoutExpired:
+            continue
+        codec = r.stdout.strip()
+        if codec:
+            _codec_cache[cam_id] = (cale, codec)
+            return codec
+    return None
 
 
 def list_segments(cam_id, day):
     """Segmentele unei zile (YYYY-MM-DD), unite in intervale continue, format ca ISAPI:
     [{"start": iso, "end": iso, "type": "continuous"}]."""
-    local_day = lambda ts: time.strftime("%Y-%m-%d", time.localtime(ts))
-    files = [(t, p, fn) for t, p, fn in _files(cam_id) if local_day(t) == day]
+    try:
+        zi_a, zi_b = limite_zi(day)
+    except (ValueError, OverflowError):
+        return []
     now = time.time()
     runs = []
-    for t, p, fn in files:
-        end = min(t + SEGMENT, now)
+    for t0, _, _ in _files(cam_id):
+        # orice segment care ATINGE ziua, taiat la marginile ei: cel inceput la 23:58 are material
+        # si in ziua urmatoare (altfel primele minute pareau neinregistrate)
+        t, end = max(t0, zi_a), min(t0 + SEGMENT, now, zi_b - 1)
+        if end <= t:
+            continue
         if runs and t - runs[-1][1] < 15:  # lipite (tolereaza restarturi scurte)
             runs[-1][1] = end
         else:
@@ -461,42 +477,124 @@ def list_segments(cam_id, day):
     return [{"start": iso(a), "end": iso(b), "type": "continuous"} for a, b in runs]
 
 
+def _selectie(cam_id, start_ts, end_ts=None):
+    """Segmentele care ating intervalul: [(inceput, sfarsit, cale, nume, sigur)]. Sfarsitul e inceputul
+    segmentului urmator cat timp sunt lipite: taierea se face la cadru-cheie, deci un segment continuu
+    are 285–315 s, nu fix SEGMENT. `sigur` = False cand urmeaza un gol: durata reala trebuie masurata."""
+    files = _files(cam_id)
+    out = []
+    for i, (t, p, fn) in enumerate(files):
+        d = files[i + 1][0] - t if i + 1 < len(files) else None
+        sigur = d is not None and abs(d - SEGMENT) <= GOL_MIN
+        capat = t + (SEGMENT + GOL_MIN if d is None else d)      # limita de sus, cand nu e `sigur`
+        if min(capat, t + SEGMENT + GOL_MIN) > start_ts and (end_ts is None or t < end_ts):
+            out.append((t, capat, p, fn, sigur))
+    return out
+
+
+def _cu_durate(sel, ultimul=True):
+    """Aceeasi lista, cu sfarsitul REAL al segmentelor dinaintea unui gol (ffprobe, mai multe odata:
+    redarea asteapta raspunsul). Segmentul in curs de scriere nu se masoara. ultimul=False: nici cel
+    din coada listei (la redare durata lui nu schimba nimic)."""
+    now = time.time()
+    lista = sel if ultimul else sel[:-1]
+    taiate = [p for t, _, p, _, sigur in lista
+              if not sigur and now - t > SEGMENT + GOL_MIN][:SONDE_MAX]
+    masurate = {}
+    if taiate:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            masurate = dict(zip(taiate, ex.map(_durata, taiate)))
+    return [(t, min(t + masurate[p], capat) if masurate.get(p) else min(capat, t + SEGMENT)
+             if not sigur else capat, p, fn, sigur) for t, capat, p, fn, sigur in sel]
+
+
 def build_playlist(cam_id, start_ts, end_ts=None):
     """Scrie fisierul concat (cu inpoint in primul segment) pentru redare/export de la
     start_ts (epoch). Intoarce calea listei sau None daca nu exista inregistrari."""
-    files = _files(cam_id)
-    sel = [(t, p) for t, p, _ in files if t + SEGMENT > start_ts
-           and (end_ts is None or t < end_ts)]
+    # un segment oprit INAINTE de start_ts n-are ce cauta in lista: ar aduce cadre din alt moment
+    sel = [s for s in _cu_durate(_selectie(cam_id, start_ts, end_ts)) if s[1] > start_ts]
     if not sel:
         return None
     os.makedirs(TMP_DIR, exist_ok=True)
     path = os.path.join(TMP_DIR, f"play_{cam_id}_{int(start_ts)}_{int(end_ts or 0)}.txt")
     with open(path, "w") as f:
-        for i, (t, p) in enumerate(sel):
+        for i, (t, capat, p, _, _) in enumerate(sel):
             f.write(f"file '{p}'\n")
             if i == 0 and start_ts > t:
                 f.write(f"inpoint {start_ts - t:.2f}\n")
-            if end_ts and i == len(sel) - 1 and end_ts < t + SEGMENT:
+            if end_ts and i == len(sel) - 1 and end_ts < capat:
                 f.write(f"outpoint {end_ts - t:.2f}\n")
     return path
+
+
+_durate = {}       # cale -> durata reala (s) a unui segment inchis
+
+
+def _durata(cale):
+    """Durata reala a unui segment (ffprobe, tinuta minte), sau None. Doar pentru cele taiate de o
+    oprire; restul au durata nominala."""
+    if cale not in _durate:
+        try:
+            r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                "-of", "csv=p=0", cale], capture_output=True, text=True, timeout=5)
+            d = float(r.stdout.strip())
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            return None
+        if len(_durate) > 5000:
+            _durate.clear()
+        _durate[cale] = d
+    return _durate[cale]
+
+
+def secunda_zilei(ts, start_ts):
+    """Ora locala a lui `ts` in secunde, numarata din ziua lui `start_ts`: redarea care trece de miezul
+    noptii continua peste 86400, nu o ia de la 0 sub data veche."""
+    a, b = time.localtime(start_ts), time.localtime(ts)
+    zile = (calendar.timegm(b[:3] + (0, 0, 0)) - calendar.timegm(a[:3] + (0, 0, 0))) // 86400
+    return zile * 86400 + b.tm_hour * 3600 + b.tm_min * 60 + b.tm_sec
+
+
+SONDE_MAX = 60     # cate segmente scurte masuram la o pornire a redarii
+
+
+def harta_redare(cam_id, start_ts, end_ts=None):
+    """Corespondenta dintre timpul MATERIALULUI din lista concat (build_playlist) si ora reala:
+    [(secunda in material, epoch)], cate o pereche la inceput si dupa fiecare gol. Lista lipeste
+    fisierele cap la cap, deci fara harta cursorul ramanea in urma cu durata golurilor sarite."""
+    sel = [s for s in _cu_durate(_selectie(cam_id, start_ts, end_ts), ultimul=False) if s[1] > start_ts]
+    out, material = [], 0.0
+    for i, (t, capat, _, _, _) in enumerate(sel):
+        inceput = max(t, start_ts) if i == 0 else t
+        if not out or abs(out[-1][1] + (material - out[-1][0]) - inceput) > 1.5:
+            out.append((round(material, 2), inceput))
+        material += max(0.0, capat - inceput)
+    return out
 
 
 GOL_MIN = 15   # sub atat intre doua segmente e doar granita dintre fisiere, nu un gol
 
 
-def goluri(cam_id, start_ts, end_ts):
+def acoperire(cam_id, start_ts, end_ts):
+    """Ce material exista in [start_ts, end_ts) si din ce fisier vine fiecare secunda:
+    [(de_la, pana_la, cale, nume)], cu duratele reale ale segmentelor intrerupte."""
+    now = time.time()      # segmentul in curs acopera pana acum, nu pana la t+SEGMENT (in viitor)
+    out = []
+    for t, capat, p, fn, _ in _cu_durate(_selectie(cam_id, start_ts, end_ts)):
+        a, b = max(t, start_ts), min(capat, end_ts, now)
+        if b > a:
+            out.append((a, b, p, fn))
+    return out
+
+
+def goluri(cam_id, start_ts, end_ts, material=None):
     """Golurile de inregistrare din [start_ts, end_ts): [(de_la, pana_la)] epoch, inclusiv
     lipsa materialului la inceput/sfarsit. Lista concat lipeste segmentele cap la cap, deci
     un gol INTOARCE timpul in clip: filigranul (pts:localtime) ar arata o ora gresita, iar
-    timeline-ul s-ar desincroniza — apelantii refuza filigranul peste un gol sau il declara."""
-    # capat la `now`: segmentul in curs de scriere nu acopera pana la t+SEGMENT (in viitor),
-    # ci doar pana acum — altfel un gol la marginea live ar fi ascuns (simetric cu `coverage`)
-    now = time.time()
-    sel = sorted((t, min(t + SEGMENT, now)) for t, _, _ in _files(cam_id)
-                 if t + SEGMENT > start_ts and t < end_ts)
+    timeline-ul s-ar desincroniza — apelantii refuza filigranul peste un gol sau il declara.
+    `material` = rezultatul lui acoperire(), daca apelantul il are deja."""
     out = []
     cursor = start_ts
-    for a, b in sel:
+    for a, b, *_ in (acoperire(cam_id, start_ts, end_ts) if material is None else material):
         if a - cursor > GOL_MIN:
             out.append((cursor, a))
         cursor = max(cursor, b)
@@ -552,6 +650,55 @@ def cadru_jpeg(cam_id, ts, timeout=20):
     return r.stdout if r.returncode == 0 and r.stdout else None
 
 
+# Deciziile retentiei, pe segment. Aceleasi functii le folosesc curatarea reala (mai jos) si simularea
+# din Setari (simulare_retentie.py): ce arata simularea e ce se va intampla.
+def are_eveniment(ev, ts, now, zile_poze=None):
+    """True/False = segmentul atinge un eveniment din `ev` (epoch-uri sortate, +/- MOTION_PAD);
+    None = pozele zilei au expirat, deci nu mai stim — si nu il socotim gol."""
+    a, b = ts - MOTION_PAD, ts + SEGMENT + MOTION_PAD
+    i = bisect.bisect_left(ev, a)
+    if i < len(ev) and ev[i] <= b:
+        return True
+    return None if zile_poze and now - ts > zile_poze * 86400 else False
+
+
+def soarta(varsta, days, ev_days, eveniment, protejat, arhiva):
+    """"pastreaza" / "muta" (in arhiva) / "sterge" pentru un segment de pe discul principal."""
+    if protejat:                      # proba: niciodata stearsa; cu arhiva, se muta la termen
+        return "muta" if arhiva and varsta > days * 86400 else "pastreaza"
+    if eveniment is not False:        # si „nu stim” e tratat ca eveniment
+        if arhiva and varsta > days * 86400:
+            return "muta"
+        return "sterge" if varsta > ev_days * 86400 else "pastreaza"
+    return "sterge" if varsta > days * 86400 else "pastreaza"
+
+
+def soarta_arhiva(varsta, zile):
+    return "sterge" if varsta > zile * 86400 else "pastreaza"
+
+
+def de_sters_la_miscare(files, ev, now, protejat=None, zile_poze=None):
+    """Segmentele pe care curatarea „la miscare” le-ar sterge acum, sau None cand detectia pare
+    picata (niciun eveniment de peste 3 h desi inregistram): atunci nu se sterge nimic."""
+    import probe
+    if not files or not ev:
+        return []
+    if files[-1][0] - ev[-1] > 3 * 3600:
+        return None
+    fereastra = min(MOTION_FEREASTRA, zile_poze * 86400) if zile_poze else MOTION_FEREASTRA
+    out = []
+    for f in files[:-1]:              # ultimul = segmentul care se scrie acum
+        t = f[0]
+        if now - t > fereastra:       # judecat deja cand era recent; de aici decide retentia
+            continue
+        if now - t < SEGMENT * 2:     # prea proaspat: evenimentele pot inca sa apara
+            continue
+        if probe.acopera(protejat, t, t + SEGMENT) or are_eveniment(ev, t, now):
+            continue
+        out.append(f)
+    return out
+
+
 def _prune_arhiva(now=None, prot=None):
     """Retentia nivelului de arhiva: `arhiva_zile` dupa inregistrare, plus garda de spatiu
     `arhiva_min_free_gb` (cele mai vechi primele). Intoarce cate a sters. `prot` = protectiile
@@ -576,7 +723,7 @@ def _prune_arhiva(now=None, prot=None):
         for t, p, fn in _listeaza(ad, cid):
             if probe.acopera(pr, t, t + SEGMENT):
                 continue  # proba: nu se sterge nici din arhiva, nici de garda de spatiu
-            if now - t > zile * 86400:
+            if soarta_arhiva(now - t, zile) == "sterge":
                 try:
                     os.remove(p)
                     sterse += 1
@@ -584,12 +731,12 @@ def _prune_arhiva(now=None, prot=None):
                     pass
             else:
                 toate.append((t, p))
-    toate.sort()
+    toate = collections.deque(sorted(toate))
     try:
         v = settings.get("arhiva_min_free_gb")            # 0 inseamna „fara garda”, nu „implicit”
         min_free = (20.0 if v is None else float(v)) * 2**30
         while toate and shutil.disk_usage(ad).free < min_free:
-            os.remove(toate.pop(0)[1])
+            os.remove(toate.popleft()[1])
             sterse += 1
     except OSError:
         pass
@@ -599,64 +746,98 @@ def _prune_arhiva(now=None, prot=None):
 
 
 MOTION_PAD = 30  # secunde pastrate inainte/dupa un eveniment, in modul "la miscare"
+# Curatarea „la miscare” judeca doar segmentele recente: ce are eveniment ramane apoi in seama
+# retentiei. Fara limita, un segment mai vechi decat fereastra de evenimente citita parea gol si
+# se stergea la ~4 zile, cu poza evenimentului inca pe disc (2026-12-25).
+MOTION_FEREASTRA = 2 * 86400
 SNAP_DIR = os.path.join(ROOT, "data", "snapshots")
 SNAP_RE = re.compile(r"^(\d{6})_cam(\d+)_")
 
 
-def event_times(cam_id, days=3):
-    """Momentele evenimentelor unei camere (epoch), citite din numele snapshot-urilor —
-    marcaje persistente, vizibile si din serviciul de inregistrare."""
-    out = []
+def limite_zi(day):
+    """(inceput, sfarsit) epoch pentru ziua LOCALA 'YYYY-MM-DD': 23 sau 25 de ore la schimbarea
+    orei. ValueError daca nu e o data."""
+    z = time.strptime(day, "%Y-%m-%d")
+    return (time.mktime((z.tm_year, z.tm_mon, z.tm_mday, 0, 0, 0, 0, 0, -1)),
+            time.mktime((z.tm_year, z.tm_mon, z.tm_mday + 1, 0, 0, 0, 0, 0, -1)))
+
+
+def _momente(day, hms, a, b):
+    """Epoch-urile posibile ale orei locale 'HHMMSS' din ziua [a, b): unul, sau doua in ora
+    repetata din octombrie (numele pozei nu spune care e, deci le luam pe amandoua)."""
+    hh, mm, ss = int(hms[:2]), int(hms[2:4]), int(hms[4:])
+    if b - a == 86400:
+        return (a + hh * 3600 + mm * 60 + ss,)
+    z = time.strptime(day, "%Y-%m-%d")
+    out = set()
+    for vara in (0, 1):
+        e = time.mktime((z.tm_year, z.tm_mon, z.tm_mday, hh, mm, ss, 0, 0, vara))
+        if time.strftime("%H%M%S", time.localtime(e)) == hms:
+            out.add(e)
+    return tuple(sorted(out)) or (time.mktime((z.tm_year, z.tm_mon, z.tm_mday, hh, mm, ss, 0, 0, -1)),)
+
+
+def event_times_toate(days=3):
+    """{cam_id: [epoch]} — momentele evenimentelor tuturor camerelor, dintr-o singura parcurgere
+    a numelor de poze (marcaje persistente, vizibile si din serviciul de inregistrare). Un
+    director care nu se poate citi ARUNCA: apelantul amana stergerea, nu crede ca nu a fost nimic."""
+    out = {}
     cutoff = time.time() - days * 86400
     try:
-        for day in os.listdir(SNAP_DIR):
-            try:
-                base = time.mktime(time.strptime(day, "%Y-%m-%d"))
-            except ValueError:
-                continue
-            if base < cutoff - 86400:
-                continue
-            for fn in os.listdir(os.path.join(SNAP_DIR, day)):
-                m = SNAP_RE.match(fn)
-                if m and int(m[2]) == cam_id:
-                    hh, mm, ss = int(m[1][:2]), int(m[1][2:4]), int(m[1][4:])
-                    out.append(base + hh * 3600 + mm * 60 + ss)
+        zile = os.listdir(SNAP_DIR)
     except FileNotFoundError:
-        pass
+        return out
+    for day in zile:
+        try:
+            a, b = limite_zi(day)
+        except (ValueError, OverflowError):
+            continue
+        if b < cutoff:
+            continue
+        try:
+            nume = os.listdir(os.path.join(SNAP_DIR, day))
+        except FileNotFoundError:
+            continue                     # ziua tocmai a expirat; celelalte se citesc in continuare
+        for fn in nume:
+            m = SNAP_RE.match(fn)
+            if m:
+                out.setdefault(int(m[2]), []).extend(_momente(day, m[1], a, b))
     return out
+
+
+def event_times(cam_id, days=3):
+    """Momentele evenimentelor unei camere (epoch). Pentru mai multe camere: event_times_toate."""
+    return event_times_toate(days).get(cam_id, [])
+
+
+def _zile_poze():
+    """Cate zile traiesc pozele evenimentelor (None = fara limita): dincolo de ele nu mai putem
+    sti daca un segment a avut eveniment."""
+    import settings
+    try:
+        return int(settings.get("retention_snapshots_days") or 0) or None
+    except (TypeError, ValueError):
+        return None
 
 
 def prune_motion(cam_id, event_times, protejat=None):
     """Modul 'la miscare': pastreaza doar segmentele care ating un eveniment (+/- padding).
     Inregistram continuu si stergem dupa — asa nu pierdem nimic dintr-un eveniment
     (pre-roll gratuit) si evitam pornirea/oprirea repetata a ffmpeg-ului.
-    event_times = epoch-uri ale evenimentelor camerei. Segmentul in curs nu se atinge.
+    event_times = epoch-uri ale evenimentelor camerei, citite pe cel putin MOTION_FEREASTRA.
+    Segmentul in curs si cele mai vechi decat fereastra nu se ating.
     `protejat` = intervale (ts, ts_end) marcate ca proba: segmentele care le ating raman."""
-    import probe
     files = _files(cam_id, arhiva=False)
-    if not files or not event_times:
-        return 0
-    ev = sorted(event_times)
-    now = time.time()
+    sel = de_sters_la_miscare(files, sorted(event_times or []), time.time(), protejat, _zile_poze())
     # SIGURANTA: daca nu am primit NICIUN eveniment in ultimele ore desi inregistram,
     # inseamna ca detectia e picata (camera nereachable, ISAPI blocat, watcher mort) —
     # in acest caz NU stergem nimic, altfel am rade inregistrarile fara sa stim.
-    newest_seg = files[-1][0]
-    if newest_seg - max(ev) > 3 * 3600:
+    if sel is None:
         logare.info(f"[record] cam{cam_id}: fara evenimente de peste 3h — nu sterg nimic "
               f"(verifica detectia pe camera)")
         return 0
     removed = 0
-    import bisect
-    for t, p, _ in files[:-1]:  # ultimul = segmentul care se scrie acum
-        if now - t < SEGMENT * 2:
-            continue  # prea proaspat: evenimentele pot inca sa apara
-        if probe.acopera(protejat, t, t + SEGMENT):
-            continue  # proba -> se pastreaza, indiferent de miscare
-        a, b = t - MOTION_PAD, t + SEGMENT + MOTION_PAD
-        i = bisect.bisect_left(ev, a)
-        if i < len(ev) and ev[i] <= b:
-            continue  # atinge un eveniment -> se pastreaza
+    for _, p, _ in sel:
         try:
             os.remove(p)
             removed += 1
@@ -665,12 +846,11 @@ def prune_motion(cam_id, event_times, protejat=None):
     return removed
 
 
-def _cam_retention(cam_id):
+def _cam_retention(cam_id, setari=None):
     """Zilele de pastrare pentru o camera: setarea globala, cu posibilitate de exceptie
-    per camera (campul "retention" din registru)."""
+    per camera (campul "retention" din registru). `setari` = valori globale propuse (simulare)."""
     import settings
-    days = settings.get("retention_days")
-    ev_days = settings.get("retention_event_days")
+    days, ev_days = ((setari or {}).get(k) or settings.get(k) for k in ("retention_days", "retention_event_days"))
     try:
         with open(os.path.join(ROOT, "data", "cameras.json")) as f:
             for c in json.load(f):
@@ -726,7 +906,7 @@ def _arhiveaza(cid, t, p, fn):
     """Muta un segment cu evenimente pe nivelul de arhiva (copie + verificare hash +
     stergere). Intoarce True daca a ajuns acolo; la orice problema fisierul ramane unde e."""
     ad = archive_dir()
-    if not ad:
+    if not ad or not os.path.isdir(ad):      # disc nemontat: nu cream arhiva in alt loc
         return False
     try:
         import lant
@@ -756,7 +936,6 @@ def _arhiveaza(cid, t, p, fn):
 
 
 def _prune_body():
-    import bisect
     import settings
     import probe
     now = time.time()
@@ -769,55 +948,66 @@ def _prune_body():
         logare.error(f"[record] nu pot citi probele — amân curățarea o oră: {e}")
         return
     keep_ev, keep_plain = [], []
-    arhivate = 0
+    arhivate = nearhivate = 0
     try:
         cams = [int(n[3:]) for n in os.listdir(REC_DIR) if n.startswith("cam")]
     except FileNotFoundError:
         cams = []
+    pe_cam = {cid: _files(cid, arhiva=False) for cid in cams}
+    # evenimentele se citesc de la cel mai vechi segment incoace, nu doar pe retentia configurata:
+    # un segment ramas in urma (serviciu oprit, arhiva picata) nu are voie sa para gol
+    vechi = min((f[0][0] for f in pe_cam.values() if f), default=now)
+    toate_ev = event_times_toate(days=(now - vechi) / 86400 + 1)
+    zp = _zile_poze()
     for cid in cams:
         days, ev_days = _cam_retention(cid)
-        ev = sorted(event_times(cid, days=ev_days + 1))
+        ev = sorted(toate_ev.get(cid, []))
         pr = prot.get(cid)
-        for ts, p, fn in _files(cid, arhiva=False):
+        for ts, p, fn in pe_cam[cid]:
             # proba: niciodata stearsa, niciodata data garzii de spatiu. Daca exista arhiva
             # si a depasit retentia primara, o mutam acolo (ramane accesibila + verificata la
             # hash, elibereaza primarul); altfel ramane pe primar, in afara buchetelor keep_*.
-            if probe.acopera(pr, ts, ts + SEGMENT):
-                if archive_dir() and now - ts > days * 86400:
-                    if _arhiveaza(cid, ts, p, fn):
-                        arhivate += 1
-                continue
-            a, b = ts - MOTION_PAD, ts + SEGMENT + MOTION_PAD
-            i = bisect.bisect_left(ev, a)
-            has_event = i < len(ev) and ev[i] <= b
+            protejat = probe.acopera(pr, ts, ts + SEGMENT)
+            has_event = are_eveniment(ev, ts, now, zp)
             # cu nivel de arhiva, segmentele cu evenimente parasesc primarul dupa
             # `retention_days` (ca cele goale) — dar se MUTA, nu se sterg; traiesc acolo
             # `arhiva_zile`. Fara arhiva: ca inainte, ev_days pe primar.
-            if has_event and archive_dir() and now - ts > days * 86400:
+            ce = soarta(now - ts, days, ev_days, has_event, protejat, bool(archive_dir()))
+            if ce == "muta":
                 if _arhiveaza(cid, ts, p, fn):
                     arhivate += 1
-                    continue
-            limit = (ev_days if has_event else days) * 86400
-            if now - ts > limit:
+                elif not protejat:       # ramane pe primar pana merge arhiva (sau garda de spatiu)
+                    nearhivate += 1
+                    keep_ev.append((ts, p))
+            elif ce == "sterge":
                 try:
                     os.remove(p)
                 except OSError:
                     pass
-            else:
-                (keep_ev if has_event else keep_plain).append((ts, p))
+            elif not protejat:
+                (keep_plain if has_event is False else keep_ev).append((ts, p))
     if arhivate:
         logare.info(f"[record] {arhivate} segmente mutate in arhiva")
+    if nearhivate:
+        logare.error(f"[record] {nearhivate} segmente cu evenimente nu s-au putut muta in arhiva — "
+                     f"raman pe discul principal")
+        try:
+            import escaladare
+            escaladare.alerta("nvr_curatare_esuata",
+                              t("⚠️ {n} segmente cu evenimente nu s-au putut muta în arhivă — rămân pe discul principal", n=nearhivate),
+                              key="arhiva-esuata")
+        except Exception:
+            pass
     _prune_arhiva(now, prot)
     # garda de spatiu: intai cele fara evenimente, cele mai vechi
-    keep_plain.sort()
-    keep_ev.sort()
+    keep_plain, keep_ev = collections.deque(sorted(keep_plain)), collections.deque(sorted(keep_ev))
     fortat = 0     # cate segmente am sters DESI erau mai tinere decat retentia promisa
     try:
         min_free = settings.get("retention_min_free_gb") * 2**30
         for bucket in (keep_plain, keep_ev):
             while bucket and shutil.disk_usage(REC_DIR).free < min_free:
                 try:
-                    ts, p = bucket.pop(0)
+                    ts, p = bucket.popleft()
                     # un segment cu evenimente scos de garda de spatiu merge in arhiva, nu la gunoi
                     if bucket is keep_ev and _arhiveaza(int(os.path.basename(os.path.dirname(p))[3:]),
                                                         ts, p, os.path.basename(p)):

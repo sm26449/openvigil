@@ -1106,10 +1106,15 @@ def appearances(text, days=30, visible=None, gap=APPEAR_GAP, labels=None,
     max(MIN_SCORE, REL_SCORE * top) — un prag absolut fix ar taia conceptele greu de
     vazut si ar inunda la cele usoare. Intoarce (aparitii, top_scor); aparitiile sunt
     cele mai noi primele: {inceput, sfarsit, camere, poze, coperta, scor}."""
-    hits = list(_hits(text, days, visible, labels, since, until, hours))
+    hits, top = [], 0.0
+    for h in _hits(text, days, visible, labels, since, until, hours):
+        # pragul final e cel putin cel de acum (maximul doar creste), deci ce e deja sub el nu mai
+        # poate intra: nu-l tinem in memorie (pe 90 de zile erau sute de mii de potriviri slabe)
+        top = max(top, h["score"])
+        if h.get("confirmed") or h["score"] >= max(MIN_SCORE, REL_SCORE * top):
+            hits.append(h)
     if not hits:
         return [], 0.0
-    top = max(h["score"] for h in hits)
     prag = max(MIN_SCORE, REL_SCORE * top)
     hits = [h for h in hits if h.get('confirmed') or h["score"] >= prag]
     for h in hits:

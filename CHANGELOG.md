@@ -3,7 +3,128 @@
 Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [2.3.0] — 2026-12-27
+
+### Adăugat
+- **Sănătatea hardware-ului gazdei.** OpenVigil citește acum din container erorile de memorie ECC,
+  memoria pe care nucleul a scos-o din uz și temperaturile (procesor, NVMe, placă video), iar un
+  timer pe gazdă scrie starea SMART a discurilor, inclusiv a celor din spatele unui controler RAID
+  (`scripts/gazda_smart.py`). Le arată în Centrul de sănătate (cardul „Hardware”) și le anunță
+  prin alerta nouă `nvr_gazda`: erori necorectabile imediat, erori corectate și memorie scoasă din
+  uz la creștere (cel mult o dată pe zi), temperaturi peste prag 15 minute, fiecare înrăutățire
+  SMART. O copie de siguranță reușită mai veche de 36 de ore deschide și ea o alertă. Un modul de
+  memorie defect strânsese miliarde de erori corectate înainte să-l observe cineva.
+- **Metrici pentru Prometheus.** `GET /metrics` dă istoricul pe care Centrul de sănătate nu-l are:
+  camere, tura de urmărire, cititoare, modele AI, memoria plăcii video, hardware-ul gazdei și copia
+  de siguranță. Oprit până se generează un jeton dedicat în Setări → Integrări (nu permite nimic
+  altceva). Panou Grafana gata făcut în `docs/grafana/openvigil.json`.
+- **Bancul de probă al urmăririi** (`scripts/banc.py`, `docs/banc.md`): clipuri reale tăiate din
+  înregistrări, cu ce ar trebui să iasă (obiecte, treceri, episoade), rulate izolat prin exact codul de
+  urmărire din producție; scor pe clipuri și comparație cu o rulare anterioară. Ecranul AI → „Banc de
+  probă”: clipul cu liniile și sensul „intră” desenate peste el, câmpurile pentru ce s-a întâmplat de
+  fapt, diferențele față de ultima rulare și butonul „Rulează bancul” (job).
+
+- **Verificare înainte de export:** dacă din interval lipsește ceva, un dialog arată golurile, protecția,
+  segmentele recomprimate și pe cele fără amprentă, și oferă doar bucățile continue; la fel la ZIP-ul
+  unui dosar. Manifestul și fișa probatorie spun din ce segment vine fiecare parte a clipului.
+- **Cadre pe secundă la urmărire, pe cameră** (fișa camerei): 2,5 (obișnuit), 5 sau 7,5, cu ritmul obținut
+  de fapt scris dedesubt. Peste 2,5, potrivirea se face și pe chenare lărgite, ca mașinile rapide să fie
+  numărate; celelalte camere încetinesc puțin. Pe bancul de probă: 72 din 87 de verificări exacte la
+  4 cadre reale pe secundă, față de 52 la ritmul obișnuit.
+- **Investigație pe interval comun:** la redarea mai multor camere, fiecare are banda ei de acoperire și
+  toate merg pe același ceas. O cameră fără material spune până când lipsește și revine singură; adresa
+  păstrează tot grupul. Din fișă, căutare sau hartă, „Înapoi” redeschide exact locul de unde ai plecat.
+- **Raportul de tură:** „Cât ai lipsit” arată și golurile de înregistrare, camerele rămase fără analiză
+  AI, evenimentele recuperate târziu și ultima copie de siguranță; fiecare duce la redare, la jurnalul
+  filtrat sau la Setări. Îl vede și contul de vizualizare, doar pentru camerele lui.
+- **Incidentele minore vechi se pot închide singure** (Setări → „Cum se grupează alarmele”; oprit implicit).
+  Cele critice rămân mereu omului; ce s-a închis singur se poate redeschide și nu învață filtrul.
+- **„Plecat” automat, după telefoane** (oprit implicit): fiecare își înscrie telefonul din „Contul meu”, iar
+  când toate lipsesc din Wi-Fi 15 minute (reglabil) modul trece pe „Plecat” și revine la primul întors.
+  Un mod ales de om rămâne, iar programul săptămânal nu dezarmează o casă goală.
+- **Recunoașterea sunetelor, în probă** (oprită implicit): alarma unui detector de fum, după ritmul bipurilor, și
+  geamul spart, cu un model local. Cât ține proba doar notează, cu sunetul alături, iar tu spui ce a fost
+  adevărat. Spune și care camere anunță microfon, dar nu aud nimic.
+- **Modul demo arată o casă, nu bare de test.** Cele patru camere demo filmează o casă desenată în 3D, în care un
+  om vine acasă și trece o mașină; detecția chiar îi găsește. Camerele demo adăugate mai demult rămân cum erau.
+- **Panoul camerei.** Lângă imaginea unei camere vezi ce s-a întâmplat de la ultima ta vizită, cu poze și cu
+  trecerile apropiate strânse într-un singur rând, plus ce vede detecția acum și de ce ignoră ceva. Un clic
+  duce la moment în înregistrare. Pe telefon e o foaie de jos, cu numărul noutăților pe buton. Tot de acolo dai
+  verdictul „Adevărat” / „Fals” și vezi cum e setată camera.
+- **Set de probă pentru detecție.** În AI → Adnotare marchezi cadre luate la întâmplare din înregistrări, iar
+  `scripts/set_proba.py masoara` spune câte obiecte găsește modelul, câte îi scapă și câte inventează.
+- **Lucruri fixe luate drept om.** Ce apare mereu în același loc (un brad împodobit, un stâlp) e arătat ca atare în
+  panou; un „Fals” oprește anunțurile din chenarul acela, iar locul se poate scoate oricând.
+- **Foc și fum în imagine, în probă** (oprit implicit): un detector propriu se uită la camerele urmărite la câteva
+  secunde și notează, cu poză, ce vede de mai multe ori în același loc; dacă descrierile AI sunt pornite, modelul
+  lor dă a doua părere. „Fals” ridică pragul în acel loc. Modelul se antrenează local, din imagini publice
+  (`scripts/foc_antreneaza.py`).
+- **Home Assistant prin MQTT** (oprit implicit): camerele apar singure acolo (om, vehicul, animal, conexiune),
+  împreună cu modul acasă / plecat / noapte și numărul incidentelor netratate. Schimbarea modului prin MQTT
+  se poate opri, iar o comandă veche reținută pe broker nu mai schimbă modul la reconectare.
+- **Link de clip care expiră**: din redare sau din fișa unui eveniment, administratorul dă cuiva fără cont o
+  copie de cel mult 10 minute, pentru o oră, o zi sau 7 zile. Pagina nu arată nimic altceva, linkul se poate
+  retrage oricând, iar la expirare copia se șterge.
+- **Explicația alertei:** fișa evenimentului arată modul de atunci, gravitatea, regulile pornite sau
+  oprite (și de ce), verificarea AI, canalele încercate și dacă verdictul a ajuns în filtru sau
+  așteaptă aprobarea. Istoricul se ține 30 de zile.
+- **Notificări:** un Telegram căzut nu mai oprește emailul, iar jetonul botului nu mai apare în
+  jurnalul serverului la o eroare de trimitere.
+- **Simularea retenției:** Setări → Înregistrare arată, pe camere, ce ar rămâne, s-ar muta și s-ar
+  șterge cu valorile din formular. Salvarea întreabă doar când schimbarea ar șterge ceva în plus, la
+  fel și termenul propriu al unei camere sau trecerea ei pe „la mișcare”.
+- **Starea copiei de siguranță** spune acum și „nicio copie după termen” sau „directorul nu e
+  disponibil”, nu doar „veche” (alertă și metrica `backup_state`).
+- **Căderi:** alerta spune dacă verificarea AI a confirmat, nu a fost disponibilă sau e dezactivată.
+
+- **Placa video lucrează mai puțin degeaba.** Decupajele merg la model cu formă fixă: fiecare mărime nouă
+  costa ~1 s de pregătire (acum ~25 ms), adică aproape orice căutare pe imaginea mărită. Camerele 4:3 și
+  16:9 nu se mai completează unele după altele: tura de urmărire a 18 camere, 244 → 169 ms.
+
+### Corectat
+- **Calibrarea pe hartă** respingea („punctele nu dau o transformare validă”) orice cameră în al cărei cadru se vedea
+  orizontul la o înclinare mică. Acum punctele de pe sol se acceptă, iar cerul rămâne în afara planului.
+- **Ora din filigran era în avans** (exporturi MP4, fișa evenimentului, ZIP-ul dosarului), cu până la 17 secunde pe
+  camerele cu cadre complete rare. Acum clipul cu filigran începe exact la secunda cerută. Pentru probe,
+  exportă din nou clipurile vechi cu filigran.
+- **Înregistrări cu evenimente șterse înainte de termen** pe camerele „la mișcare”: curățarea compara
+  segmente vechi cu pozele din ultimele zile. Când evenimentele sau arhiva nu se pot citi, segmentele
+  se păstrează. Orele țin cont de trecerea la ora de vară.
+- **Dosare și probe:** intrarea din dosar și protecția materialului se scriu împreună sau deloc;
+  materialul protejat nu mai poate fi recodat, iar raportul arată amprenta originalului și a copiei
+  recodate. Dosarele cu material neprotejat sunt semnalate.
+- **Urmărirea** pierdea al doilea obiect din cadru (contorul de identități se reseta la fiecare cadru).
+- **Evenimente:** cele primite cât baza e oprită așteaptă pe disc și intră în jurnal o singură dată;
+  un duplicat nu mai pleacă a doua oară prin MQTT sau webhook; regulile judecă după ora și modul din
+  momentul producerii, iar sirena, releul și anunțul nu mai pornesc pentru evenimente vechi.
+- **Un job anulat** înainte de pornire nu mai rulează.
+- **Triaj:** severitatea recalculată intră în filtre, „Critice” arată toată coada, nu doar prima
+  pagină; butoanele de grup spun câte incidente ating, arată până la trei cadre și se pot anula.
+- **Redare:** la schimbarea camerei sau a zilei se golește tot ce ținea de cea veche; erorile apar ca
+  erori, cu „Reîncearcă”; ora ține cont de goluri și de viteza reală; segmentul care trece de miezul
+  nopții apare în ambele zile.
+- **Live:** punctul e neutru până la primul cadru, starea apare și ca text, iar filtrarea nu mai
+  repornește fluxurile. **Harta** fără plan se vede pe telefon și are „Creează primul plan”. Pe
+  telefon, Setări și AI au un selector cu toate secțiunile.
+- **Goluri ascunse la export:** un segment întrerupt era socotit întreg, deci filigranul putea arăta o
+  oră greșită după el. Acum se măsoară durata lui reală.
+- Codecul înregistrărilor se recitește după schimbarea lui din camera însăși.
+- **Mașina parcată** nu mai e anunțată la fiecare mișcare din jurul ei: căutarea pe decupajul mărit
+  întreabă acum registrul de parcări, inclusiv când mașina se vede doar pe jumătate sau fusese pierdută
+  din vedere la amurg. O mașină mică ce trece prin spatele ei se anunță în continuare.
+- **Plecări false din parcare:** o mașină tăiată de marginea cadrului, al cărei chenar își schimbă
+  înălțimea, era „plecată” și „parcată” din nou de zeci de ori pe zi. Acum pleacă doar când nu mai
+  acoperă locul.
+- **Numerele de înmatriculare** se caută pe decupajul mașinii, nu pe tot cadrul micșorat, și pe până la
+  patru cadre HD ale trecerii. Pe înregistrări reale, plăcuța e găsită la toate cele 42 de treceri
+  probate, față de 4 înainte; citirea ei depinde în continuare de claritatea imaginii.
+- **„Învață scena”** nu mai umple jurnalul cu ploaie, umbre, frunze și „nimic”: rămâne un exemplu pe loc
+  la trei ore, restul se numără și apare în fișa camerei.
+
+### Schimbat
+- Webhook-urile și acțiunile regulilor trec prin cozi mărginite, nu printr-un fir per livrare.
+- Memoria plăcii video din Centrul de sănătate se citește cu `nvidia-smi`, nu prin `torch`:
+  serviciul `web` nu mai ține deschis un context CUDA (~90 MiB de VRAM) doar ca s-o afișeze.
 
 ## [2.2.1] — 2026-11-30
 

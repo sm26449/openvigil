@@ -29,6 +29,7 @@ import requests
 
 import settings
 import logare
+import lucratori
 from i18n import t
 
 # Evenimentele pe care le putem trimite. Cheia e ce apare in payload si in setari;
@@ -37,6 +38,8 @@ EVENIMENTE = {
     "detectie": "Obiect detectat de inteligența artificială (om, câine, pisică…)",
     "alarma_camera": "Alarmă raportată de cameră (mișcare, linie trecută, intrare în zonă)",
     "zgomot": "Prag de zgomot depășit",
+    "sunet": "Sunet recunoscut (geam spart, alarmă de fum)",
+    "foc": "Foc sau fum în imagine",
     "scena_candidat": "Ceva nou in scena unei camere (detectie pe schimbare), cu eticheta propusa",
     "scena_analiza": "Analiza adanca a unui candidat „ceva nou” (YOLO + vocabular + VLM), la cerere",
     "camera_offline": "O cameră nu mai răspunde",
@@ -65,6 +68,19 @@ INCERCARI = 3
 
 _jurnal = []          # ultimele livrari, pentru interfata
 _lock = threading.Lock()
+_cozi = {}            # adresa -> coada ei: o destinatie lenta nu le intarzie pe celelalte
+
+
+def _coada(url):
+    with _lock:
+        return _cozi.setdefault(url, lucratori.Coada("webhook", fire=2, maxim=200))
+
+
+def restante():
+    """Livrari care asteapta, pe toate adresele (pentru /metrics)."""
+    with _lock:
+        cozi = list(_cozi.values())
+    return sum(c.restante() for c in cozi)
 
 
 def _cam_info(cam_id):
@@ -117,6 +133,13 @@ def _trimite(url, secret, corp):
     return False
 
 
+def _livreaza(eid, url, secret, corp):
+    """Livrarea din coada, cu rezultatul in explicatia evenimentului (fara adresa: poate avea jeton)."""
+    import explicatie
+    ok = _trimite(url, secret, corp)
+    explicatie.noteaza(eid, "canal", "webhook", "plecat" if ok else "esuat")
+
+
 def emit(eveniment, cam_id=None, **date):
     """Trimite un eveniment catre toate adresele configurate. Nu blocheaza niciodata
     apelantul si NU ARUNCA niciodata: apelantii (detectie, Face ID, LPR...) infasoara
@@ -132,9 +155,12 @@ def emit(eveniment, cam_id=None, **date):
 
 
 def _emit(eveniment, cam_id, date):
+    # un singur id si o singura ora pentru toate destinatiile (jurnal, MQTT, webhook)
+    date.setdefault("_eid", uuid.uuid4().hex[:12])
     try:
         import rules
-        rules.on_event(eveniment, cam_id, date)
+        if rules.on_event(eveniment, cam_id, date) is False:
+            return                       # deja livrat (retry din spool): nu repetam nicaieri
     except Exception as e:
         logare.info(f"[hooks] reguli: {str(e)[:80]}")
     try:
@@ -153,15 +179,19 @@ def _emit(eveniment, cam_id, date):
     permise = cfg.get("webhook_events") or list(EVENIMENTE)
     if eveniment not in permise:
         return
-    corp = {"id": uuid.uuid4().hex[:16], "eveniment": eveniment,
-            "moment": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "sursa": "openvigil"}
+    produs = float(date.get("_origine") or time.time())
+    corp = {"id": date["_eid"], "eveniment": eveniment,
+            "moment": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(produs)), "sursa": "openvigil"}
     cam = _cam_info(cam_id)
     if cam:
         corp["camera"] = cam
-    corp.update(date)
+    corp.update({k: v for k, v in date.items() if k not in ("_eid", "_origine", "_mod")})
     secret = cfg.get("webhook_secret") or ""
+    vmd = eveniment == "alarma_camera" and date.get("tip") == "VMD"      # nu e in jurnal
     for u in urls:
-        threading.Thread(target=_trimite, args=(u, secret, corp), daemon=True).start()
+        if not (_coada(u).pune(_trimite, u, secret, corp) if vmd else
+                _coada(u).pune(lambda *a: _livreaza(corp["id"], *a), u, secret, corp)):
+            _note(u, False, t("coada adresei e plină: evenimentul nu a mai fost trimis"))
 
 
 def test(url=None):

@@ -35,15 +35,17 @@ CREATE TABLE IF NOT EXISTS probe (
     pana_la  BIGINT,
     sursa    TEXT    NOT NULL DEFAULT 'manual',
     creat_de TEXT,
-    creat    TEXT    NOT NULL
+    creat    TEXT    NOT NULL,
+    dosar_proba TEXT                -- intrarea din dosar (dosar_probe.id) care a cerut protectia
 );
 CREATE INDEX IF NOT EXISTS probe_cam_ts ON probe(cam, ts);
 CREATE INDEX IF NOT EXISTS probe_pana_la ON probe(pana_la);
 """
-COLS = ("id", "cam", "t", "t_end", "motiv", "nota", "pana_la", "sursa", "creat_de", "creat")
+COLS = ("id", "cam", "t", "t_end", "motiv", "nota", "pana_la", "sursa", "creat_de", "creat",
+        "dosar_proba")
 MAX_DURATA = 7 * 24 * 3600      # o proba acopera cel mult 7 zile (o protectie accidentala a arhivei intregi)
 
-MIGRARI = {}      # migrari viitoare: {2: "ALTER TABLE ..."}
+MIGRARI = {2: "ALTER TABLE probe ADD COLUMN IF NOT EXISTS dosar_proba TEXT"}
 _gata = False
 
 
@@ -67,26 +69,46 @@ def _dict(row):
     return d
 
 
-def create(cam, start, end, motiv="", nota="", pana_la=None, sursa="manual", who=None):
+def blocheaza(c):
+    """Lacatul (pana la sfarsitul tranzactiei `c`) care pune in ordine crearea unei protectii si
+    inlocuirea unui original (reencode.py): protectia aparuta in timpul recodarii e vazuta."""
+    c.execute("SELECT pg_advisory_xact_lock(%s)", (db._lock_key("probe-originale"),))
+
+
+def valideaza(start, end):
+    """((text, epoch) inceput, (text, epoch) sfarsit) ale unei probe; ValueError daca nu e valida."""
+    a, b = _norm_t(start), _norm_t(end)
+    if b[1] < a[1]:
+        raise ValueError(t("sfârșitul e înaintea începutului"))
+    if b[1] - a[1] > MAX_DURATA:
+        raise ValueError(t("o probă acoperă cel mult 7 zile"))
+    return a, b
+
+
+def create(cam, start, end, motiv="", nota="", pana_la=None, sursa="manual", who=None,
+           tx=None, dosar_proba=None):
     """O proba noua (interval pe o camera). `pana_la` = epoch dupa care protectia expira
-    (None = pe termen nedefinit). Intoarce proba creata."""
+    (None = pe termen nedefinit). Cu `tx` (o tranzactie deschisa de apelant) randul se scrie in
+    ea si se intoarce doar id-ul; altfel intoarce proba creata."""
     _init()
     cam = int(cam)
-    tx, ts = _norm_t(start)
-    t_end, ts_end = _norm_t(end)
-    if ts_end < ts:
-        raise ValueError(t("sfârșitul e înaintea începutului"))
-    if ts_end - ts > MAX_DURATA:
-        raise ValueError(t("o probă acoperă cel mult 7 zile"))
+    (t_start, ts), (t_end, ts_end) = valideaza(start, end)
     motiv = (motiv or "").strip()[:120]
     nota = (nota or "").strip()[:500]
     pl = int(pana_la) if pana_la else None
     pid = uuid.uuid4().hex[:12]
     creat = time.strftime("%Y-%m-%d %H:%M:%S")
-    with db.conn() as c:
+
+    def scrie(c):
+        blocheaza(c)
         c.execute("INSERT INTO probe (id, cam, ts, ts_end, t, t_end, motiv, nota, pana_la, "
-                  "sursa, creat_de, creat) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                  (pid, cam, ts, ts_end, tx, t_end, motiv, nota, pl, sursa, who, creat))
+                  "sursa, creat_de, creat, dosar_proba) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                  (pid, cam, ts, ts_end, t_start, t_end, motiv, nota, pl, sursa, who, creat, dosar_proba))
+    if tx is not None:
+        scrie(tx)
+        return pid
+    with db.tx() as c:
+        scrie(c)
     return get(pid)
 
 
@@ -169,6 +191,17 @@ def active_ranges(now=None):
     for cam, ts, ts_end in rows:
         out.setdefault(int(cam), []).append((int(ts), int(ts_end)))
     return out
+
+
+def acopera_complet(ranges, a, b):
+    """True daca [a, b] e protejat in INTREGIME de intervalele din `ranges` luate impreuna."""
+    for s, e in sorted(ranges or []):
+        if s > a:
+            return False
+        a = max(a, e)
+        if a >= b:
+            return True
+    return False
 
 
 def acopera(ranges, a, b):

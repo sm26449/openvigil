@@ -75,7 +75,7 @@ const SETTINGS = {
   notify_cooldown: 120, notify_labels: [], auto_siren_labels: [], reencode_enabled: false,
   retention_days: 14, events_keep_days: 30,
   backup_dir: '', backup_remote: '', backup_pastreaza: 14, backup_fete: false,
-  incident_gap_sec: 300,
+  incident_gap_sec: 300, incident_inchide_zile: 0,
   webhook_urls: [], webhook_secret: '', webhook_events: [], api_token: '',
   noise_alarm_enabled: false, noise_threshold_db: -25, noise_sustain_sec: 5, noise_spike_db: 18,
   auto_siren_sound: 'sirena', auto_siren_volume: 90, auto_siren_times: 3,
@@ -90,6 +90,7 @@ function apiDefaults() {
     '/api/me': { user: 'admin', role: 'admin', csrf: 'test-csrf', totp: false, versiune: 'test' },
     '/api/cameras': [CAM(1, 'Poartă', 'Curte'), CAM(2, 'Terasă', 'Curte')],
     '/api/events': { alarms: {}, detections: {} },
+    '/api/me/camera': { vazut: null, noi: 0, intamplari: [], acum: 1767300000 },
     '/api/pulse': {},
     '/api/settings': { ...SETTINGS },
     '/api/keyframes': { per_cam: {}, common: 2000 },
@@ -107,8 +108,10 @@ function apiDefaults() {
     // cei patru loaderi AWAITED din loadSettings care comuta incarcareOk daca arunca
     // (loadNoise / loadHooks / loadRetention / loadBackupNocturn) — forme complete, ca
     // happy-path-ul sa pastreze #s-save activ in mod determinist
-    '/api/noise': { reguli: { noise_alarm_enabled: false, incident_gap_sec: 300, noise_threshold_db: -25, noise_sustain_sec: 5, noise_spike_db: 18 }, camere: [] },
+    '/api/noise': { reguli: { noise_alarm_enabled: false, incident_gap_sec: 300, incident_inchide_zile: 3, noise_threshold_db: -25, noise_sustain_sec: 5, noise_spike_db: 18 }, camere: [] },
     '/api/noise/stats': { camere: [] },
+    '/api/sunete': { activ: false, proba: true, prag_geam: 0.07, camere: [], lista: [], stare: { intrebari: 0, esecuri: 0, ultima: null } },
+    '/api/foc': { activ: false, proba: true, vlm: true, prag: 0.5, instalat: true, camere: [], lista: [], stare: null },
     '/api/webhooks': { evenimente: {}, jurnal: [] },
     '/api/retention': { setari: { retention_days: 14, retention_event_days: 30, retention_snapshots_days: 30, retention_min_free_gb: 50, events_keep_days: 30, arhiva_dir: '', arhiva_zile: 0, arhiva_min_free_gb: 20 }, arhiva: { activ: false }, camere: [], total_gb: 0 },
     '/api/backup/stare': { setari: {}, stare: null, copii: [] },
@@ -119,6 +122,8 @@ function apiDefaults() {
     '/api/flux': { zi: '2026-01-01', cadre: [] },   // fluxLoad citeste d.cadre.length
     '/api/vreme': {},
     '/api/mod': { mod: 'acasa' },
+    '/api/me/telefon': { acasa: true, telefoane: [], activ: false },
+    '/api/prezenta': { ok: true, activ: false, minute: 15, retele: ['192.0.2.0/24'], telefoane: [], nimeni: false },
     '/api/stare': {},
     '/api/health': { ok: true },
     '/api/program': { reguli: [], orar: {} },
