@@ -1,185 +1,149 @@
-# Căutare semantică / Semantic search
+# Semantic search
 
-Marcarea și memoria exemplelor direct din interfață sunt descrise în [semantic-feedback.md](semantic-feedback.md).
+Labeling examples and their memory, directly from the interface, are described in
+[semantic-feedback.md](semantic-feedback.md).
 
-Întrebările funcționează din bara globală și din galeria de alarme, prin `/api/search`.
-Exemple: „când a trecut mașina de gunoi ieri între 8 și 10 la poartă?”,
-„când a apărut prima dată mașina albă?”, „câți oameni au trecut azi?”.
-Numele camerei trebuie să corespundă numelui configurat, iar camera trebuie să fie vizibilă
-contului. Un nume ambiguu sau diferit de filtrul selectat produce un mesaj explicit.
+Questions work from both the global search bar and the alarm gallery, through `/api/search`. Examples:
+"when did the garbage truck pass yesterday between 8 and 10 at Gate?", "when did the white car first
+appear?", "how many people passed today?". The camera name must match a configured name, and the camera
+must be visible to the account. A name that is ambiguous or differs from the selected filter is rejected
+with an explicit message.
 
-„Ieri”, „alaltăieri”, săptămânile și lunile calendaristice folosesc fusul orar al instalației.
-Se poate specifica o zi ISO (`2026-11-12`) și intervalul zilnic `între 8 și 10` sau
-`între 22 și 2`. Sfârșitul este exclusiv. Fără perioadă explicită se folosește filtrul de
-zile din interfață; răspunsul afișează limitele efective. Formele de bază funcționează și în engleză.
+"Yesterday", "the day before yesterday", calendar weeks and calendar months use the installation's time
+zone. You can give an ISO day (`2026-11-12`) and a daily hour range such as `between 8 and 10` or,
+overnight, `between 22 and 2`. The end is exclusive. Without an explicit period, the day filter in the
+interface is used; the response shows the effective limits. The basic forms work in both Romanian and
+English.
 
-Rezultatul este o observație în imaginile salvate și indexate. Nu este o analiză exhaustivă
-a înregistrării video. Acoperirea afișată numără snapshot-urile de detecție; decupajele scenei
-sunt o sursă suplimentară. Eticheta unui snapshot nu exclude alte obiecte din imagine:
-un camion cu un operator poate avea eticheta „person”. Filtrarea pe clasă se aplică
-decupajelor scenei. Grupările sunt per cameră, cu durată maximă de 30 minute, și nu
-reprezintă identificarea certă a aceluiași obiect. Potrivirile slabe sunt marcate și pot fi
-verificate prin poze și clip. Obiectele urmărite și episoadele din jurnal sunt raportate separat:
-sursele se pot suprapune, iar lipsa observațiilor nu dovedește absența unei treceri.
+The result is an observation in the saved and indexed images. It is not an exhaustive analysis of the
+video recording. The coverage shown counts the detection snapshots; it describes neither the entire
+recording nor all scene crops, which are an additional source. The label of a snapshot (a whole frame)
+does not exclude other objects in the image: a truck with an operator may be labeled "person". Class
+filtering applies to the scene's object crops. Groups are per camera, at most 30 minutes long, and do
+not establish that it is the same object. Weak matches are marked and can be checked through the
+snapshots and the clip. Tracked objects and the episodes in the event log are reported separately: the
+sources can overlap, and the lack of observations does not prove that nothing passed.
 
-Backendul implicit rămâne pe disc: NPY/JSON se citesc în continuare; o zi actualizată se scrie ca
-NPZ atomic. NPY/JSON vechi rămân pentru revenire, dar nu primesc intrările noi; după revenirea
-la o imagine veche trebuie refăcut indexul lipsă. Nu șterge fișierele NPZ la o revenire.
-Reconcilierea la cinci minute recuperează snapshot-uri și candidați ai scenei care au jurnal
-și fișiere disponibile. Erorile sunt raportate în starea backfill-ului.
+The default backend stays on disk: NPY/JSON files are still read; an updated day is written as an atomic
+NPZ. Old NPY/JSON files remain for going back, but do not receive the new entries. An old image does not
+see the new NPZ entries, so after going back to one the missing part of the index must be backfilled. Do
+not delete the NPZ files when going back. The reconciliation every five minutes recovers snapshots and
+scene candidates whose log entries and files are available. Errors are reported in the backfill state.
 
-## Stocare PostgreSQL și indexare persistentă
+## PostgreSQL storage and persistent indexing
 
-Implementarea permite migrarea în PostgreSQL cu pgvector. Instalarea codului nu schimbă
-automat backendul: `semantic_persistent` este implicit `false`, iar `semantic_control.backend`
-este inițial `files`. Starea efectivă se verifică prin `semantic_migrate.py status` și
-`/semantic/status`; existența tabelelor sau a acestui document nu dovedește activarea.
+The implementation allows migration to PostgreSQL with pgvector. It is opt-in. Installing the code does
+not switch the backend automatically: `semantic_persistent` is `false` by default, and
+`semantic_control.backend` is initially `files`. Check the actual state with
+`semantic_migrate.py status` and `/semantic/status`; the existence of the tables or of this document
+does not prove that it is active.
 
-Cu persistența activată, `semantic_vectors` păstrează vectorii normalizați de 768 dimensiuni,
-metadatele, camera, timpul, sursa și identitatea modelului. Cheia este
-`(model, source, cam, day, fn)`. Imaginile și clipurile rămân pe disc.
-Colecția istorică folosește identitatea declarată
-`legacy/google/siglip-base-patch16-256-multilingual`; revizia istorică nu este cunoscută.
-Revizia observată la încărcarea modelului este verificată pentru inferențele ulterioare.
-Schimbarea modelului cere o strategie explicită de reindexare.
+With persistence on, `semantic_vectors` keeps the normalized 768-dimension vectors, the metadata, the
+camera, the time, the source and the identity of the model. The key is `(model, source, cam, day, fn)`.
+Images and clips stay on disk. The historical collection uses the declared identity
+`legacy/google/siglip-base-patch16-256-multilingual`; the historical revision is not known. The revision
+observed when the model loads is checked for later inferences. Changing the model needs an explicit
+reindexing strategy.
 
-`semantic_tasks` înlocuiește coada exclusiv în memorie. Web poate înregistra lucrul în DB,
-iar serviciul AI revendică loturi de 16, cu lease de 300 secunde, reluare după expirare
-și verificarea generației înainte de confirmare. Un worker vechi nu poate confirma un job
-înlocuit. Amprenta fișierului este `mtime_ns:size`, nu un hash al conținutului.
-Erorile tranzitorii au retry cu întârziere, până la cinci încercări; imaginile invalide
-primesc eroare permanentă. Un fișier schimbat poate fi reprogramat. Cererea de backfill
-reia erorile recuperabile; cele permanente nu se repetă automat pentru același fișier.
+`semantic_tasks` replaces the memory-only queue. Web can record the work in the DB, and the AI service
+claims batches of 16, with a 300-second lease, resumption after expiry and a generation check before
+confirming. An old worker cannot confirm a job that was replaced. The file fingerprint is
+`mtime_ns:size`, not a hash of the content. Transient errors are retried with a delay, up to five
+attempts; invalid images get a permanent error. A changed file can be scheduled again. A backfill
+request resumes the recoverable errors; permanent ones are not repeated automatically for the same file.
 
-Ștergerea folosește tombstone pentru a împiedica reînvierea unei intrări printr-un import
-vechi. Feedbackul și redenumirile invalidează joburile anterioare. Reconcilierea periodică
-recuperează sursele omise și elimină referințele la surse dispărute: la 5 minute doar azi și ieri,
-completă la pornirea serviciului care găzduiește indexul (`ai`) și o dată la 6 ore. Ora ultimei
-reconcilieri completă / recentă e în `GET :8077/health` (`semantic_reconciliere`). **Limită:** fără
-`ai_service`, cu indexul găzduit în `web`, reconcilierea periodică rulează doar cât lucrătorul
-persistent e pornit; o poză ștearsă individual poate rămâne în index până la următoarea
-reconciliere completă. Retenția curăță și vectorii, joburile și checkpointurile zilelor expirate.
+Deletion uses a tombstone, to prevent an old import from reviving an entry. Feedback and renames
+invalidate earlier jobs. The periodic reconciliation recovers missed sources and removes references to
+sources that disappeared: every 5 minutes for today and yesterday only, in full when the service that
+hosts the index (`ai`) starts and once every 6 hours. The time of the last full / recent reconciliation
+is in `GET :8077/health` (`semantic_reconciliere`). **Limit:** without `ai_service`, with the index hosted
+in `web`, the periodic reconciliation runs only while the persistent worker is on; a snapshot deleted
+individually may stay in the index until the next full reconciliation. Retention also cleans the
+vectors, jobs and checkpoints of the expired days.
 
-Căutarea PostgreSQL folosește scor exact de produs scalar pentru vectori normalizați.
-Filtrele de cameră, perioadă, ore și clase eligibile se aplică înainte de limită.
-Nu există încă un index ANN/HNSW activ; o optimizare aproximativă cere măsurarea pierderii
-de rezultate. Alegerea PostgreSQL rezolvă persistența și administrarea; precizia vizuală
-depinde în continuare de model și de imaginile salvate.
+PostgreSQL search uses an exact dot-product score for normalized vectors. The filters for camera,
+period, hours and eligible classes are applied before the limit (top-k). There is no active ANN/HNSW
+index yet; an approximate optimization requires measuring the loss of results. Choosing PostgreSQL
+solves persistence and administration; visual precision still depends on the model and on the saved
+images.
 
-### Migrare și verificare
+### Migration and verification
 
-Comenzile se execută din rădăcina aplicației, cu Python și configurarea serviciului AI.
-Salvează rapoartele într-un director privat, persistent, din afara repository-ului public.
-Nu folosi baza de producție pentru pytest.
+Run the commands from the application root, with the Python and the configuration of the AI service. Save
+the reports in a private, persistent directory outside the public repository. Do not use the production
+database for pytest.
 
 ```bash
 venv/bin/python scripts/semantic_migrate.py status
 venv/bin/python scripts/semantic_migrate.py prepare
-venv/bin/python scripts/semantic_migrate.py import --output /cale/privata/import.json
-venv/bin/python scripts/semantic_migrate.py verify --output /cale/privata/verify.json
-venv/bin/python scripts/semantic_migrate.py activate --output /cale/privata/activate.json
+venv/bin/python scripts/semantic_migrate.py import --output /private/path/import.json
+venv/bin/python scripts/semantic_migrate.py verify --output /private/path/verify.json
+venv/bin/python scripts/semantic_migrate.py activate --output /private/path/activate.json
 venv/bin/python scripts/semantic_migrate.py status
 ```
 
-`prepare` activează coada persistentă, păstrând căutarea din fișiere. În această etapă,
-scrierile noi sunt păstrate și în cache-ul NPZ. `import` reutilizează vectorii existenți,
-fără inferență GPU, și salvează checkpointuri pe zile; poate fi reluat dacă backendul
-este încă `files`. Sursele lipsă, goale și feedbackul neutru sunt excluse.
+`prepare` turns on the persistent queue, keeping search from the files. At this stage, new writes are
+also kept in the NPZ cache. `import` reuses the existing vectors, without GPU inference, and saves
+per-day checkpoints; it can be resumed while the backend is still `files`. Missing sources, empty ones
+and neutral feedback are excluded.
 
-`verify` compară integral vectorii și metadatele eligibile, inclusiv amprentele surselor.
-`activate` repetă verificarea sub blocare exclusivă a mutațiilor indexului și comută numai
-dacă toate zilele coincid. Capturile pot continua să intre în coadă. După activare,
-PostgreSQL este sursa principală și oglindirea NPZ se oprește; vechiul cache devine istoric.
-O verificare între acel cache și baza activă nu mai este o verificare a stării curente.
+`verify` compares all eligible vectors and metadata in full, including the source fingerprints.
+`activate` repeats the verification under an exclusive lock on index changes and switches only if all
+days match. Captures can keep entering the queue. After activation, PostgreSQL is the main source and NPZ
+mirroring stops; the old cache becomes history. A comparison between that cache and the active database
+is no longer a check of the current state.
 
-### Export, revenire și backup
+### Export, going back and backup
 
 ```bash
-venv/bin/python scripts/semantic_migrate.py export --target /cale/privata/export-npz
-venv/bin/python scripts/semantic_migrate.py rollback --output /cale/privata/rollback.json
+venv/bin/python scripts/semantic_migrate.py export --target /private/path/export-npz
+venv/bin/python scripts/semantic_migrate.py rollback --output /private/path/rollback.json
 ```
 
-`export` scrie NPZ și citește fiecare zi înapoi pentru comparație exactă, fără schimbarea
-backendului și fără GPU. `rollback` face același export în directorul activ al indexului,
-golește zilele fără corespondent în DB, apoi comută la `files` cu oglindire. Coada rămâne
-persistentă. Revenirea backendului nu înseamnă instalarea unei imagini vechi: aceasta poate
-să nu înțeleagă NPZ sau joburile persistente. Planifică separat revenirea codului.
+`export` writes NPZ and reads each day back for an exact comparison, without changing the backend and
+without the GPU. `rollback` does the same export into the active index directory, empties the days that
+have no counterpart in the DB, then switches to `files` with mirroring. The queue stays persistent. Going
+back to the old backend does not mean installing an old image: that one may not understand NPZ or the
+persistent jobs. Plan the code rollback separately.
 
-Backupul aplicației include vectorii prin COPY binar (`pg/semantic_vectors.bin` și lista
-coloanelor), iar celelalte tabele prin CSV, în același snapshot PostgreSQL. Restaurarea
-validează antetele și coloanele, apoi golește și încarcă tabelele într-o singură tranzacție,
-în ordinea relațiilor dintre ele. Un eșec anulează modificările DB. Joburile restaurate
-în starea `running` redevin `pending`, cu generație nouă. Fișierele JPG și configurarea
-trebuie recuperate împreună cu baza conform procedurii generale de backup.
-Transportul COPY binar folosește un fișier temporar și nu dezvoltă vectorii în CSV.
-Construirea și criptarea arhivei complete păstrează însă mecanismul existent în memorie;
-consumul RAM al unui backup mare și spațiul temporar trebuie măsurate pe instalație.
-Criptarea arhivei în flux rămâne o optimizare separată.
+The application backup includes the vectors through binary COPY (`pg/semantic_vectors.bin` and the list
+of columns) and the other tables as CSV, in the same PostgreSQL snapshot. The restore validates the
+headers and the columns, then empties and loads the tables in a single transaction, in the order of the
+relations between them. A failure undoes the DB changes. Restored jobs in the `running` state become
+`pending` again, with a new generation. The JPG files and the configuration must be recovered together
+with the database, following the general backup procedure. The binary COPY transport uses a temporary file
+and does not expand the vectors into CSV. Since 2.2.1 the full archive is also built and
+encrypted as a stream, in chunks, so a large backup no longer has to fit in memory.
 
-### Verificări și funcții încă separate
+### Checks and features still separate
 
-`tests/test_semantic_store.py` verifică lease-uri expirate, generații, retry, fișiere
-invalide, feedback, filtre înainte de top-k, import reluabil, refuzul activării incomplete,
-export/revenire fără GPU și restaurarea binară atomică. Aceste teste folosesc baza izolată.
-Activarea reală cere și raportul importului integral, starea serviciilor și verificări HTTP.
+`tests/test_semantic_store.py` checks expired leases, generations, retry, invalid files, feedback, filters
+before top-k, resumable import, refusal of an incomplete activation, export/rollback without the GPU and
+the atomic binary restore. These tests use the isolated database. A real activation also needs the report
+of the full import, the state of the services and HTTP checks.
 
-Evaluarea vizuală etichetată, eșantionarea pe track-uri, verificarea VLM selectivă și
-alertele semantice salvate sunt etape distincte. Migrarea stocării nu le implementează.
+Labeled visual evaluation, sampling by track, selective VLM verification and saved semantic alerts are
+distinct stages. Migrating the storage does not implement them, and each needs a separate evaluation
+before it is turned on.
 
-`scripts/semantic_compare.py` compară NumPy și pgvector pe un director de shard-uri copiate,
-numai într-o bază de test marcată `OPENVIGIL_TEST_DB=1`. Cere `--source`, `--model-id` și
-`--output`. Pentru indexuri istorice fără revizie de model, folosește o identitate declarată
-cu prefix `legacy/`; forma vectorului singură nu dovedește proveniența. Prototipul nu este
-backendul activ. Compară stocarea, scorurile și filtrele, nu precizia recunoașterii vizuale.
+`scripts/semantic_compare.py` compares NumPy and pgvector on a directory of copied shards (a frozen copy
+of the index), only in a test database marked `OPENVIGIL_TEST_DB=1`. It requires `--source`,
+`--model-id` and `--output`. For historical indexes without a model revision, use a declared identity with
+the `legacy/` prefix; the shape of the vector alone does not prove its origin. The prototype is not the
+active backend, and the script does not switch the live one. It compares storage, scores and filters,
+without GPU inference, not the precision of visual recognition.
 
-Pentru evaluarea vizuală, `tests/fixtures/semantic-evaluation.json` conține 12 întrebări
-de pornire. `scripts/semantic_evaluate.py --manifest ... --output ...` exportă candidații
-folosind modelul din serviciul AI local. Etichetează identificatorii din export în
-`positive_assets` și `negative_assets`, apoi setează `reviewed=true`. Fără aceste etichete,
-raportul păstrează precizia necunoscută; scorurile modelului nu sunt folosite ca adevăr.
-`known_positive_recall_at_k` acoperă doar exemplele pozitive declarate, nu întregul corpus.
+For visual evaluation, `tests/fixtures/semantic-evaluation.json` contains 12 starter questions.
+`scripts/semantic_evaluate.py --manifest ... --output ...` exports the candidates using the model in the
+local AI service. Label the identifiers from the export in `positive_assets` and `negative_assets`, then
+set `reviewed=true`. Without these labels, the report keeps precision as unknown; the model's scores are
+not used as truth. `known_positive_recall_at_k` covers only the declared positive examples, not the whole
+corpus.
 
-Galeria privată de evaluare poate păstra separat Corect / Greșit / Neclar și observațiile
-pentru fiecare rezultat. Marcajele se salvează în browser; exportul JSON este copia de păstrat
-și poate fi importat înapoi în același lot. Scorurile pot fi ascunse până la verdict.
-Cazurile neclare nu devin rezultate negative și nu sunt eliminate din numitor pentru a
-afișa o precizie artificială: precizia strictă a lotului rămâne necunoscută până la
-verificarea tuturor rezultatelor. Etichetele automate de test nu sunt etichete umane.
-Rezultatele top-k pot măsura calitatea selecției; pentru treceri omise sunt necesare
-intervale verificate independent, iar pentru reglaje se păstrează un lot separat de validare.
-
----
-
-Questions work in both global search and the alarm gallery through `/api/search`.
-Examples: “when did the garbage truck pass yesterday between 8 and 10 at Gate?”,
-“when did the white car first appear?”, “how many people passed today?”. Camera names
-must match a configured, visible camera; ambiguous or conflicting selections are rejected.
-
-Yesterday, the day before yesterday, calendar weeks and months follow the installation's
-time zone. ISO dates and daily hour ranges are supported, including overnight ranges.
-The upper boundary is exclusive. The effective period is displayed in the response.
-
-Whole-frame labels do not exclude other objects in the image; class filtering applies to
-object crops. Search covers saved, indexed images. Snapshot coverage does not describe the entire video
-recording or all scene crops. Groups stay within one camera and at most 30 minutes; they
-do not establish object identity. Weak matches are marked, with images and clip access for
-review. Tracked objects and detection episodes are reported separately because they can
-overlap. No observations is not proof that nothing passed.
-
-The default index stays on disk. Updated days use atomic NPZ files, while legacy NPY/JSON
-files remain readable and available for rollback. An old image will not see new NPZ
-entries and must backfill missing snapshots. Keep NPZ files when rolling back.
-
-PostgreSQL storage and durable indexing are opt-in. The migration command above enables
-durable jobs first, imports existing vectors without GPU inference, verifies every vector
-and metadata record, then switches storage only after a successful locked verification.
-Read `status` to determine the active backend. PostgreSQL search currently uses exact
-similarity, with filters before top-k. Images remain on disk. Export and rollback rebuild
-and verify NPZ files without GPU; application backups include binary vector data and
-restore database tables atomically. Historical model revision remains unknown.
-
-The pgvector comparison script requires an explicitly marked test database, a frozen
-copy of the index and a declared model identity. It compares storage and retrieval
-equivalence without GPU inference and does not switch the live backend. Visual precision,
-track-based sampling, selective VLM verification and saved semantic alerts require
-separate evaluation before activation.
+The private evaluation gallery can keep Correct / Wrong / Uncertain and the notes separately for each
+result. The marks are saved in the browser; the JSON export is the copy to keep and can be imported back
+into the same batch. The scores can be hidden until the verdict. Uncertain cases do not become negative
+results and are not removed from the denominator to show an artificial precision: the strict precision of
+the batch stays unknown until all results are checked. Automatic test labels are not human labels. Top-k
+results can measure the quality of the selection; missed crossings need independently checked intervals,
+and tuning needs a separate validation batch.

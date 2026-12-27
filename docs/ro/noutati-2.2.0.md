@@ -189,7 +189,7 @@ confirmare), OpenVigil îi poate trimite alertele de sistem: cameră sau NVR că
 plin, înregistrare oprită sau reluată, copie de siguranță eșuată, rezumatul zilei. Completezi
 **Adresa serviciului** și **Cheia API**, apoi **Testează serviciul de alerte**. Dacă serviciul nu
 răspunde, alertele pleacă pe botul Telegram propriu, ca înainte. Contractul complet:
-[docs/alerte.md](../alerte.md).
+[docs/alerts.md](../alerts.md).
 
 **Fără nicio configurare**, două lucruri s-au schimbat pentru toată lumea:
 
@@ -260,7 +260,7 @@ merge și din bara de sus.
   exemplele și rulările de antrenare (`DATASET_DIR`, `FINETUNE_DIR`), „Învață scena” (`SCENA_DIR`),
   indexul căutării vizuale (`SEMANTIC_DIR`), fețele (`FACES_DIR`) și baza PostgreSQL (`PG_DIR`) pot
   sta fiecare pe alt disc, setate în `.env`. Nesetate, totul rămâne în `DATA_DIR`. Ce se potrivește
-  pe discul mare și ce pe cel rapid: `.env.example` și [docs/operare.md](../operare.md).
+  pe discul mare și ce pe cel rapid: `.env.example` și [docs/operations.md](../operations.md).
 
 ## Actualizarea de la 2.1.x
 

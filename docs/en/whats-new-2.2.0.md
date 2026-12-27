@@ -190,7 +190,7 @@ acknowledgement), OpenVigil can send it the system alerts: camera or NVR down an
 full, recording stopped or resumed, failed backup, the daily summary. Fill in **Service
 address** and **API key**, then **Test the alert service**. If the service does not answer,
 alerts go out on the built-in Telegram bot, as before. The full contract:
-[docs/alerte.md](../alerte.md).
+[docs/alerts.md](../alerts.md).
 
 **With no setup at all**, two things changed for everyone:
 
@@ -262,7 +262,7 @@ works from the top bar.
   visual search index (`SEMANTIC_DIR`), faces (`FACES_DIR`) and the PostgreSQL database
   (`PG_DIR`) can each live on another disk, set in `.env`. Unset, everything stays in `DATA_DIR`.
   What fits on the big disk and what on the fast one: `.env.example` and
-  [docs/operare.md](../operare.md).
+  [docs/operations.md](../operations.md).
 
 ## Upgrading from 2.1.x
 

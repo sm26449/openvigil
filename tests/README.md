@@ -1,47 +1,49 @@
-# Teste de interfață
+# Interface tests
 
-Două suite Playwright, cu scopuri diferite.
+Two main Playwright suites, with different purposes. CI also runs `ui-semantic.js`, the isolated suite
+of the semantic search screens.
 
-## 1. Regresie izolată — `ui-regresie.js` (rulează în CI)
+## 1. Isolated regression — `ui-regresie.js` (runs in CI)
 
-Pornește un server static pentru `app/static` și interceptează tot `/api/*` cu date
-sintetice (`ui-fixtures.js`). **Fără instanță live, bază de date, GPU sau camere** — merge pe
-orice runner cu Chromium. Testează modulele JS reale (nu o machetă): pagina e `index.html`
-brut, iar cheia fiecărui text e textul românesc însuși (`app/i18n.py`), deci sursa e RO validă.
+Starts a static server for `app/static` and intercepts all of `/api/*` with synthetic data
+(`ui-fixtures.js`). **No live instance, database, GPU or cameras** — it runs on any runner with
+Chromium. It tests the real JS modules (not a mock-up): the page is the raw `index.html`, and the
+key of each text is the Romanian text itself (`app/i18n.py`), so the source is valid Romanian.
+(The labels quoted below are the English ones.)
 
-Reproduce exact stările pe care al cincilea audit le-a semnalat ca periculoase și pe care
-corecturile din 2.0.16 le-au rezolvat — ca să rămână rezolvate la fiecare schimbare:
+It reproduces exactly the states that the fifth audit flagged as dangerous and that the fixes in
+2.0.16 resolved — so that they stay resolved with every change:
 
-| Scenariu | Ce verifică |
+| Scenario | What it checks |
 |---|---|
-| A1 | config AI nu confirmă „Salvat ✓" după HTTP 500 |
-| A2 | editarea unei reguli **oprite** nu o reactivează (`activ` rămâne `false`) |
-| S1 | o secțiune neîncărcată **blochează** salvarea globală (nu scrie default-uri peste config) |
-| S2 | `0 dBFS` se trimite ca `0`, nu înlocuit cu `-25` |
-| C2 | lipsa telemetriei = „se verifică", niciodată verde „în regula" |
-| L2 | Enter pe un control din dală **nu** deschide HD (doar dala însăși, cu focus) |
-| T1 | „Contul meu" e buton real, focusabil de la tastatură |
-| C4 | lista de camere la 390px nu depășește ecranul |
-| P0 | aplicația instalabilă: manifest, meta iOS, pictograme, blocul de instalare |
-| M0 | telefon, 390 px: fără depășire, uneltele redării pliate, sub-taburile din Setări |
-| HD, FL | HD pe telefon: glisare între camere, ieșire; un singur flux după „Calitate” |
-| OV | ferestrele pe tot ecranul: conținut derulabil, „Închide” la îndemână |
-| BF | selecțiile multiple devin bife |
-| GR | incidentele repetate devin un grup; butonul spune câte atinge și se poate anula |
-| TE | triajul la eroare: „indisponibil”, nu „Liniște”; alarma doar la critice noi |
-| RD | redarea: camera nouă golește contextul, eroarea nu e „Nicio probă”, viteza reală e spusă |
-| VX | exportul: direct când materialul e complet; cu goluri arată ce lipsește și dă bucățile continue |
-| SR | simularea retenției; salvarea întreabă doar când ar șterge ceva în plus |
-| IN | mai multe camere pe un ceas comun: benzi, goluri pe dală, așteptare, Înapoi la fișă |
-| CS | cadrele pe secundă la urmărire: cerute, obținute, salvare picată |
-| TU | raportul de tură din „Cât ai lipsit”: legături, părți necitite, contul de vizualizare |
-| EX | istoricul alertei în fișă: motive, canale, eroare; cerut doar la deschidere |
-| LV | Live nu reconstruiește grila la filtrare; harta fără plan; selectorul de subfile |
-| UG | rezumatul „Cât ai lipsit” și glisarea în triaj |
-| NV, W | legăturile pe roluri, Înapoi, „Următorul” din fișă; criticul din afara paginii |
-| PR, BC | raportul de precizie; bancul de probă |
-| AX | axe-core (WCAG 2.1 AA) pe ecranele principale: desktop, telefon, culcat |
-| PI | aplicația instalată pe telefon (`display-mode: standalone` + marginile sigure ale unui iPhone emulate prin CDP), în picioare și culcat: niciun control sub notch, bara de stare sau bara „home”, pe ecrane, foaia „Mai mult”, HD și un modal pe tot ecranul |
+| A1 | the AI configuration does not confirm "Saved ✓" after an HTTP 500 |
+| A2 | editing a rule that is **off** does not turn it back on (`activ` stays `false`) |
+| S1 | a section that did not load **blocks** the global save (it does not write defaults over the configuration) |
+| S2 | `0 dBFS` is sent as `0`, not replaced with `-25` |
+| C2 | missing telemetry = "checking", never a green "all good" |
+| L2 | Enter on a control inside a tile does **not** open HD (only the tile itself does, when focused) |
+| T1 | "My account" is a real button, focusable from the keyboard |
+| C4 | the camera list at 390px does not overflow the screen |
+| P0 | the installable app: manifest, iOS meta tags, icons, the install block |
+| M0 | phone, 390 px: no overflow, the playback tools collapsed, the sub-tabs in Settings |
+| HD, FL | HD on the phone: swiping between cameras, leaving; a single stream after "Quality" |
+| OV | full-screen windows: scrollable content, "Close" within reach |
+| BF | multiple selections become checkboxes |
+| GR | repeated incidents become a group; the button says how many it affects and can be undone |
+| TE | triage on error: "unavailable", not "All quiet"; the alarm only for new critical incidents |
+| RD | playback: a new camera clears the context, an error is not "No evidence yet", the real speed is stated |
+| VX | export: direct when the footage is complete; with gaps it shows what is missing and offers the continuous parts |
+| SR | the retention simulation; saving asks only when it would delete something extra |
+| IN | several cameras on a common clock: bands, gaps on the tile, waiting, "Back to the event card" |
+| CS | the frames per second for tracking: requested, achieved, failed save |
+| TU | the shift report in "While you were away": links, unread parts, the viewer account |
+| EX | the alert history in the event card: reasons, channels, error; requested only when opened |
+| LV | Live does not rebuild the grid when filtering; the map without a plan; the sub-tab selector |
+| UG | the "While you were away" summary and swiping in triage |
+| NV, W | links by role, Back, "Next" in the event card; the critical incident outside the page |
+| PR, BC | the precision report; the test bench |
+| AX | axe-core (WCAG 2.1 AA) on the main screens: desktop, phone, landscape |
+| PI | the app installed on a phone (`display-mode: standalone` + the safe areas of an iPhone emulated over CDP), portrait and landscape: no control under the notch, the status bar or the home bar, on the screens, the "More" sheet, HD and a full-screen modal |
 
 ```bash
 cd tests
@@ -49,37 +51,37 @@ npm ci
 npx playwright install --with-deps chromium
 npm run test:ui      # === node ui-regresie.js
 ```
-Gazda e Node 18, dar Playwright cere Node ≥20 — rulează în container:
+Playwright needs Node ≥20. On a host with an older version, run it in a container:
 ```bash
 docker run --rm -v "$PWD/..":/app -w /app/tests \
   -v ov-pw-cache:/ms-pw -e PLAYWRIGHT_BROWSERS_PATH=/ms-pw \
   node:24-slim bash -c \
   'npx --yes playwright@1.65.0 install --with-deps chromium && node ui-regresie.js'
 ```
-Iese cu cod ≠0 dacă vreun scenariu pică. Scenariile noi se adaugă în `ui-regresie.js`;
-formele de răspuns `/api/*` stau în `ui-fixtures.js` (`apiDefaults`), suprascrise per test.
+It exits with a code ≠0 if any scenario fails. New scenarios are added in `ui-regresie.js`; the
+shapes of the `/api/*` responses live in `ui-fixtures.js` (`apiDefaults`), overridden per test.
 
-## 2. Verificare pe instanță reală — `ui-test.js` (manual)
+## 2. Check on a real instance — `ui-test.js` (manual)
 
-Parcurge o **instalare live** într-un browser real: navigarea între taburi, Setări, bara de
-salvare, lista de camere, filtrele, timeline-ul, accesibilitatea de la tastatură, aspectul pe
-telefon. Testează și autentificarea: login obligatoriu, apoi un cont *viewer* de test
-(restrâns la 2 camere) — că UI-ul ascunde ce trebuie și că serverul refuză cu 403 orice
-modificare. Contul de test se șterge singur la final.
+Walks through a **live installation** in a real browser: navigation between tabs, Settings, the save
+bar, the camera list, the filters, the timeline, keyboard accessibility, the layout on a phone. It
+also tests authentication: mandatory login, then a test *viewer* account (restricted to 2 cameras) —
+that the UI hides what it should and that the server refuses any change with a 403. The test account
+is deleted automatically at the end.
 
 ```bash
 cd tests && npm install
-NVR_BASE=http://127.0.0.1:8079 NVR_TEST_USER=admin NVR_TEST_PASS=parola-ta npm run test:ui-live
+NVR_BASE=http://127.0.0.1:8079 NVR_TEST_USER=admin NVR_TEST_PASS=your-password npm run test:ui-live
 ```
 
-## Testele de backend
+## The backend tests
 ```bash
 python -m pytest tests/ -q
 ```
 
-## Ce au prins până acum
-- secțiunea Setări rămânea vizibilă sub celelalte pagini (`#set` cu `display:grid`,
-  selector de id, învingea `.hidden` care e clasă)
-- antetul și barele de filtre ieșeau 170px în afara ecranului pe telefon
-- aceeași capcană de specificitate se repeta în regulă pentru ecrane înguste
-- (izolat) confirmări false de salvare după 500 și verde fals fără telemetrie — vezi tabelul
+## What they have caught so far
+- the Settings section stayed visible underneath the other pages (`#set` with `display:grid`, an id
+  selector, beat `.hidden`, which is a class)
+- the header and the filter bars stuck out 170px beyond the screen on a phone
+- the same specificity trap was repeated in the rule for narrow screens
+- (isolated) false save confirmations after a 500 and a false green without telemetry — see the table

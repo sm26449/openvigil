@@ -1,242 +1,237 @@
-# nvr-ai — serviciul de inferență
+# nvr-ai — the inference service
 
-> Stare: **MIGRAREA #9 COMPLETĂ (2026-09-02)** — contract (`docs/ai-contract.md`),
-> Face ID/LPR/VLM (pas 1), bucla de detecție (pas 2) și SigLIP/semantic (pas 3)
-> rulează toate în nvr-ai; nvr-web nu mai ține niciun model pe GPU. Rămân doar
-> features (faza 6: marcare/overlay, metrici, hot-swap formal). Document viu.
+> Status: **MIGRATION #9 COMPLETE (2026-09-02)** — the contract (`docs/ai-contract.md`),
+> Face ID/LPR/VLM (step 1), the detection loop (step 2) and SigLIP/semantic (step 3)
+> all run in nvr-ai; nvr-web no longer keeps any model on the GPU. Only features remain
+> (phase 6: marking/overlay, metrics, formal hot-swap).
+>
+> This is the design document of that move. "Why" describes the situation **before** it, and the
+> phases are kept as they were planned. `nvr-ai` and `nvr-web` are today's `ai` and `web` services
+> in `docker-compose.yml`.
 
-## De ce
+## Why
 
-Azi toată inferența (YOLO, Face ID, LPR, SigLIP, Qwen VLM, tracking) trăiește în
-procesul `nvr-web`, pe un singur GPU de 16 GB. Două probleme:
+Before the move, all inference (YOLO, Face ID, LPR, SigLIP, Qwen VLM, tracking) lived in the `nvr-web` process,
+on a single 16 GB GPU. Two problems:
 
-1. **VRAM.** Fiecare lucrător ByteTrack ține o **instanță proprie** de model YOLO;
-   5 camere de stradă = 5 modele → GPU la 97%, erori cuDNN. De aceea tracking-ul a
-   fugit pe CPU. Un serviciu cu **un model partajat + stare per cameră** rezolvă asta.
-2. **Cuplaj.** Restart-ul web-ului (setări, model nou) reîncarcă toate modelele. Un
-   serviciu separat (ca `nvr-record`, `nvr-go2rtc`) decuplează inferența de UI.
+1. **VRAM.** Each ByteTrack worker keeps **its own instance** of the YOLO model; 5 street cameras =
+   5 models → GPU at 97%, cuDNN errors. That is why tracking moved to the CPU. A service with **one
+   shared model + per-camera state** solves this.
+2. **Coupling.** Restarting the web service (settings, new model) reloads all the models. A separate
+   service (like `nvr-record`, `nvr-go2rtc`) decouples inference from the UI.
 
-## Principii
+## Principles
 
-- **Un proces deține modelele o singură dată.** `nvr-ai` e frate cu `nvr-record`:
-  autonom, pornit de systemd, își trage singur cadrele.
-- **Un singur proprietar al output-plane-ului.** Motorul de reguli + jurnalul +
-  MQTT + webhook au stare in-memory (cooldown-uri, `_last_fire`, client MQTT) care
-  **nu poate exista în două procese** fără să dubleze sirene/notificări. Rămâne în
-  `nvr-web`. `nvr-ai` **produce** evenimente și le **trimite** la web; web le trece
-  prin `hooks.emit` ca azi.
-- **Fără IPC de cadre.** `nvr-ai` își trage singur RTSP/HD; peste proces circulă doar
-  evenimente mici (JSON) și stare (contoare) — nu imagini de 900 KB.
-- **Extensibil.** Un strat de analitică (zone, linii, viteză…) stă peste tracking și
-  se adaugă fără să atingă nucleul.
+- **One process holds the models, once.** `nvr-ai` is a sibling of `nvr-record`: autonomous, a
+  service of its own, it pulls its own frames.
+- **A single owner of the output plane.** The rules engine + the event log + MQTT + webhook have
+  in-memory state (cooldowns, `_last_fire`, the MQTT client) that **cannot exist in two processes**
+  without duplicating sirens/notifications. It stays in `nvr-web`. `nvr-ai` **produces** events and
+  **sends** them to web; web passes them through `hooks.emit` as today.
+- **No IPC for frames.** `nvr-ai` pulls RTSP/HD by itself; only small events (JSON) and state
+  (counters) cross the process boundary — not 900 KB images.
+- **Extensible.** An analytics layer (zones, lines, speed…) sits on top of tracking and is added
+  without touching the core.
 
-## Arhitectura
+## Architecture
 
 ```
-  camere (RTSP/HD)
-        │  (nvr-ai își trage singur cadrele)
+  cameras (RTSP/HD)
+        │  (nvr-ai pulls its own frames)
         ▼
 ┌─────────────────────────  nvr-ai  ─────────────────────────┐
-│  Registru de modele (o instanță fiecare, ordine bf16):     │
+│  Model registry (one instance each, bf16 order):           │
 │    YOLO · InsightFace · anti-spoof · fast-alpr · SigLIP ·  │
-│    Qwen-VL                                                  │
-│  Conductă:  motion-gate → detect (batch) → tracking        │
-│    (1 model + N stări ByteTrack) → analitică → sub-taskuri  │
-│    (face/LPR/VLM pe crop-uri) → evenimente                 │
-│  API local :8078  (control · stare · on-demand)            │
+│    Qwen-VL                                                 │
+│  Pipeline:  motion-gate → detect (batch) → tracking        │
+│    (1 model + N ByteTrack states) → analytics → sub-tasks  │
+│    (face/LPR/VLM on crops) → events                        │
+│  Local API :8077  (control · state · on-demand)            │
 └───────────────┬─────────────────────────┬──────────────────┘
-                │ evenimente (POST)        │ stare (GET), on-demand
+                │ events (POST)            │ state (GET), on-demand
                 ▼                          ▲
 ┌─────────────────────────  nvr-web  ────────────────────────┐
-│  Output-plane: hooks.emit → jurnal + reguli + MQTT + webhook│
-│  UI, config pe disc (rules/settings/cameras.json), snapshot│
-│  /api/internal/emit  ← evenimente de la nvr-ai             │
-│  /api/track, /api/system  → proxy la nvr-ai (stare)        │
+│  Output plane: hooks.emit → log + rules + MQTT + webhook   │
+│  UI, config on disk (rules/settings/cameras.json), snapshot│
+│  /api/internal/emit  ← events from nvr-ai                  │
+│  /api/track, /api/system  → proxy to nvr-ai (state)        │
 └────────────────────────────────────────────────────────────┘
 ```
 
-**Transport intern:** HTTP pe `127.0.0.1` cu un token partajat (`data/ai_token`).
-Rata de evenimente e mică (zeci/min) → HTTP e suficient; cadrele nu trec niciodată.
+**Internal transport:** HTTP on `127.0.0.1` with a shared token (`data/ai_token`). The event rate is
+low (tens/min) → HTTP is enough; frames never cross.
 
-**Config partajat pe disc:** `data/settings.json`, `data/cameras.json`,
-`data/detect.json`, `data/rules.json` — scrise de web (UI), citite de nvr-ai (urmărește
-mtime, ca `nvr-record`). Jurnalul de evenimente (PostgreSQL, tabelul `events`) are **un singur writer** (web).
+**Config shared on disk:** `data/settings.json`, `data/cameras.json`, `data/detect.json`,
+`data/rules.json` — written by web (UI), read by nvr-ai (it watches mtime, like `nvr-record`). The
+event log (PostgreSQL, the `events` table) has **a single writer** (web).
 
-## Fluxul de evenimente (decizia critică)
+## The event flow (the critical decision)
 
-`nvr-ai` **nu** cheamă `rules`/`mqtt` local. Produce un eveniment și-l trimite:
+`nvr-ai` does **not** call `rules`/`mqtt` locally. It produces an event and sends it:
 
 ```
 nvr-ai:  POST 127.0.0.1:8079/api/internal/emit  {tip, cam, ...date, token}
-nvr-web: hooks.emit(tip, cam, **date)  →  jurnal + reguli + MQTT + webhook
+nvr-web: hooks.emit(tip, cam, **date)  →  log + rules + MQTT + webhook
 ```
 
-Așa: un singur jurnal, un singur motor de reguli, o singură sirenă. Evenimentele de
-alarmă cameră (camctl), zgomot, online/offline rămân emise direct în web — nedublate.
+This way: one event log, one rules engine, one siren. Camera alarm events (camctl), noise and
+online/offline are still emitted directly in web — not duplicated.
 
-## Features viitoare (proiectăm loc de-acum)
+## Future features (we design room for them now)
 
-**Analitică din tracking** (strat separat, consumă track-uri):
-- Linii de numărare / tripwire direcțional (in/out) definite în UI
-- Zone/poligoane („intrare în curte") definite în UI
-- Zăbovire/loitering (obiect > N secunde), viteză vehicule, traiectorie
-- Re-ID între camere (greu; lăsăm interfața pregătită)
+**Analytics from tracking** (separate layer, consumes tracks):
+- Counting lines / directional tripwire (in/out) defined in the UI
+- Zones/polygons ("entry into the yard") defined in the UI
+- Loitering (object > N seconds), vehicle speed, trajectory
+- Re-ID between cameras (hard; we leave the interface ready)
 
-**Marcare/adnotare:** overlay cutii+etichete+track pe live și pe clipuri; atribute
-(culoare/tip — există), marcă vehicul (model specializat).
+**Marking/annotation:** boxes+labels+track overlay on live and on clips; attributes (colour/type —
+exists), vehicle make (specialised model).
 
-**Operare/scalare:** metrici per model (fps, latență, adâncime coadă), health;
-hot-swap de model; al doilea GPU / nod remote apelat prin același API; degradare
-grațioasă (GPU ocupat → scade fps, nu crapă).
+**Operation/scaling:** per-model metrics (fps, latency, queue depth), health; model hot-swap; a second
+GPU / remote node called through the same API; graceful degradation (GPU busy → lower fps, no crash).
 
-## Detector de obiect nou/dispărut (`ai_scene.py`) — implementat
+## New/missing object detector (`ai_scene.py`) — implemented
 
-Pe o cameră **statică**, un obiect lăsat sau luat schimbă o regiune mică și o ține
-schimbată mult timp — spre deosebire de o mașină/om care trec. `SceneWatcher`:
+On a **static** camera, an object left behind or taken away changes a small region and keeps it
+changed for a long time — unlike a car/person passing by. `SceneWatcher`:
 
-- ține o **mediană lentă** a scenei (mișcarea dispare din ea), o compară cu o referință;
-- raportează **regiunile mici care persistă** peste un prag, **ignorând** ce vede
-  tracker-ul ca obiect în mișcare (masca de boxuri) și schimbările **globale** de lumină
-  (nori, zi↔noapte); driftul lent de lumină e urmărit cu EMA doar în zonele stabile;
-- distinge **nou** vs **dispărut** după densitatea de muchii din regiune;
-- emite `obiect_nou` / `obiect_disparut` → feed de incidente (oră + clip), severitate
-  „atenție".
+- keeps a **slow median** of the scene (motion disappears from it) and compares it with a reference;
+- reports the **small regions that persist** beyond a threshold, **ignoring** what the tracker sees as
+  a moving object (the mask of boxes) and **global** light changes (clouds, day↔night); slow light
+  drift is followed with an EMA only in the stable areas;
+- tells **new** from **missing** by the edge density in the region;
+- emits `obiect_nou` (new object) / `obiect_disparut` (missing object) → the incident feed (time +
+  clip), severity "warning".
 
-Rulează în bucla batch nvr-ai (are deja cadrele + detecțiile), **opt-in per cameră** și
-doar pentru camere care sunt și urmărite (de acolo ia cadrele).
+It runs in the nvr-ai batch loop (which already has the frames + detections), **opt-in per camera** and
+only for cameras that are also tracked (it takes the frames from there).
 
-**Config (runtime, în `data/settings.json` — gitignored, specific instalării):**
-- `scene_cams`: lista de camere vegheate. Se setează din UI: Live → editorul de
-  linii/zone al camerei → checkbox **„obiect nou/lipsă"**.
-- `scene_persist_min`: minute de persistență până la raportare (implicit 30).
-- `scene_roi_top`: fracția de sus a cadrului ignorată (implicit 0.35). Pe camerele
-  de curte înclinate în jos, top-ul e cer/copaci/acoperișuri — sursa principală de
-  fals-pozitive (nori, soare, vânt). Zona utilă (solul) e jos.
+**Config (runtime, in `data/settings.json` — gitignored, specific to the installation):**
+- `scene_cams`: the list of watched cameras. Set from the UI: Live → the camera's line/zone editor →
+  the **"new/missing object"** checkbox.
+- `scene_persist_min`: minutes of persistence before reporting (default 30).
+- `scene_roi_top`: the top fraction of the frame that is ignored (default 0.35). On yard cameras
+  tilted downwards, the top is sky/trees/roofs — the main source of false positives (clouds, sun,
+  wind). The useful area (the ground) is at the bottom.
 
-**Severitate `info`** (nu `atentie`): la revizia din 2026-08-31, detectorul producea
-~330 evenimente/1.5 zile, majoritatea fals-pozitive de lumină la marginea de sus a
-cadrului, inundând panoul de incidente (ca vechiul VMD). Fix: ROI top + persistență
-30 min + severitate `info` → apar în jurnal + căutare, NU în triajul de incidente.
+**Severity `info`** (not `atentie`, warning): at the 2026-08-31 review, the detector was producing
+~330 events/1.5 days, most of them light false positives at the top edge of the frame, flooding the
+incident panel (like the old VMD). Fix: ROI top + 30 min persistence + severity `info` → they appear in
+the log + search, NOT in incident triage.
 
-**Activ acum:** camerele **7, 8, 9, 14** (curte + stradă). E setare de rulare, deci nu
-apare în git; supraviețuiește restartului (nvr-ai recitește `settings.json`).
+**Active now:** a few yard and street cameras. It is a runtime setting, so it does not appear in git;
+it survives a restart (nvr-ai re-reads `settings.json`).
 
-**Verificare:** `tests/test_scene.py` — apariție, dispariție, obiect în mișcare ignorat,
-lumină globală ignorată, prag, throttle (cadre sintetice + timp simulat).
+**Verification:** `tests/test_scene.py` — appearance, disappearance, moving object ignored, global
+light ignored, threshold, throttle (synthetic frames + simulated time).
 
-## A doua opinie pe 'person' (`verify.py`) — implementat
+## The second opinion on 'person' (`verify.py`) — implemented
 
-Modelul fine-tuned curte-v1 e bun ziua, dar la lumină slabă/amurg biasează spre
-`person` pe forme ambigue (câini, vehicule la distanță). `verify.py` cere o a doua
-părere de la **yolo11m stock** (80 clase COCO, robust, `data/yolo11m_stock.pt`):
-pentru fiecare cutie `person` sub 0.85 încredere, decupează regiunea și întreabă
-stock; dacă stock vede clar un vehicul/animal (≥0.45), corectează eticheta.
+The fine-tuned model curte-v1 is good by day, but in low light/at dusk it is biased towards `person`
+on ambiguous shapes (dogs, distant vehicles). `verify.py` asks **stock yolo11m** (80 COCO classes,
+robust, `data/yolo11m_stock.pt`) for a second opinion: for each `person` box below 0.85 confidence, it
+crops the region and asks stock; if stock clearly sees a vehicle/animal (≥0.45), it corrects the label.
 
-- Model stock **lazy** (GPU, ~516MB) — se încarcă doar când chiar apare un `person`
-  incert, deci fără cost de VRAM cât timp nu e nevoie.
-- Integrat în `clip_detect` (chenarele de pe clipuri) — rulează doar pe cadrele cu
-  `person`, on-demand. Nu atinge `person` foarte sigur și nu e pe bucla live de
-  tracking (hot path). Extensibil la confirmarea de intrus (`confirm_alarm`).
-- Chenarele de pe clipuri folosesc `detect.CONF` (0.50), la fel ca detecția de
-  incidente — nu 0.35 (care lăsa ghiceli slabe să apară).
+- The stock model is **lazy** (GPU, ~516MB) — it loads only when an uncertain `person` actually
+  appears, so it costs no VRAM while it is not needed.
+- Integrated in `clip_detect` (the boxes on clips) — it runs only on frames with `person`, on demand.
+  It does not touch a very confident `person` and is not on the live tracking loop (hot path). It can
+  be extended to intruder confirmation (`confirm_alarm`).
+- The boxes on clips use `detect.CONF` (0.50), the same as incident detection — not 0.35 (which let
+  weak guesses appear).
 
-## „Învață scena” → dataset → curte-vN (faza C, 2026-10-31)
+## "Learn the scene" → dataset → curte-vN (phase C, 2026-10-31)
 
-Verdictele omului pe candidații „ceva nou” (`data/scena/feedback.jsonl`, din fișa camerei sau
-de pe Telegram) sunt materia primă a antrenamentului următor:
+The human verdicts on the "something new" candidates (`data/scena/feedback.jsonl`, from the camera
+panel or from Telegram) are the raw material of the next training:
 
-- `scripts/feedback_dataset.py` (jobul **feedback** din `antrenare.py`, butonul „Adaugă
-  verdictele…” din Setări → Unelte → Model): fiecare decupaj HD cu verdict devine o imagine
-  `fb-<cam>-<poza>` în `data/finetune/images/{train,val}` (15% val, fix după hash).
-  ✓ / „e de fapt X” cu X ființă sau vehicul → pozitiv, cu chenarul pus de YOLO-World pentru
-  numele ales (altfel chenarul din mijloc, fără marginea de context); „ploaie / umbră /
-  frunze” → fundal fără chenare; „nu se vede clar” → nu intră. Numele românești trec în
-  engleză (`scena_clasa.engleza`); cele care nu sunt între cele 11 clase ale datasetului
-  devin clase noi doar cu ≥ `MIN_POZITIVE` exemple, cu id-uri stabile în
-  `data/finetune/clase.json`. Fișierele `fb-` se refac la fiecare rulare.
-- `scripts/antreneaza.py --baza m|l`: yolo11m (rețeta curte-v1) sau yolo11l; la final rulează
-  `scripts/evalueaza.py` pe val-ul fix, pe clase, și scrie `runs/<nume>/evaluare.json`
-  (global + per clasă P/R/mAP50). Un model cu alte clase decât datasetul e evaluat pe
-  clasele comune (etichetele de val se filtrează într-un `eval_tmp/`, cu hardlink-uri).
-- Containerul `ai` are `shm_size: 2gb`: dataloader-ele trec loturile prin `/dev/shm`, iar cei
-  64 MB impliciți ai Docker opresc evaluarea/antrenamentul la primul lot.
+- `scripts/feedback_dataset.py` (the **feedback** job in `antrenare.py`, the "Add the “Learn the
+  scene” verdicts to the dataset" button in Settings → Tools → Model): each HD crop with a verdict
+  becomes an image `fb-<cam>-<poza>` in `data/finetune/images/{train,val}` (15% val, fixed by hash).
+  ✓ / "it is actually X" with X a living being or vehicle → positive, with the box placed by
+  YOLO-World for the chosen name (otherwise the box in the middle, without the context margin);
+  "rain / shadow / leaves" → background without boxes; "Cannot tell" → not included. Romanian names
+  are converted to English (`scena_clasa.engleza`); those that are not among the dataset's 11 classes
+  become new classes only with ≥ `MIN_POZITIVE` examples, with stable ids in
+  `data/finetune/clase.json`. The `fb-` files are rebuilt at every run.
+- `scripts/antreneaza.py --baza m|l`: yolo11m (the curte-v1 recipe) or yolo11l; at the end it runs
+  `scripts/evalueaza.py` on the fixed val set, per class, and writes `runs/<nume>/evaluare.json`
+  (global + per-class P/R/mAP50). A model with classes other than the dataset's is evaluated on the
+  common classes (the val labels are filtered into an `eval_tmp/`, with hardlinks).
+- The `ai` container has `shm_size: 2gb`: the dataloaders pass batches through `/dev/shm`, and
+  Docker's default 64 MB stop evaluation/training at the first batch.
 
-## Rollout pe faze (fiecare testabilă, nu strică precedenta)
+## Rollout in phases (each testable, none breaks the previous one)
 
-1. ✅ **Schelet nvr-ai + tracking cu model partajat.** `ai_main.py` (serviciu) +
-   `ai_track.py` (1 model YOLO + N stări ByteTrack). Trage RTSP, numără, trimite
-   evenimente „obiect" la web. Web oprește lucrătorii track locali; `/api/track`
-   devine proxy. **Câștig VRAM imediat.**
-2. ✅ **Strat de analitică** (zone, linii, zăbovire, viteză) peste tracking — aditiv.
-3. ✅ *(#9 pas 0+1, 2026-09-02 — ordinea 3↔4 inversată)* **Contract + Face ID / LPR /
-   VLM în nvr-ai, on-demand.** Motivul inversării: sub-taskurile consumă EXACT
-   cadrul detecției; dacă bucla se muta prima, cadrele ar fi traversat procesele.
-   Contract: `docs/ai-contract.md`; `/capabilities` cu SHA-256 pe modele; în nvr-ai
-   `hooks.emit`/`semantic.enqueue` sunt redirectate către web (shim). Fallback:
-   orice eșec de transport → implementarea locală (lazy) din web. VRAM web:
-   11.9 GB → 3.4 GB.
-4. ✅ *(#9 pas 2, 2026-09-02)* **Detecția de bază + tiling în nvr-ai** (BatchLoop,
-   motion-gate, CamState, confirmarea de intrus). `detect.IS_HOST` decide gazda —
-   același modul, web-ul ține bucla oprită cât `ai_service` e pornit (fallback dacă
-   e oprit). Sub-taskurile (face/LPR/VLM) sunt apeluri LOCALE în nvr-ai
-   (`ai_client.remote` shimuit la False). Starea (`/detect/state`) și confirmarea
-   (`/detect/confirm`, cu gating Face ID inclus) se proxează; hot-reload de model
-   prin mtime pe `MODEL_PATH` (detect + modelul partajat de tracking). Ordinea bf16
-   e păstrată și aici: Qwen se încarcă ÎNAINTE să pornească buclele.
-5. ✅ *(#9 pas 3, 2026-09-02)* **SigLIP + indexul semantic în nvr-ai.**
-   `semantic.IS_HOST` (ca la detect); în web, `enqueue`/`prune` se TRIMIT la nvr-ai
-   (`/semantic/index`, `/semantic/prune` — fișierele pe FS comun, circulă doar
-   zi+nume); `/api/search`, `/api/ask`, `/api/semantic/*` → proxy cu fallback local.
-   Ordinea bf16 completă în nvr-ai: SigLIP → Qwen → buclele. **Web fără GPU** —
-   toate modelele într-un singur proces, migrarea #9 e completă.
-6. **Marcare/overlay + features avansate** — ÎN CURS:
-   - ✅ *(2026-09-03)* **Chenare pe HD live** (butonul „Chenare"): verde = raportat,
-     gri punctat = văzut dar filtrat, cu motivul (mărime/margine/zonă/neconfirmat)
-     și încrederea. `CamState.last_boxes` → `snapshot()` → `/detect/state` →
-     `/api/events?full=1`. Estompare când motion-gate ține camera pe loc; live-only.
-     Unealta de diagnoză pentru „de ce n-a raportat / de ce a greșit".
-   - Rămân: overlay pe clipuri e deja în playerul de clip (`/api/clip/boxes`);
-     metrici per model, hot-swap formal.
+1. ✅ **nvr-ai skeleton + tracking with a shared model.** `ai_main.py` (service) + `ai_track.py`
+   (1 YOLO model + N ByteTrack states). It pulls RTSP, counts, sends "obiect" (object) events to web.
+   Web stops the local track workers; `/api/track` becomes a proxy. **Immediate VRAM gain.**
+2. ✅ **Analytics layer** (zones, lines, loitering, speed) on top of tracking — additive.
+3. ✅ *(#9 step 0+1, 2026-09-02 — order 3↔4 swapped)* **Contract + Face ID / LPR / VLM in nvr-ai,
+   on demand.** The reason for the swap: the sub-tasks consume EXACTLY the detection frame; if the
+   loop had moved first, the frames would have crossed between processes. Contract:
+   `docs/ai-contract.md`; `/capabilities` with SHA-256 for the models; in nvr-ai
+   `hooks.emit`/`semantic.enqueue` are redirected to web (shim). Fallback: any transport failure → the
+   local (lazy) implementation in web. Web VRAM: 11.9 GB → 3.4 GB.
+4. ✅ *(#9 step 2, 2026-09-02)* **Base detection + tiling in nvr-ai** (BatchLoop, motion-gate,
+   CamState, intruder confirmation). `detect.IS_HOST` decides the host — the same module, web keeps the
+   loop stopped while `ai_service` is on (fallback if it is off). The sub-tasks (face/LPR/VLM) are LOCAL
+   calls in nvr-ai (`ai_client.remote` shimmed to False). The state (`/detect/state`) and the
+   confirmation (`/detect/confirm`, Face ID gating included) are proxied; model hot-reload through
+   mtime on `MODEL_PATH` (detect + the shared tracking model). The bf16 order is kept here too: Qwen
+   loads BEFORE the loops start.
+5. ✅ *(#9 step 3, 2026-09-02)* **SigLIP + the semantic index in nvr-ai.** `semantic.IS_HOST` (as with
+   detect); in web, `enqueue`/`prune` are SENT to nvr-ai (`/semantic/index`, `/semantic/prune` — the
+   files are on the shared FS, only day+name travel); `/api/search`, `/api/ask`, `/api/semantic/*` →
+   proxy with local fallback. The complete bf16 order in nvr-ai: SigLIP → Qwen → the loops. **Web
+   without GPU** — all models in a single process, migration #9 is complete.
+6. **Marking/overlay + advanced features** — IN PROGRESS:
+   - ✅ *(2026-09-03)* **Boxes on live HD** (the "Boxes" button): green = reported, dotted gray = seen
+     but filtered, with the reason (size/margin/zone/unconfirmed) and the confidence.
+     `CamState.last_boxes` → `snapshot()` → `/detect/state` → `/api/events?full=1`. They fade when the
+     motion-gate holds the camera; live only. The diagnostic tool for "why did it not report / why did
+     it get it wrong".
+   - Remaining: the overlay on clips is already in the clip player (`/api/clip/boxes`); per-model
+     metrics, formal hot-swap.
 
-## Episoade de comportament (cerința 2026-09-09; E1 implementat)
+## Behaviour episodes (requested 2026-09-09; E1 implemented)
 
-Detecțiile-cadre → **episoade** (viața unui obiect): cine, cât a stat, pe unde,
-încotro, ce a făcut. Trei faze:
+Frame detections → **episodes** (the life of an object): who, how long they stayed, where they went
+through, which way they headed, what they did. Three phases:
 
-- **E1 ✅ (2026-09-09) — Staționare** (`app/stationar.py` + ancora din `track.py`):
-  vehiculul pe loc >2 min devine PARCARE — un eveniment `parcare_inceput` (sev
-  atenție), suprimare totală cât stă (detect + confirmarea de intrus, vizibil în
-  overlay ca „parcat (suprimat)", box albastru cu durata), `parcare_sfarsit` cu
-  `durata_min` la plecare. Registru persistat (`data/stationar.json`) — restartul
-  nu re-alertează; track-ID-uri noi se ADOPTĂ prin suprapunere (IoU≥0.3), fără
-  duplicate. Pierdută din vedere >10 min → închidere cu notă. Durata se măsoară
-  de la OPRIRE (ancoră), nu de la confirmare. Doar camerele cu tracking (7/8/9/13/14).
-- **E2 ✅ (2026-09-09) — Episoade de persoană** (`app/episoade.py`): prezența
-  (≥1 om în cadru) devine UN eveniment `episod` la închidere (GAP 45s): câți
-  simultan, aparițiile, zonele UI traversate, direcțiile, durata + numele
-  (jurnal Face ID) și semnalmentele VLM (jurnal evenimente), cu `text` gata
-  compus (cardul de incident îl afișează direct). Severitate: cunoscut=info,
-  necunoscut=atenție/critic noaptea. Hrănit din bucla de urmărire (fir unic).
-- **E3 ✅ (2026-09-09) — „Ce a făcut"**: traiectoria omului se eșantionează în
-  tracker (~2s/punct); `episoade.comportament()` deduce fraza („a stat 75s la
-  poarta" din dwell-ul pe zonele UI / „s-a învârtit" — drum ≥0.5 cu net mic /
-  „a zăbovit" / „a trecut"), care intră în text + câmpul `comportament`; cardul
-  de incident are mini-harta traseului (SVG, verde=intrare, roșu=ieșire),
-  traseul (≤40 puncte) călătorește în eveniment. Semnalmentele VLM erau deja
-  legate din E2 (jurnal); VLM suplimentar pe cadre-cheie rămâne idee de viitor
-  dacă frazele euristice nu ajung.
+- **E1 ✅ (2026-09-09) — Stationary** (`app/stationar.py` + the anchor in `track.py`): a vehicle in
+  place for >2 min becomes PARKED — one `parcare_inceput` (parking started) event (severity warning),
+  full suppression while it stays (detect + intruder confirmation, visible in the overlay as "parked
+  (suppressed)", blue box with the duration), `parcare_sfarsit` (parking ended) with `durata_min` when
+  it leaves. Persisted register (`data/stationar.json`) — a restart does not alert again; new track IDs
+  are ADOPTED by overlap (IoU≥0.3), without duplicates. Lost from view for >10 min → closed with a
+  note. The duration is measured from the STOP (the anchor), not from the confirmation. Only cameras
+  with tracking.
+- **E2 ✅ (2026-09-09) — Person episodes** (`app/episoade.py`): presence (≥1 person in the frame)
+  becomes ONE `episod` event when it closes (GAP 45s): how many at once, the appearances, the UI zones
+  crossed, the directions, the duration + the names (Face ID log) and the VLM descriptions (event log),
+  with the finished `text` (the incident card shows it directly). Severity: known=info,
+  unknown=warning/critical at night. Fed from the tracking loop (single thread).
+- **E3 ✅ (2026-09-09) — "What they did"**: the person's trajectory is sampled in the tracker
+  (~2s/point); `episoade.comportament()` (behaviour) derives the phrase ("stayed 75s at poarta" from
+  the dwell time in the UI zones / "wandered around the frame" — path ≥0.5 with a small net
+  displacement / "lingered in place" / "passed through the frame"), which goes into the text + the
+  `comportament` field; the incident card has a mini-map of the path (SVG, green=entry, red=exit), and
+  the path (≤40 points) travels in the event. The VLM descriptions were already linked in E2 (event
+  log); extra VLM on key frames remains an idea for the future if the heuristic phrases are not enough.
 
-## Faza 1 — ce construim acum
+## Phase 1 — what we build now
 
-- `app/ai_track.py` — nucleu: un `YOLO` partajat, dict `{cam: BYTETracker}`, numărare
-  distinctă + direcție per cameră (logica din `track.py`, dar cu model unic).
-- `app/ai_main.py` — serviciul: citește `settings.track_cams`, pornește/oprește
-  urmărirea per cameră (urmărește mtime settings), expune API-ul local.
-- `app/ai_client.py` — helper subțire pe care web-ul îl folosește să întrebe starea.
-- `nvr-web`: endpoint intern `/api/internal/emit`; `/api/track` → proxy la nvr-ai;
-  lucrătorii `track.py` locali se opresc când `nvr-ai` e activ.
-- serviciul `ai` din `docker-compose.yml` (în instalarea clasică era o unitate systemd, care nu mai există).
+- `app/ai_track.py` — the core: one shared `YOLO`, a dict `{cam: BYTETracker}`, distinct counting +
+  direction per camera (the logic from `track.py`, but with a single model).
+- `app/ai_main.py` — the service: reads `settings.track_cams`, starts/stops tracking per camera
+  (watches the settings mtime), exposes the local API.
+- `app/ai_client.py` — a thin helper that web uses to ask for the state.
+- `nvr-web`: internal endpoint `/api/internal/emit`; `/api/track` → proxy to nvr-ai; the local
+  `track.py` workers stop when `nvr-ai` is active.
+- the `ai` service in `docker-compose.yml` (in the classic installation it was a systemd unit, which no
+  longer exists).
 
-**Verificare:** aceleași contoare ca tracking-ul local (aceeași acuratețe), VRAM cu
-un singur model de tracking, evenimentele „obiect" ajung în jurnal prin web,
-pytest + Playwright verzi.
+**Verification:** the same counters as local tracking (same accuracy), VRAM with a single tracking
+model, "obiect" events reach the log through web, pytest + Playwright green.

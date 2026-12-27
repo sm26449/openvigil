@@ -1,122 +1,118 @@
-# Contractul web ↔ ai (v1)
+# The web ↔ ai contract (v1)
 
-> Ideea (împrumutată de la OpenNVR ai-adapter): nu mutăm doar cod — definim un
-> contract stabil. **nvr-web = consumator** (UI, output-plane), **nvr-ai =
-> furnizor de inferență** (modelele, o singură dată). Versiunea contractului
-> apare în `/capabilities` → `contract`; crește DOAR la schimbări incompatibile.
+> The idea (borrowed from the OpenNVR ai-adapter): we do not just move code, we define a stable
+> contract. **nvr-web = consumer** (UI, output plane), **nvr-ai = inference provider** (the models,
+> once only). The contract version appears in `/capabilities` → `contract`; it goes up ONLY on
+> incompatible changes.
 
-## Transport & autentificare
+## Transport & authentication
 
-- HTTP pe **127.0.0.1** (nvr-ai ascultă doar pe loopback, port **8077**).
-- Jeton partajat pe disc: `data/ai_token` (0600, creat de web la pornire).
-  - Cereri cu corp **JSON**: `{"token": ...}` în corp.
-  - Cereri cu corp **binar (JPEG)**: `?token=` în query.
-- Peste graniță circulă DOAR: evenimente mici (JSON), cadre de **fallback**
-  (JPEG, cateva/min) și căi de fișiere pe FS-ul comun. Fluxul continuu de cadre
-  NU trece niciodată prin HTTP — fiecare serviciu și-l trage singur
-  (go2rtc / ISAPI picture).
+- HTTP on **127.0.0.1** (nvr-ai listens on loopback only, port **8077**).
+- A token shared on disk: `data/ai_token` (0600, created by web at startup).
+  - Requests with a **JSON** body: `{"token": ...}` in the body.
+  - Requests with a **binary (JPEG)** body: `?token=` in the query.
+- Only these cross the boundary: small events (JSON), **fallback** frames (JPEG, a few per minute) and
+  file paths on the shared filesystem. The continuous flow of frames NEVER goes over HTTP; each service
+  pulls its own (go2rtc / ISAPI picture).
 
-## Proprietate (cine deține ce)
+## Ownership (who owns what)
 
-| Ce | Proprietar | De ce |
+| What | Owner | Why |
 |----|-----------|-------|
-| Reguli, jurnal (PostgreSQL, tabelul `events`), MQTT, webhook | **nvr-web** | stare in-memory (cooldown-uri) care nu poate exista în două procese |
-| Notificări Telegram pentru față/număr (`notify.face/plate`) | **nvr-ai** | singurul apelant după pas 1; cooldown-urile au un singur stăpân |
-| Modelele: YOLO partajat, verify, InsightFace + anti-spoof, ALPR, Qwen VLM, SigLIP | **nvr-ai** | VRAM: o instanță de fiecare |
-| Indexul semantic | **nvr-ai calculează vectorii**; implicit scrie `data/semantic/`; opțional vectori și joburi în PostgreSQL | cu `semantic_persistent`, web poate înscrie direct jobul durabil; modelul rămâne în AI |
-| Biblioteca de fețe (`data/faces/*`): embeddings, crop-uri, log | **nvr-ai scrie** (enroll/delete/proces); web doar **citește** (liste, poze, istoric) | scrierea cere modelul |
-| `data/settings.json`, `cameras.json`, `rules.json` | **nvr-web scrie**, nvr-ai citește (mtime) | UI-ul e în web |
-| Snapshot-uri (`data/snapshots/`) | ambele scriu fișiere JPG (FS comun); indexarea o face web | fișiere independente, fără conflict |
+| Rules, event log (PostgreSQL, the `events` table), MQTT, webhook | **nvr-web** | in-memory state (cooldowns) that cannot exist in two processes |
+| Telegram notifications for face/plate (`notify.face/plate`) | **nvr-ai** | the only caller after step 1; the cooldowns have a single owner |
+| The models: shared YOLO, verify, InsightFace + anti-spoof, ALPR, Qwen VLM, SigLIP | **nvr-ai** | VRAM: one instance of each |
+| The semantic index | **nvr-ai computes the vectors**; by default it writes `data/semantic/`; optionally vectors and jobs in PostgreSQL | with `semantic_persistent`, web can record the durable job directly; the model stays in AI |
+| The face library (`data/faces/*`): embeddings, crops, log | **nvr-ai writes** (enroll/delete/process); web only **reads** (lists, photos, history) | writing needs the model |
+| `data/settings.json`, `cameras.json`, `rules.json` | **nvr-web writes**, nvr-ai reads (mtime) | the UI is in web |
+| Snapshots (`data/snapshots/`) | both write JPG files (shared filesystem); web does the indexing | independent files, no conflict |
 
-**În procesul nvr-ai**, `hooks.emit` și `semantic.enqueue` sunt REDIRECTATE
-(`ai_main._shim_output_plane`) către web — modulele mutate nu știu în ce proces
-rulează.
+**In the nvr-ai process**, `hooks.emit` and `semantic.enqueue` are REDIRECTED
+(`ai_main._shim_output_plane`) to web; the moved modules do not know which process they run in.
 
 ## nvr-ai → nvr-web
 
-| Endpoint | Corp | Rol |
+| Endpoint | Body | Role |
 |----------|------|-----|
-| `POST /api/internal/emit` | `{token, tip, cam, date}` | orice eveniment de inferență → `hooks.emit` (jurnal + reguli + MQTT + webhook) |
+| `POST /api/internal/emit` | `{token, tip, cam, date}` | any inference event → `hooks.emit` (log + rules + MQTT + webhook) |
 
-(`/api/internal/index` a existat doar cât indexul era în web — de la #9 pas 3
-indexarea curge invers, web → nvr-ai `/semantic/index`.)
+(`/api/internal/index` existed only while the index was in web; since #9 step 3 indexing flows the
+other way, web → nvr-ai `/semantic/index`.)
 
 ## nvr-web → nvr-ai
 
-| Endpoint | Cerere | Răspuns | Note |
+| Endpoint | Request | Response | Notes |
 |----------|--------|---------|------|
-| `GET /health` | – | `{ok, cams, urmarite, scene, bucla_track, bucla_detect, reid}` | fără jeton (doar loopback) |
-| `GET /state` | – | starea urmăririi | proxy în `/api/track` |
-| `GET /capabilities` | – | vezi mai jos | contractul viu |
-| `POST /detect_clip` | JSON `{token, path, fps, imgsz}` | `{fps, frames}` | chenare pe clip; calea pe FS comun |
-| `POST /face/process?cam=` | JPEG (fallback) | `{gasiti: [nume]}` | Face ID complet, cu efecte (crop, log, notify; evenimente prin web) |
-| `POST /face/known` | JPEG | `{nume}` | gating intrus (camctl) |
-| `POST /face/enroll?name=` | JPEG | rezultatul enroll | 400 + `{error}` la poză fără față |
-| `POST /face/auto_enroll` | – | `{rezidenti}` | lent (rebuild) |
-| `POST /face/delete?name=&photo=` | – | `{ok}` | poate reconstrui embedding (model) |
-| `POST /face/rename` (JSON: vechi, nou) | – | `{ok, nume}` | fără model, dar biblioteca are un singur scriitor |
-| `POST /lpr/process?cam=` | JPEG (fallback) | `{numere}` | LPR cu efecte |
-| `POST /describe/person?cam=&boxes=` | JPEG | `{ok}` | fire-and-forget (VLM lent); rezultatul vine ca eveniment |
-| `POST /describe/vehicle?cam=&boxes=&moment=` | JPEG | `{ok}` | idem |
-| `POST /sunet/clasifica` | PCM s16le mono 16 kHz, 1–10 s | `{geam, top}` | `geam` = suma claselor AudioSet „Shatter”, „Breaking”, „Smash, crash”; 503 cât se încarcă modelele |
-| `POST /warmup` | JSON `{token, face?, lpr?, describe?, semantic?}` | `{ok}` | preîncarcă async |
-| `POST /model/verifica` | JSON `{token, path}` | `{ok, clase, sha256}` sau 422 `{error}` | pre-flight pe un CANDIDAT (pe CPU): se încarcă? are person + un vehicul? inferează? |
-| `POST /model/reincarca` | JSON `{token}` | `{ok, amprenta, clase}` | reîncărcare forțată + confirmare după swap |
-| `POST /semantic/index` | JSON `{token, day, fn}` | `{ok}` | un snapshot nou (FS comun) intră în index |
-| `POST /semantic/prune` | JSON `{token}` | `{ok}` | curăță shard-urile zilelor șterse de retenție |
-| `POST /semantic/search` | JSON `{token, q, days, limit, visible}` | `{results}` | `visible` = camerele permise sesiunii, calculate de web |
-| `POST /ask` | JSON `{token, q, visible, cam_names, cam, days?}` | răspunsul `ask.answer`, inclusiv `period`, `coverage`, `cover_cam`, `cover_t`, `weak` | citește jurnalul PostgreSQL; `days` implicit 30, perioada explicită din întrebare are prioritate |
+| `GET /health` | – | `{ok, cams, urmarite, scene, bucla_track, bucla_detect, reid}` | no token (loopback only) |
+| `GET /state` | – | the tracking state | proxied in `/api/track` |
+| `GET /capabilities` | – | see below | the live contract |
+| `POST /detect_clip` | JSON `{token, path, fps, imgsz}` | `{fps, frames}` | boxes on a clip; the path is on the shared filesystem |
+| `POST /face/process?cam=` | JPEG (fallback) | `{gasiti: [nume]}` | full Face ID, with effects (crop, log, notify; events through web) |
+| `POST /face/known` | JPEG | `{nume}` | intruder gating (camctl) |
+| `POST /face/enroll?name=` | JPEG | the enroll result | 400 + `{error}` for a photo without a face |
+| `POST /face/auto_enroll` | – | `{rezidenti}` | slow (rebuild) |
+| `POST /face/delete?name=&photo=` | – | `{ok}` | may rebuild the embedding (model) |
+| `POST /face/rename` (JSON: vechi, nou) | – | `{ok, nume}` | no model, but the library has a single writer |
+| `POST /lpr/process?cam=` | JPEG (fallback) | `{numere}` | LPR with effects |
+| `POST /describe/person?cam=&boxes=` | JPEG | `{ok}` | fire-and-forget (slow VLM); the result comes as an event |
+| `POST /describe/vehicle?cam=&boxes=&moment=` | JPEG | `{ok}` | same |
+| `POST /sunet/clasifica` | PCM s16le mono 16 kHz, 1–10 s | `{geam, top}` | `geam` (glass) = the sum of the AudioSet classes "Shatter", "Breaking", "Smash, crash"; 503 while the models load |
+| `POST /warmup` | JSON `{token, face?, lpr?, describe?, semantic?}` | `{ok}` | preloads asynchronously |
+| `POST /model/verifica` | JSON `{token, path}` | `{ok, clase, sha256}` or 422 `{error}` | pre-flight on a CANDIDATE (on the CPU): does it load? does it have person + a vehicle? does it infer? |
+| `POST /model/reincarca` | JSON `{token}` | `{ok, amprenta, clase}` | forced reload + confirmation after a swap |
+| `POST /semantic/index` | JSON `{token, day, fn}` | `{ok}` | a new snapshot (shared filesystem) enters the index |
+| `POST /semantic/prune` | JSON `{token}` | `{ok}` | cleans the shards of the days deleted by retention |
+| `POST /semantic/search` | JSON `{token, q, days, limit, visible}` | `{results}` | `visible` = the cameras allowed for the session, computed by web |
+| `POST /ask` | JSON `{token, q, visible, cam_names, cam, days?}` | the `ask.answer` response, including `period`, `coverage`, `cover_cam`, `cover_t`, `weak` | reads the PostgreSQL event log; `days` defaults to 30, an explicit period in the question takes priority |
 | `GET /semantic/status` | – | `{enabled, indexed, days, backfill}` | |
 | `POST /semantic/backfill` | JSON `{token}` | `{ok, started, ...}` | |
 
-Web: `/api/search` interpretează întrebările prin același traseu ca `/api/ask`.
-Răspunsurile păstrează `results` și adaugă `kind: images|question`; pentru întrebări,
-`raspuns` și `aparitii` conțin răspunsul și dovezile. Filtrul opțional `cam` se intersectează
-cu drepturile înainte de top-k. Intervalele sunt calendaristice locale, cu sfârșit exclusiv;
-orele cerute se aplică separat în fiecare zi. `coverage.scope=snapshots` se referă la
-pozele salvate, nu la întreaga înregistrare sau la toate decupajele scenei.
+Web: `/api/search` interprets questions through the same path as `/api/ask`. Responses keep `results`
+and add `kind: images|question`; for questions, `raspuns` (answer) and `aparitii` (appearances) hold
+the answer and the evidence. The optional `cam` filter is intersected with the access rights before
+top-k. Intervals are local calendar ones, with an exclusive end; requested hours are applied
+separately in each day. `coverage.scope=snapshots` refers to the saved snapshots, not to the whole
+recording or to all scene crops.
 
-Backendul `files` folosește `<zi>.npz`, cu vectori și metadate în același commit atomic.
-Fișierele vechi NPY/JSON rămân citibile și sunt păstrate pentru revenirea la imaginea
-anterioară. Reconcilierea la 5 minute recuperează snapshot-uri și candidați ai scenei
-din jurnal; `backfill` separă reușitele, erorile de imagine și o eroare de procesare.
-Prototipul `semantic_pg` este disponibil numai pentru baza de test și nu comută indexul live.
+The `files` backend uses `<day>.npz`, with vectors and metadata in the same atomic commit. Old NPY/JSON
+files stay readable and are kept for going back to the previous image. The reconciliation every
+5 minutes recovers snapshots and scene candidates from the event log; `backfill` separates successes,
+image errors and a processing error. The `semantic_pg` prototype is available only for the test
+database and does not switch the live index.
 
-Backendul opțional de producție este `semantic_store`, separat de prototip. Activarea
-explicită, importul integral verificat și revenirea sunt descrise în
-[semantic-search.md](semantic-search.md). `semantic_persistent` activează joburile durabile;
-`semantic_control.backend` selectează `files` sau `postgres`. În modul PostgreSQL,
-`semantic/status` adaugă starea backendului și a joburilor; câmpurile existente pentru
-rezultate și autorizarea camerelor rămân valabile. Workerul persistent pornește după
-încălzirea secvențială a modelelor, pentru a evita încărcarea concurentă la pornire.
+The optional production backend is `semantic_store`, separate from the prototype. Explicit activation,
+the fully verified import and going back are described in [semantic-search.md](semantic-search.md).
+`semantic_persistent` turns on durable jobs; `semantic_control.backend` selects `files` or `postgres`.
+In PostgreSQL mode, `semantic/status` adds the state of the backend and of the jobs; the existing
+fields for results and the camera authorization stay valid. The persistent worker starts after the
+sequential warm-up of the models, to avoid concurrent loading at startup.
 
-`POST /semantic/search` acceptă și `review: true` pe canalul autentificat web–AI: întoarce
-candidații modelului înaintea memoriei explicite. Web folosește această opțiune numai în
-interfața administrativă `/api/semantic/review`; căutarea obișnuită nu expune observațiile
-private. Rezultatele normale și grupurile pot avea `confirmed: true` pentru exemplele
-confirmate uman. Ele respectă în continuare camerele, perioada și orele cerute.
-Verdictele sunt comune serviciilor prin PostgreSQL; nu necesită apel AI pentru salvare,
-reluarea modelului sau reindexare. Contractul și limitele memoriei sunt în
+`POST /semantic/search` also accepts `review: true` on the authenticated web–AI channel: it returns the
+model's candidates ahead of the explicit memory. Web uses this option only in the administrative
+interface `/api/semantic/review`; ordinary search does not expose the private notes. Normal results and
+groups can have `confirmed: true` for human-confirmed examples. They still respect the requested
+cameras, period and hours. Verdicts are shared by the services through PostgreSQL; saving them needs no
+AI call, no model reload and no reindexing. The contract and the limits of the memory are in
 [semantic-feedback.md](semantic-feedback.md).
 
-## Degradare & fallback
+## Degradation & fallback
 
-Comutatorul e `settings.ai_service`, plus health-ul viu (`ai_client.remote()`, cache 5 s). Cu
-`ai_service` pornit, web-ul **nu** încarcă niciodată modele (`ai_client.local_permis` refuză): un al
-doilea set, încărcat cât timp serviciul repornește, umplea memoria plăcii și le dobora pe amândouă.
+The switch is `settings.ai_service`, plus the live health (`ai_client.remote()`, 5 s cache). With
+`ai_service` on, web **never** loads models (`ai_client.local_permis` refuses): a second set, loaded
+while the service restarts, filled the GPU memory and brought both down.
 
-| Stare | Detecție, urmărire, Face ID, LPR automate | Cereri din interfață (descrie, caută, recunoaște) |
+| State | Automatic detection, tracking, Face ID, LPR | Requests from the interface (describe, search, recognize) |
 |---|---|---|
-| `ai_service` oprit | rulează în web, cu modele locale | rulează local |
-| pornit, serviciul răspunde | rulează în `ai` | trec prin `ai` |
-| pornit, serviciul **nu** răspunde | se opresc până revine; evenimentele deja produse așteaptă în spool-ul lui `ai` | eroare: de regulă 503 cu mesaj; unele rute întorc rezultat gol sau parțial, cu `error` |
-| pornit, serviciul se încălzește | pornesc după încărcarea modelelor | primul apel durează mai mult; peste termen se comportă ca „nu răspunde” |
+| `ai_service` off | run in web, with local models | run locally |
+| on, the service answers | run in `ai` | go through `ai` |
+| on, the service does **not** answer | stop until it is back; events already produced wait in the `ai` spool | error: usually 503 with a message; some routes return an empty or partial result, with `error` |
+| on, the service is warming up | start after the models load | the first call takes longer; past the deadline it behaves like "does not answer" |
 
-Înregistrarea, Live, redarea, triajul și alertele camerelor nu depind de `ai` în nicio stare. Nu
-există un cod HTTP unic pentru toate rutele: clientul verifică și `error` din corp.
+Recording, Live, playback, triage and the cameras' own alerts do not depend on `ai` in any state. There
+is no single HTTP code for all routes: the client also checks `error` in the body.
 
-- Răspunsurile de eroare: `{error: ...}` + cod HTTP (400 cerere, 401 jeton,
-  403 non-local, 404 inexistent, 500 inferență).
+- Error responses: `{error: ...}` + HTTP code (400 request, 401 token, 403 non-local, 404 missing,
+  500 inference).
 
 ## /capabilities (fingerprinting)
 
@@ -128,33 +124,33 @@ există un cod HTTP unic pentru toate rutele: clientul verifică și `error` din
             "lpr": {...}, "describe": {...}, "verify": {...}}}
 ```
 
-SHA-256 pe fișierele de model (cache pe mtime+mărime) = **amprenta modelului
-care a produs o detecție**: probe mai solide + hot-swap verificabil (după un
-fine-tune, hash-ul nou confirmă că serviciul chiar rulează modelul nou).
+SHA-256 on the model files (cached on mtime+size) = **the fingerprint of the model that produced a
+detection**: stronger evidence + a verifiable hot-swap (after a fine-tune, the new hash confirms that
+the service really runs the new model).
 
-**Fingerprinting per-eveniment** (din 2026-09-10): evenimentele produse de
-modelul YOLO — `detectie` (inclusiv sursa „regiune"), `intrus`, `obiect` —
-poartă câmpul `model: "<fisier>@<sha12>"` (`detect.amprenta()`, cache pe
-mtime). Hash-ul scurt se verifică contra celui complet din `/capabilities`;
-după un fine-tune aplicat din UI, evenimentele arată vizibil amprenta nouă.
+**Per-event fingerprinting** (since 2026-09-10): events produced by the YOLO model, `detectie`
+(detection, including the "regiune" source), `intrus` (intruder) and `obiect` (object), carry the field
+`model: "<file>@<sha12>"` (`detect.amprenta()`, cached on mtime). The short hash is checked against the
+full one in `/capabilities`; after a fine-tune applied from the UI, events visibly show the new
+fingerprint.
 
-## Hot-swap formal (faza 6, 2026-09-10)
+## Formal hot-swap (phase 6, 2026-09-10)
 
-Schimbarea modelului YOLO (activate/revert din UI) e o **tranzacție verificată**:
-1. **pre-flight** — candidatul se validează în nvr-ai (`/model/verifica`, pe CPU):
-   se încarcă, acoperă clasele contractului (person + un vehicul), inferează;
-2. **swap** pe disc (cu `.bak`);
-3. **confirmare** — `/model/reincarca` forțează încărcarea în procesul care
-   servește și întoarce amprenta nouă (aceeași care apare apoi pe evenimente);
-4. **rollback automat** — dacă reîncărcarea pică, modelul vechi e repus și
-   re-confirmat; UI-ul primește motivul.
-Ori aterizează complet și verificat, ori nu se schimbă nimic. Cu nvr-ai oprit,
-activate rămâne pe fallback-ul local (notat în răspuns).
+Changing the YOLO model (activate/revert from the UI) is a **verified transaction**:
+1. **pre-flight**: the candidate is validated in nvr-ai (`/model/verifica`, on the CPU): it loads,
+   covers the contract's classes (person + a vehicle), infers;
+2. **swap** on disk (with a `.bak`);
+3. **confirmation**: `/model/reincarca` forces loading in the process that serves and returns the new
+   fingerprint (the same one that then appears on events);
+4. **automatic rollback**: if the reload fails, the old model is put back and confirmed again; the UI
+   gets the reason.
+Either it lands completely and verified, or nothing changes. With nvr-ai stopped, activation stays on
+the local fallback (noted in the response).
 
-## Reguli de evoluție
+## Evolution rules
 
-1. Câmpuri noi se ADAUGĂ, nu se redenumesc (ca la webhook-uri).
-2. Endpoint nou = minor (contract neschimbat); schimbare de semnificație = `contract+1`
-   și web-ul refuză nepotrivirea (de implementat când apare cazul).
-3. Modulele partajate (faces/plates/describe) rămân importabile în AMBELE
-   procese — fallback-ul local e parte din contract.
+1. New fields are ADDED, never renamed (as with webhooks).
+2. A new endpoint = minor (contract unchanged); a change of meaning = `contract+1`, and web refuses the
+   mismatch (to be implemented when the case comes up).
+3. The shared modules (faces/plates/describe) stay importable in BOTH processes; the local fallback is
+   part of the contract.

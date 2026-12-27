@@ -1,55 +1,55 @@
-# Asistent peste sistem: serverul MCP
+# An assistant on top of the system: the MCP server
 
-Un asistent (Claude Desktop, Claude Code, un agent din Node-RED, orice client MCP) poate
-întreba sistemul ce s-a întâmplat, căuta în pozele de detecție, cere cadrul unei camere,
-vedea recomandările și comuta modul casei. Nu declanșează sirene și nu șterge nimic.
+An assistant (Claude Desktop, Claude Code, an agent in Node-RED, any MCP client) can ask the system
+what happened, search the detection snapshots, request a camera's frame, see the recommendations and
+switch the house mode. It does not trigger sirens and does not delete anything.
 
-## Ce oferă
+## What it offers
 
-| Unealtă | Ce face |
+| Tool | What it does |
 |---|---|
-| `camere` | lista camerelor, cu ce știe fiecare să facă |
-| `stare` | cine înregistrează, detecții active, spațiu, zgomot, mod, versiune |
-| `evenimente` | jurnalul, filtrabil după `tip`, `camera`, `zi`, `text`, `severitate_minima`, `limita` |
-| `episoade` | episoadele de prezență (cine, cât, încotro), cu descrierea lor |
-| `scena` | candidații „ceva nou” ai unei camere, cu eticheta propusă și verdictul omului |
-| `cauta` | căutare vizuală în poze după o descriere liberă („mașina de gunoi”) |
-| `intreaba` | o întrebare în limbaj natural („când a venit mașina de gunoi?”), cu dovezi |
-| `poza` | cadrul curent al unei camere (JPEG) |
-| `recomandari` | ce ar îmbunătăți detecția pe o cameră |
-| `mod` | citește sau comută modul: `acasa`, `plecat`, `noapte` |
+| `camere` | the list of cameras, with what each one can do |
+| `stare` | what is recording, active detections, space, noise, mode, version |
+| `evenimente` | the event log, filterable by `tip` (type), `camera`, `zi` (day), `text`, `severitate_minima` (minimum severity), `limita` (limit) |
+| `episoade` | the presence episodes (who, how long, which way), with their description |
+| `scena` | a camera's "something new" candidates, with the proposed label and the human verdict |
+| `cauta` | visual search in the snapshots from a free description ("the garbage truck") |
+| `intreaba` | a question in natural language ("when did the garbage truck come?"), with evidence |
+| `poza` | a camera's current frame (JPEG) |
+| `recomandari` | what would improve detection on a camera |
+| `mod` | reads or switches the mode: `acasa` (home), `plecat` (away), `noapte` (night) |
 
-Orele sunt locale. Răspunsurile sunt JSON în `content[0].text` (și `structuredContent`),
-pozele sunt conținut `image`.
+Times are local. Responses are JSON in `content[0].text` (and `structuredContent`); pictures are
+`image` content.
 
-## Cum te conectezi
+## How to connect
 
-Punctul de intrare e `POST /mcp` (Streamable HTTP, varianta cu răspuns JSON), cu jetonul
-din **Setări → Automatizări → Jeton pentru comenzi**, trimis ca antet `X-Token` sau
-`Authorization: Bearer <jeton>`. Fluxul SSE server → client nu e oferit (`GET /mcp` dă 405);
-clienții îl tratează ca opțional.
+The entry point is `POST /mcp` (Streamable HTTP, the variant with a JSON response), with the token from
+**Settings → Automations → Command token**, sent as an `X-Token` header or as
+`Authorization: Bearer <token>`. The server → client SSE stream is not offered (`GET /mcp` returns
+405); clients treat it as optional.
 
-Un apel de mână:
+A call by hand:
 
 ```bash
-curl -s https://nvr.exemplu.ro/mcp -H "X-Token: $JETON" -H "Content-Type: application/json" \
+curl -s https://nvr.example.com/mcp -H "X-Token: $JETON" -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"evenimente","arguments":{"tip":"episod","limita":5}}}'
 ```
 
-### Claude Desktop (sau alt client care pornește serverele ca procese)
+### Claude Desktop (or another client that starts servers as processes)
 
-Puntea `scripts/openvigil_mcp.py` traduce stdio în apeluri HTTP. Fără dependențe, doar
-Python 3. În `claude_desktop_config.json`:
+The bridge `scripts/openvigil_mcp.py` translates stdio into HTTP calls. No dependencies, only Python 3.
+In `claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
     "openvigil": {
       "command": "python3",
-      "args": ["/calea/catre/openvigil_mcp.py"],
+      "args": ["/path/to/openvigil_mcp.py"],
       "env": {
-        "OPENVIGIL_URL": "https://nvr.exemplu.ro",
-        "OPENVIGIL_TOKEN": "jetonul din Setări → Automatizări"
+        "OPENVIGIL_URL": "https://nvr.example.com",
+        "OPENVIGIL_TOKEN": "the token from Settings → Automations"
       }
     }
   }
@@ -59,29 +59,28 @@ Python 3. În `claude_desktop_config.json`:
 ### Claude Code
 
 ```bash
-claude mcp add openvigil -e OPENVIGIL_URL=https://nvr.exemplu.ro -e OPENVIGIL_TOKEN=... -- python3 /calea/openvigil_mcp.py
+claude mcp add openvigil -e OPENVIGIL_URL=https://nvr.example.com -e OPENVIGIL_TOKEN=... -- python3 /path/to/openvigil_mcp.py
 ```
 
 ### Node-RED
 
-Un nod `http request` (POST, JSON) către `/mcp` cu antetul `X-Token`, corpul fiind mesajul
-JSON-RPC de mai sus. Pentru un agent LLM în Node-RED, uneltele din `tools/list` se pot da
-modelului ca funcții; fiecare apel al lui devine un `tools/call`.
+An `http request` node (POST, JSON) to `/mcp` with the `X-Token` header, the body being the JSON-RPC
+message above. For an LLM agent in Node-RED, the tools from `tools/list` can be given to the model as
+functions; each of its calls becomes a `tools/call`.
 
-## Modelul de limbaj
+## The language model
 
-Rezumatele episoadelor (o propoziție, din fapte) și traducerile vocabularului le scrie
-modelul de limbaj local (Qwen2.5-VL, în nvr-ai), fără configurare. Pentru un model mai mare
-sau o mașină mai puternică din rețea, **Setări → Unelte → Model de limbaj** primește un
-server compatibil OpenAI (Ollama, LM Studio, vLLM): adresa cu `/v1` la coadă, numele
-modelului, cheia dacă cere; „Testează modelul” face un apel scurt. Rezumatele LLM ale
-episoadelor se pornesc separat (bifa din același card); textul-șablon rămâne în eveniment
-ca `text_sablon`.
+The episode summaries (one sentence, from facts) and the vocabulary translations are written by the
+local language model (Qwen2.5-VL, in nvr-ai), with no configuration. For a larger model or a more
+powerful machine on the network, **Settings → Tools → Language model and assistant** takes an
+OpenAI-compatible server (Ollama, LM Studio, vLLM): the address with `/v1` at the end, the model name,
+the key if it asks for one; "Test the model" makes a short call. LLM episode summaries are turned on
+separately (the checkbox in the same card); the template text stays in the event as `text_sablon`.
 
-## Securitate
+## Security
 
-- Același jeton ca API-ul de automatizări: cine îl are vede jurnalul și pozele tuturor
-  camerelor și poate comuta modul. Generează altul din Setări dacă a scăpat.
-- Jetonul se trimite doar în antet, niciodată în adresă.
-- Uneltele sunt de citire, cu o singură excepție (modul). Sirena, releele și anunțurile
-  rămân pe API-ul v1, deliberat, în afara asistentului.
+- The same token as the automation API: whoever has it sees the event log and the snapshots of all
+  cameras and can switch the mode. Generate another one from Settings if it has leaked.
+- The token is sent only in the header, never in the address.
+- The tools are read-only, with a single exception (the mode). The siren, the relays and the
+  announcements deliberately stay on the v1 API, outside the assistant.

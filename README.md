@@ -7,14 +7,13 @@ A self-hosted NVR for IP cameras (Hikvision first, ONVIF second) that records ev
 locally, runs its own AI on your GPU and never talks to a cloud. One Docker stack, one
 install command.
 
-**Website: [openvigil.dev](https://openvigil.dev)** · *Română: [README.ro.md](README.ro.md) · manual detaliat: [docs/ro/manual.md](docs/ro/manual.md)*
+**Website: [openvigil.dev](https://openvigil.dev)** · **[Getting started](docs/getting-started.md)** · **[Documentation](docs/README.md)** · *[Română](README.ro.md)*
 
 > **Status.** Built for one real installation (18 Hikvision cameras, an NVIDIA RTX 2000 Ada,
 > running 24/7 since mid-2026) and published as is, under AGPL-3.0. The interface is in
-> English and Romanian; the code and its comments are in Romanian. It is a working system,
-> not a product: expect rough
-> edges outside the hardware it was built on, and read [NOTICE.md](NOTICE.md) for the
-> licences of the models it downloads.
+> English and Romanian; the documentation is in English, the code and its comments in Romanian.
+> It is a working system, not a product: expect rough edges outside the hardware it was built
+> on, and read [NOTICE.md](NOTICE.md) for the licences of the models it downloads.
 
 ## Screenshots
 
@@ -194,7 +193,8 @@ stack. `sudo ./install.sh --build` builds the image locally from the checkout in
 (~20 minutes, ~6 GB of wheels); that is also what happens automatically when `PUID`/`PGID`
 are not 1000, because the published image runs as 1000:1000. When the UI answers, open `http://<server-ip>:8079`, create the first
 account on `/setup`, then add cameras from **Cameras → Add camera** (there is a LAN
-scanner).
+scanner). [Getting started](docs/getting-started.md) takes you from here to the first detection
+and the first message on your phone.
 
 Everything you may want to change by hand is in `.env` (see `.env.example`). Everything
 else is set from the UI and lives in `data/settings.json`.
@@ -204,7 +204,7 @@ Day-to-day:
 ```bash
 docker compose logs -f web            # add -f docker-compose.gpu.yml on GPU hosts
 sudo ./install.sh --update            # git pull, pull the new image (or rebuild), restart
-docker compose run --rm --no-deps web test      # pytest (350+ tests)
+docker compose run --rm --no-deps web test      # pytest (over 1,100 tests)
 ```
 
 ## Language
@@ -263,7 +263,7 @@ models/                                      Hugging Face cache (Qwen, SigLIP)
 or fscrypt volume on the host. The app only notices when the directory is not writable.
 Each large subdirectory (recordings, archive, backups, alarm snapshots, datasets, scene and search
 indexes, faces, the PostgreSQL datadir) can live on its own disk through its variable in `.env`
-(`RECORDINGS_DIR`, `SNAPSHOTS_DIR`, …); the full list is in `.env.example` and `docs/operare.md`.
+(`RECORDINGS_DIR`, `SNAPSHOTS_DIR`, …); the full list is in `.env.example` and [docs/operations.md](docs/operations.md).
 
 ## Troubleshooting
 
@@ -284,8 +284,8 @@ indexes, faces, the PostgreSQL datadir) can live on its own disk through its var
   on CPU only detection runs. Re-ID needs the OSNet ONNX file (see NOTICE.md).
 - **Logs**: `docker compose logs -f web record ai go2rtc`; passwords never appear in them.
 
-Day-to-day operations (logs, updates, backups, ports, uninstall): [docs/operare.md](docs/operare.md) (Romanian).
-Known false-alarm patterns, misses and failures, with how to recognise each: [docs/probleme-cunoscute.md](docs/probleme-cunoscute.md) (Romanian).
+Day-to-day operations (logs, updates, backups, ports, uninstall): [docs/operations.md](docs/operations.md).
+Known false-alarm patterns, misses and failures, with how to recognise each: [docs/known-issues.md](docs/known-issues.md).
 
 ## Tests
 
@@ -298,20 +298,16 @@ Known false-alarm patterns, misses and failures, with how to recognise each: [do
 
 ## Documentation
 
-- [docs/en/whats-new-2.2.0.md](docs/en/whats-new-2.2.0.md): what 2.2.0 brings, where to find
-  each feature and how to use it, with screenshots.
-- [docs/en/manual.md](docs/en/manual.md): the full manual in English — every feature, how it
-  works and why. (The original is the Romanian decision log below; the English manual is a
-  translation of it.)
-- [docs/ro/manual.md](docs/ro/manual.md): the decision log, in Romanian, written while the
-  system was built for its original installation. Some sections describe the pre-Docker
-  setup (systemd services, host encryption) and no longer apply as is.
-- [docs/nvr-ai.md](docs/nvr-ai.md), [docs/ai-contract.md](docs/ai-contract.md): the AI
-  service and the web ↔ ai contract.
-- [docs/node-red.md](docs/node-red.md): webhooks and MQTT with an example flow.
-- [docs/mcp.md](docs/mcp.md): the MCP server (Claude Desktop, Claude Code, agents) and the
-  optional external language model (Ollama / OpenAI-compatible).
-- [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [NOTICE.md](NOTICE.md).
+Everything is listed in [docs/README.md](docs/README.md). The ones you will want first:
+
+- [Getting started](docs/getting-started.md): from an empty machine to the first camera, the first
+  detection and the first message.
+- [Manual](docs/en/manual.md): every feature, how it works and why. It grew as a decision log while
+  the system was built, so some sections describe older, pre-Docker stages.
+- [Operations](docs/operations.md): updates, disks, backups and restore, ports.
+- [Known issues](docs/known-issues.md): false alarms, misses and failures, and how to recognise them.
+- [Changelog](CHANGELOG.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md),
+  [NOTICE.md](NOTICE.md).
 
 ## Licence
 

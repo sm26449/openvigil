@@ -1,4 +1,8 @@
-# Harta modulelor
+# Harta modulelor / Module map
+
+*In English: every module and its role, by area, generated from the docstrings in the code. The code
+is commented in Romanian, so the descriptions are too; AGENTS.md has a short glossary and an English
+table of where to find things.*
 
 Generat de `scripts/module_index.py` din docstring-urile și antetele modulelor; nu edita de mână.
 Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), apoi
@@ -117,7 +121,7 @@ Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), ap
 | `app/hooks.py` | Iesirea catre automatizari: fiecare eveniment pleaca ca POST JSON catre Node-RED. |
 | `app/lucratori.py` | Coada de lucrari de retea lente (webhook-uri, actiuni de reguli): fire putine, coada marginita. |
 | `app/rules.py` | Motorul de reguli + jurnalul permanent de evenimente. |
-| `app/reguli.py` | Reguli de analiză: stratul subțire „ce înseamnă și pe cine anunț" peste percepție (YOLO / track / scenă / VLM). Vezi docs/reguli-analiza.md. |
+| `app/reguli.py` | Reguli de analiză: stratul subțire „ce înseamnă și pe cine anunț" peste percepție (YOLO / track / scenă / VLM). Vezi docs/analysis-rules.md. |
 | `app/explicatie.py` | Explicatia unei alerte: de ce a pornit sau a fost oprita, pe ce canale a plecat, ce a facut verdictul. |
 | `app/jurnal.py` | Jurnalul permanent de evenimente — PostgreSQL (tabelul `events`, vezi app/db.py). |
 | `app/snaps.py` | Snapshot-uri la detectii YOLO si alarme de camera + listare pentru tabul "Alarme". |
