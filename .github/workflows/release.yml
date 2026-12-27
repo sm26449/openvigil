@@ -94,7 +94,7 @@ jobs:
             $0 ~ "^## \\[" v "\\]" {p=1; next}
             p && /^## \[/ {exit}
             p {print}' CHANGELOG.md >> note.md
-          printf '\n---\nImagine: `docker pull %s:%s` · instalare: `git clone https://github.com/%s.git && cd openvigil && sudo ./install.sh`\n' \
+          printf '\n---\nImage: `docker pull %s:%s` · install: `git clone https://github.com/%s.git && cd openvigil && sudo ./install.sh`\n' \
             "$IMAGINE" "${{ steps.v.outputs.versiune }}" "${{ github.repository }}" >> note.md
           cat note.md
 

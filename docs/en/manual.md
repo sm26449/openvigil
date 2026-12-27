@@ -6,7 +6,7 @@
 > **Historic document.** Written along the way, while the system was being built for the
 > original installation (18 Hikvision cameras, a Hikvision NVR, systemd services, fscrypt
 > encryption on the host). The public version runs in Docker: see [README](../../README.md) and
-> [docs/operare.md](../operare.md). The "Services (systemd)" and "encryption" sections and the
+> [docs/operations.md](../operations.md). The "Services (systemd)" and "encryption" sections and the
 > references to the Hikvision NVR, to Traefik or to host paths describe old stages and do not
 > apply to the Docker installation; they are kept as a log of decisions.
 
@@ -372,7 +372,7 @@ readings, active rules, labelled frames), so you can see at a glance what each o
 - **Recording problems** are announced once, when they appear, and closed when they go away
   ("writing again"); the gaps of a camera that writes nothing at all are no longer announced
   separately.
-- Types, contract and a template example: `docs/alerte.md`.
+- Types, contract and a template example: `docs/alerts.md`.
 
 ## Person recognition (Face ID)
 When YOLO detection confirms a person, `app/faces.py` asks the camera for a high-resolution
@@ -707,7 +707,7 @@ Telegram/email alert when a camera goes down or comes back, when the NVR is down
 and when the disk is nearly full.
 The installation's configuration lives in `.env` (created from `.env.example`, never in git);
 cameras, settings and accounts live in `data/`. Day-to-day operation (updates, backups, moving,
-ports): `docs/operare.md`.
+ports): `docs/operations.md`.
 
 ## Navigation (live <-> recordings transition)
 **In the HD overlay** (click any camera): under the player is the **time-shift** bar —
@@ -787,9 +787,9 @@ reasonable bitrate/fps and the "on motion" mode on quiet cameras.
 
 ## Access from outside the home (HTTPS, push)
 HTTPS is not in nvr-web (waitress does not do TLS): it is terminated by the **Traefik** of
-`docker-setup` (pv-stack), which already has Let's Encrypt certificates through Cloudflare DNS-01.
-Name: `nvr.example.com`, an A record to the LAN IP (like `mbus`), no Cloudflare proxy. A
-dynamic file `nvr.yml` in `/docker-storage/pv-stack/traefik/config/dynamic/` with two
+an existing stack on the host, which already has Let's Encrypt certificates through Cloudflare DNS-01.
+Name: `nvr.example.com`, an A record to the LAN IP, no Cloudflare proxy. A
+dynamic file `nvr.yml` in Traefik's dynamic configuration directory, with two
 routes on `Host(nvr.example.com)`: `/api/ws` and `/api/frame.jpeg` -> `http://172.20.0.1:8076`
 (the authenticated relay; over HTTPS the browser requests the streams on the same origin, `GO2RTC =
 location.origin` in app.js), the rest -> `http://172.20.0.1:8079`; `certResolver: cloudflare`.
@@ -953,7 +953,7 @@ All from the Recordings tab (`app/analiza.py`, `app/routes_analiza.py`), on the 
   or a mounted directory); if sending fails, Telegram announces it. "Make a copy
   now" runs as a job. The **key** is shown in Settings → Tools and must be written down elsewhere —
   without it the copy is useless. **Restoring** (files and database) is described step by step in
-  `docs/operare.md` ("Restoring from a backup"): the copy is verified in full, unpacked separately,
+  `docs/operations.md` ("Restoring from a backup"): the copy is verified in full, unpacked separately,
   the database is loaded in one transaction checked against the manifest, and only then are the
   files put back. The restore test runs in pytest (`tests/test_backup_nocturn.py`).
 - **Chain of custody** (`app/lant.py`, the `segmente` table in PostgreSQL): nvr-record computes SHA-256

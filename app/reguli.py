@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reguli de analiză: stratul subțire „ce înseamnă și pe cine anunț" peste percepție
-(YOLO / track / scenă / VLM). Vezi docs/reguli-analiza.md.
+(YOLO / track / scenă / VLM). Vezi docs/analysis-rules.md.
 
 Aici stă DOAR logica pură, testabilă fără model: scorul geometric de cădere din
 keypoints + mașina de stări care cere persistență (dwell) + cooldown-ul de alertă.

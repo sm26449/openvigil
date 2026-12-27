@@ -193,7 +193,7 @@ cu `HTTPS=true` și `TRUSTED_PROXIES` în `.env`. Proxy-ul trimite `/api/ws` și
 volum LUKS sau fscrypt. Copiile nocturne (configurație, baze de date) sunt criptate cu cheia
 din `data/backup_key`; fără ea nu valorează nimic, noteaz-o în altă parte. Înregistrările,
 nivelul de arhivă, copiile, pozele de alarmă și ceilalți directori mari pot sta fiecare pe alt
-disc (`RECORDINGS_DIR`, `SNAPSHOTS_DIR`, … în `.env`; lista în [docs/operare.md](docs/operare.md)).
+disc (`RECORDINGS_DIR`, `SNAPSHOTS_DIR`, … în `.env`; lista în [docs/operations.md](docs/operations.md)).
 
 ## Depanare
 
@@ -212,8 +212,8 @@ disc (`RECORDINGS_DIR`, `SNAPSHOTS_DIR`, … în `.env`; lista în [docs/operare
 - **Lipsesc funcțiile AI**: fețele, descrierile și căutarea semantică cer profilul GPU; pe CPU
   rulează doar detecția. Re-ID cere fișierul OSNet (vezi NOTICE.md).
 
-Operarea de zi cu zi (jurnale, actualizare, copii, porturi, dezinstalare): [docs/operare.md](docs/operare.md).
-Alarme false, ratări și defecțiuni cunoscute, cu semnul după care le recunoști: [docs/probleme-cunoscute.md](docs/probleme-cunoscute.md).
+Operarea de zi cu zi (jurnale, actualizare, copii, porturi, dezinstalare): [docs/operations.md](docs/operations.md).
+Alarme false, ratări și defecțiuni cunoscute, cu semnul după care le recunoști: [docs/known-issues.md](docs/known-issues.md).
 
 ## Documentație
 
@@ -227,6 +227,10 @@ complet e la [docs/en/manual.md](docs/en/manual.md) (traducere a celui românesc
 [docs/nvr-ai.md](docs/nvr-ai.md), [docs/ai-contract.md](docs/ai-contract.md),
 [docs/node-red.md](docs/node-red.md), [docs/mcp.md](docs/mcp.md) (serverul MCP și modelul de
 limbaj extern), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md).
+
+În română se țin README-ul, manualul și noutățile versiunilor mari; restul documentației e în
+engleză, cu cuprinsul în [docs/README.md](docs/README.md). Lista de schimbări în română, până la
+2.3.0 inclusiv, e păstrată în [docs/ro/istoric-schimbari.md](docs/ro/istoric-schimbari.md).
 
 ## Licență
 

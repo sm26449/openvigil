@@ -28,7 +28,7 @@ function stareClip(c) {
 
 function deseneazaLista() {
   $('#bc-list').innerHTML = lista(vizibile(), ([c, i]) => html`<div class="ad-row${i === bcCur ? ' on' : ''}" data-i="${i}" role="button" tabindex="0">
-      <span>${c.nume}</span>${stareClip(c)}</div>`, t('Niciun clip. Clipurile se taie din înregistrări cu scripts/banc.py taie (vezi docs/banc.md).'));
+      <span>${c.nume}</span>${stareClip(c)}</div>`, t('Niciun clip. Clipurile se taie din înregistrări cu scripts/banc.py taie (vezi docs/tracking-benchmark.md).'));
   for (const el of $('#bc-list').querySelectorAll('.ad-row')) {
     el.onclick = () => arata(+el.dataset.i);
     el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); arata(+el.dataset.i); } };

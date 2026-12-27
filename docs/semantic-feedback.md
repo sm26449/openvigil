@@ -1,86 +1,84 @@
-# Învățarea căutării din interfață
+# Teaching search from the interface
 
-Administratorul poate deschide **Învață căutarea** atât din rezultatele căutării globale,
-cât și din galeria de alarme. Descrierea este precompletată; pentru o întrebare se folosește
-conceptul căutat. Funcția necesită backendul semantic PostgreSQL activ.
+The administrator can open **Teach search** both from the global search results and from the alarm
+gallery. The description is filled in already; for a question, the searched concept is used. The
+feature needs the PostgreSQL semantic backend to be active.
 
-## Fluxul de lucru
+## Workflow
 
-1. Alege descrierea, camera și selecția. Lista descrierilor sugerează conceptele deja marcate.
-2. Verifică imaginea; apăsarea ei deschide o vedere mărită.
-3. Alege **Corect**, **Greșit** sau **Neclar**. Verdictul se salvează imediat pe server.
-4. Opțional, scrie o observație și apasă **Salvează observația**. Alegerea unui verdict
-   salvează și observația curentă.
-5. Revino în **Exemple salvate** pentru modificare sau **Elimină exemplul** pentru anulare.
+1. Choose the description, the camera and the selection. The list of descriptions suggests the
+   concepts already labeled.
+2. Check the image; clicking it opens an enlarged view.
+3. Choose **Correct**, **Wrong** or **Uncertain**. The verdict is saved on the server immediately.
+4. Optionally, write a note and press **Save note**. Choosing a verdict also saves the current note.
+5. Come back in **Saved examples** to change it, or press **Remove example** to undo it.
 
-Selecțiile au scopuri diferite:
+The selections have different purposes:
 
-- **Candidați de verificat**: până la 100 de rezultate ale modelului, în perioada și camera
-  selectate, înaintea corecțiilor umane. Pot apărea și exemple deja respinse, pentru reevaluare.
-- **Exemple salvate**: exemplele acestui concept, inclusiv cele mai vechi decât perioada
-  candidaților; filtrul de cameră se aplică în continuare. Imaginea copiată rămâne disponibilă.
-- **Din arhivă, după zi**: imagini indexate în ordine cronologică, fără selecție după scorul
-  conceptului. Navigarea este în pagini de 100. Acest mod poate găsi exemple omise din top-k;
-  nu reprezintă analiza întregii înregistrări sau a imaginilor care nu au fost indexate.
+- **Candidates to review**: up to 100 results from the model, in the selected period and camera, before
+  human corrections. Examples already rejected can also appear, for re-evaluation.
+- **Saved examples**: the examples of this concept, including those older than the candidates' period;
+  the camera filter still applies. The copied image stays available.
+- **From archive, by day**: indexed images in chronological order, not selected by the concept's score.
+  Navigation is in pages of 100. This mode can find examples missed by top-k; it is not an analysis of
+  the whole recording or of images that were not indexed.
 
-Schimbarea descrierii cere reîncărcarea selecției înaintea altui verdict. Erorile de salvare
-sunt afișate, iar un verdict eșuat nu apare ca salvat.
+Changing the description requires reloading the selection before another verdict. Save errors are
+displayed, and a failed verdict does not show as saved.
 
-## Ce învață aplicația
+## What the application learns
 
-Memoria este pentru **concept + imagine + versiunea imaginii + model**:
+The memory is per **concept + image + image version + model**:
 
-- **Corect** recuperează exemplul cunoscut la căutarea conceptului chiar dacă scorul modelului
-  este sub prag. În căutarea de imagini, exemplele confirmate apar primele. În răspunsurile
-  despre treceri, ele trec de prag și primesc marcajul de confirmare.
-- **Greșit** exclude exemplul pentru acel concept înaintea limitării rezultatelor.
-- **Neclar** păstrează observația pentru revizuire, fără să promoveze sau să excludă exemplul.
-- **Elimină exemplul** șterge memoria pentru acel concept și imagine.
+- **Correct** retrieves the known example when the concept is searched, even if the model's score is
+  below the threshold. In image search, confirmed examples come first. In answers about crossings, they
+  pass the threshold and get the confirmation mark.
+- **Wrong** excludes the example for that concept before the results are limited.
+- **Uncertain** keeps the note for review, without promoting or excluding the example.
+- **Remove example** deletes the memory for that concept and image.
 
-Perioada, camera și drepturile de acces se aplică și exemplelor confirmate. O imagine
-ștearsă din index nu este reintrodusă în rezultatele curente. Dacă pixelii au fost înlocuiți,
-verdictul vechii versiuni nu se aplică noii intrări. Camera și timpul rămân cele ale capturii;
-un exemplu confirmat nu devine o trecere nouă.
+The period, the camera and the access rights also apply to confirmed examples. An image deleted from
+the index is not put back into the current results. If the pixels were replaced, the verdict on the old
+version does not apply to the new entry. The camera and the time stay those of the capture; a confirmed
+example does not become a new crossing.
 
-Majusculele, diacriticele, punctuația și spațiile se normalizează în cheia conceptului.
-Sinonimele sau traducerile diferite nu sunt unite automat. Un camion poate fi corect pentru
-„camion” și greșit pentru „mașină de gunoi”. Eticheta detectorului nu este schimbată de verdict.
+Upper case, diacritics, punctuation and spaces are normalized in the concept's key. Different synonyms
+or translations are not merged automatically. A truck can be correct for "truck" and wrong for "garbage
+truck". The detector's label is not changed by the verdict.
 
-Aceasta este memorie explicită pentru exemple cunoscute. Nu reantrenează ponderile SigLIP
-și nu declară automat corecte alte imagini asemănătoare. Recunoașterea unor exemple noi,
-verificarea VLM selectivă și antrenarea unui model necesită validare separată. Numărătoarea
-bazată pe clase și jurnal nu este transformată prin aceste marcaje în numărătoare vizuală completă.
+This is explicit memory for known examples. It does not retrain the SigLIP weights and does not
+automatically declare other similar images correct. Recognizing new examples, selective VLM
+verification and training a model need separate validation. Counting based on classes and the event log
+is not turned by these labels into a complete visual count.
 
-## Persistență și operare
+## Persistence and operation
 
-`app/semantic_feedback.py` administrează schema `semantic_feedback`, creată prin mecanismul
-obișnuit de migrări. Fiecare exemplu păstrează conceptul, verdictul, observația, autorul,
-metadatele, amprenta și vectorul normalizat de 768 de dimensiuni. Imaginile marcate se copiază
-atomic în `data/semantic-feedback/`, cu identificatori hash. Ele rămân după retenția sursei,
-pentru consultare și dezvoltarea ulterioară a unui dataset.
+`app/semantic_feedback.py` manages the `semantic_feedback` schema, created through the usual migration
+mechanism. Each example keeps the concept, the verdict, the note, the author, the metadata, the
+fingerprint and the normalized 768-dimension vector. Labeled images are copied atomically to
+`data/semantic-feedback/`, with hash identifiers. They stay after the source's retention, for
+consultation and for developing a dataset later.
 
-Eliminarea ultimei referințe la o imagine o scoate și din directorul exemplelor. Aceeași
-imagine folosită de două concepte se păstrează până la eliminarea ambelor exemple.
-Modificarea unui exemplu păstrat rămâne posibilă și după expirarea vectorului din index.
-Backupul aplicației include tabelul PostgreSQL și directorul imaginilor păstrate.
-Imaginile sunt capturate sub aceeași blocare scurtă care fixează snapshotul relațional.
-Copierea îndelungată a celorlalte tabele și vectorilor continuă după eliberarea blocării,
-astfel încât editările din UI să poată continua fără a produce referințe fără imagine în backup.
+Removing the last reference to an image also removes it from the examples directory. The same image used
+by two concepts is kept until both examples are removed. A kept example can still be edited after its
+vector has expired from the index. The application backup includes the PostgreSQL table and the
+directory of kept images. The images are captured under the same short lock that fixes the relational
+snapshot. The long copy of the other tables and of the vectors goes on after the lock is released, so
+that edits from the UI can continue without producing references without an image in the backup.
 
-Rutele `/api/semantic/review`, `/api/semantic/review/feedback` și imaginile păstrate din
-`/api/semantic/review/image/<id>` sunt pentru administrator. POST/DELETE folosesc CSRF.
-Observațiile și autorul nu se publică prin răspunsurile normale de căutare pentru vieweri.
+The routes `/api/semantic/review`, `/api/semantic/review/feedback` and the kept images at
+`/api/semantic/review/image/<id>` are for the administrator. POST/DELETE use CSRF. The notes and the
+author are not published to viewers through the normal search responses.
 
-Corecțiile sunt citite din PostgreSQL la cerere, fără repornirea AI și fără reindexare GPU.
-Selecția candidaților folosește modelul deja încărcat în serviciul AI; arhiva și exemplele
-salvate pot fi consultate fără inferență nouă.
+Corrections are read from PostgreSQL on request, without restarting AI and without GPU reindexing. The
+candidate selection uses the model already loaded in the AI service; the archive and the saved examples
+can be viewed without new inference.
 
-## Validare
+## Validation
 
-`tests/test_semantic_feedback.py` verifică recuperarea sub prag, filtrarea negativelor înainte
-de top-k, izolarea pe concept/cameră/perioadă, retragerea verdictelor, versiunile imaginilor,
-păstrarea datelor după retenție, confidențialitatea observațiilor și backup/restaurare.
-Un test concurent șterge un exemplu după fixarea snapshotului și verifică atât continuarea
-editărilor, cât și păstrarea imaginii și a verdictului corespunzător în copia de siguranță.
-`tests/ui-semantic-learning.js` verifică modulele reale în browser, inclusiv erori de salvare,
-redeschidere, observații, anulare, navigarea arhivei, schimbarea descrierii, XSS, telefon și roluri.
+`tests/test_semantic_feedback.py` checks retrieval below the threshold, filtering of negatives before
+top-k, isolation by concept/camera/period, withdrawing verdicts, image versions, keeping the data after
+retention, the confidentiality of notes, and backup/restore. A concurrent test deletes an example after
+the snapshot is fixed and checks both that edits continue and that the image and its verdict are kept in
+the backup. `tests/ui-semantic-learning.js` checks the real modules in a browser, including save errors,
+reopening, notes, undo, archive navigation, changing the description, XSS, phone and roles.

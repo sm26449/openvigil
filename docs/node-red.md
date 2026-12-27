@@ -1,24 +1,24 @@
-# Automatizari cu Node-RED
+# Automations with Node-RED
 
-Sistemul nu incearca sa fie el motor de reguli. Da afara evenimentele intr-o forma stabila
-si primeste comenzi inapoi; ce se intampla intre ele decizi in Node-RED.
+The system does not try to be the rules engine itself. It sends events out in a stable form and takes
+commands back; what happens between them you decide in Node-RED.
 
-## Ce pleaca de la noi
+## What we send
 
-Fiecare eveniment ajunge ca `POST` JSON la adresele din **Setari → Detectie →
-Automatizari**. Livrarea se face pe un fir separat, cu trei incercari (pauze de 1 si 2
-secunde). Un Node-RED oprit nu incetineste niciodata detectia sau inregistrarea.
+Every event arrives as a JSON `POST` at the addresses in **Settings → Detection → Automations**.
+Delivery runs on a separate thread, with three attempts (pauses of 1 and 2 seconds). A stopped
+Node-RED never slows down detection or recording.
 
-| Eveniment | Cand se trimite |
+| Event | When it is sent |
 |---|---|
-| `detectie` | inteligenta artificiala a gasit un obiect (om, caine, pisica, pasare...) |
-| `alarma_camera` | camera a raportat ceva (miscare, linie trecuta, intrare in zona) |
-| `zgomot` | s-a depasit pragul de zgomot |
-| `camera_offline` / `camera_online` | o camera a picat sau a revenit |
-| `gol_inregistrare` | s-a pierdut inregistrare, sau retentia nu mai incape pe disc |
-| `sirena` | s-a declansat sirena (automat sau din API) |
+| `detectie` | the AI found an object (person, dog, cat, bird...) |
+| `alarma_camera` | the camera reported something (motion, line crossed, zone entry) |
+| `zgomot` | the noise threshold was exceeded |
+| `camera_offline` / `camera_online` | a camera went down or came back |
+| `gol_inregistrare` | recording was lost, or retention no longer fits on the disk |
+| `sirena` | the siren was triggered (automatically or from the API) |
 
-Forma mesajului:
+The shape of the message:
 
 ```json
 {
@@ -32,61 +32,64 @@ Forma mesajului:
 }
 ```
 
-Numele evenimentelor si cheile raman stabile: adaugam campuri, nu le redenumim. Fiecare
-livrare are `id` unic — daca reincercam dupa o eroare de retea, poti ignora duplicatul.
+(`eveniment` = event, `moment` = time, `sursa` = source, `nume` = name, `grup` = group, `eticheta` =
+label, `eticheta_ro` = the label in Romanian.)
 
-### Verificarea semnaturii
+Event names and keys stay stable: we add fields, we do not rename them. Every delivery has a unique
+`id` — if we retry after a network error, you can ignore the duplicate.
 
-Daca ai pus un secret, fiecare cerere poarta antetul `X-Semnatura: sha256=<hex>`, calculat
-cu HMAC-SHA256 peste corpul brut. In Node-RED, intr-un nod `function` pus imediat dupa
-`http in` (cu **Body: a parsed JSON object** dezactivat, ca sa ai corpul brut):
+### Verifying the signature
+
+If you set a secret, every request carries the header `X-Semnatura: sha256=<hex>` (signature),
+computed with HMAC-SHA256 over the raw body. In Node-RED, in a `function` node placed right after
+`http in` (with **Body: a parsed JSON object** disabled, so that you have the raw body):
 
 ```javascript
 const crypto = global.get('crypto') || require('crypto');
-const astept = 'sha256=' + crypto.createHmac('sha256', 'SECRETUL_TAU')
+const astept = 'sha256=' + crypto.createHmac('sha256', 'SECRETUL_TAU')   // YOUR_SECRET
                                  .update(msg.req.rawBody).digest('hex');
-if (msg.req.headers['x-semnatura'] !== astept) return null;  // nu e de la noi
+if (msg.req.headers['x-semnatura'] !== astept) return null;  // not from us
 msg.payload = JSON.parse(msg.req.rawBody);
 return msg;
 ```
 
-## Ce putem primi
+## What we accept
 
-Comenzile merg pe `/api/v1/...` cu jetonul din aceeasi pagina, trimis ca antet `X-Token`.
-Jetonul e separat de parola interfetei si il poti schimba oricand — fluxurile care il
-foloseau pe cel vechi se opresc, ceea ce e exact ce vrei daca a scapat pe undeva.
+Commands go to `/api/v1/...` with the token from the same page, sent as the `X-Token` header. The token
+is separate from the interface password and you can change it at any time — flows that used the old one
+stop working, which is exactly what you want if it leaked somewhere.
 
-| Comanda | Corp | Ce face |
+| Command | Body | What it does |
 |---|---|---|
-| `POST /api/v1/camera/<id>/sirena` | `{"sunet":1,"volum":100,"repetari":1}` | porneste sirena |
-| `POST /api/v1/camera/<id>/strobo` | `{"secunde":10}` | aprinde stroboscopul |
-| `POST /api/v1/camera/<id>/releu` | `{"pornit":true,"port":1}` | comuta iesirea de releu |
-| `POST /api/v1/camera/<id>/anunt` | `{"text":"Buna ziua","repetari":1}` | rosteste textul prin difuzor |
-| `GET /api/v1/camere` | — | lista camerelor si ce poate fiecare |
-| `GET /api/v1/stare` | — | cine inregistreaza, detectii active, spatiu, zgomot |
-| `GET /api/v1/camera/<id>/poza` | — | cadrul curent, ca JPEG |
+| `POST /api/v1/camera/<id>/sirena` | `{"sunet":1,"volum":100,"repetari":1}` | starts the siren |
+| `POST /api/v1/camera/<id>/strobo` | `{"secunde":10}` | turns on the strobe |
+| `POST /api/v1/camera/<id>/releu` | `{"pornit":true,"port":1}` | switches the relay output |
+| `POST /api/v1/camera/<id>/anunt` | `{"text":"Buna ziua","repetari":1}` | speaks the text through the speaker |
+| `GET /api/v1/camere` | — | the list of cameras and what each one can do |
+| `GET /api/v1/stare` | — | who is recording, active detections, space, noise |
+| `GET /api/v1/camera/<id>/poza` | — | the current frame, as JPEG |
 
-Fiecare camera raspunde doar la ce stie sa faca: o comanda de sirena catre o camera fara
-sirena intoarce `400` cu motivul, nu esueaza in tacere. Ia `poate` din `/api/v1/camere` si
-stii dinainte ce ai voie sa ceri.
+Each camera only answers to what it can do: a siren command to a camera without a siren returns `400`
+with the reason, it does not fail silently. Read `poate` (can) from `/api/v1/camere` and you know in
+advance what you may ask for.
 
-## Trei fluxuri de pornire
+## Three starter flows
 
-Importa `flux-exemplu.json` din acest director (Node-RED → meniu → Import), apoi
-inlocuieste `JETONUL_TAU` si adresa serverului. Contine:
+Import `flux-exemplu.json` from this directory (Node-RED → menu → Import), then replace `JETONUL_TAU`
+(your token) and the server address. It contains:
 
-1. **Salut la poarta** — la `detectie` cu `eticheta: person` pe camera de la intrare,
-   trimite un anunt vorbit. Are o pauza de 60 de secunde per camera, altfel cine sta la
-   poarta e salutat la fiecare cadru.
-2. **Lumina la miscare in spate** — la `alarma_camera` pe camerele din grupul „Spate",
-   comanda releul. Filtrarea se face pe `camera.grup`, nu pe id-uri: adaugi o camera in
-   grup si intra automat in flux.
-3. **Anunt cand apare un animal** — la `detectie` cu eticheta de animal, ia poza prin
-   `/poza` si o trimite mai departe.
+1. **Greeting at the gate** — on `detectie` with `eticheta: person` on the entrance camera, it sends a
+   spoken announcement. It has a 60-second pause per camera, otherwise whoever stands at the gate is
+   greeted on every frame.
+2. **Light on motion at the back** — on `alarma_camera` on the cameras in the "Spate" (back) group, it
+   switches the relay. Filtering is done on `camera.grup`, not on ids: add a camera to the group and it
+   joins the flow automatically.
+3. **Announcement when an animal appears** — on `detectie` with an animal label, it takes the picture
+   through `/poza` and passes it on.
 
-## De ce nu MQTT (deocamdata)
+## Why not MQTT (for now)
 
-Node-RED consuma HTTP nativ, deci webhook-urile nu cer niciun serviciu in plus. Un broker
-MQTT ar aduce reconectare automata si mesaje retinute — utile daca fluxurile ajung sa fie
-multe sau daca vrei integrare directa cu Home Assistant. Se poate adauga peste ce exista
-acum, fara sa schimbam forma mesajelor.
+Node-RED consumes HTTP natively, so webhooks need no extra service. An MQTT broker would bring
+automatic reconnection and retained messages — useful if the flows become many or if you want direct
+integration with Home Assistant. It can be added on top of what exists now, without changing the shape
+of the messages.

@@ -3286,7 +3286,7 @@
   "completat; nerulat încă": "filled in; not run yet",
   "{n} diferențe la ultima rulare": "{n} differences in the last run",
   "bancul a numărat exact": "the bench counted exactly",
-  "Niciun clip. Clipurile se taie din înregistrări cu scripts/banc.py taie (vezi docs/banc.md).": "No clips. Clips are cut from recordings with scripts/banc.py taie (see docs/banc.md).",
+  "Niciun clip. Clipurile se taie din înregistrări cu scripts/banc.py taie (vezi docs/tracking-benchmark.md).": "No clips. Clips are cut from recordings with scripts/banc.py taie (see docs/tracking-benchmark.md).",
   "{n} clipuri · {c} completate": "{n} clips · {c} filled in",
   "Ultima rulare ({la}): {exacte}/{total} verificări exacte, eroare {err}, {ce}/{cl} clipuri fără nicio diferență": "Last run ({la}): {exacte}/{total} exact checks, error {err}, {ce}/{cl} clips without any difference",
   "Bancul n-a rulat încă.": "The bench has not run yet.",

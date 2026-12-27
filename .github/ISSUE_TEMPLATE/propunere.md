@@ -1,15 +1,15 @@
 ---
-name: Feature request / Propunere
-about: A new feature or a change in behaviour · O funcție nouă sau o schimbare de comportament
+name: Feature request
+about: A new feature or a change in behaviour
 labels: propunere
 ---
 
-*English or Romanian, as you prefer. · Scrie în engleză sau în română, cum îți e mai ușor.*
+*Romanian is welcome too.*
 
-**The problem it solves · Problema pe care o rezolvă**
+**The problem it solves**
 What you cannot do today, or what is hard to do.
 
-**How you picture it · Cum ai vedea-o**
+**How you picture it**
 Where in the UI or API, which settings, what happens in the edge cases.
 
 **Context**

@@ -6,7 +6,7 @@
 > **Document istoric.** Scris pe parcurs, in timp ce sistemul a fost construit pentru instalatia
 > de origine (18 camere Hikvision, un NVR Hikvision, servicii systemd, criptare fscrypt pe
 > gazda). Varianta publica ruleaza in Docker: vezi [README](../../README.ro.md) si
-> [docs/operare.md](../operare.md). Sectiunile „Servicii (systemd)”, „criptare” si referintele
+> [docs/operations.md](../operations.md). Sectiunile „Servicii (systemd)”, „criptare” si referintele
 > la NVR-ul Hikvision, la Traefik sau la cai de pe gazda descriu etape vechi si nu se aplica
 > instalarii din Docker; sunt pastrate ca jurnal al deciziilor.
 
@@ -368,7 +368,7 @@ LPR, reguli active, cadre etichetate), ca sa vezi dintr-o privire ce produce fie
   Merge și fără serviciul extern, pe botul propriu.
 - **Problemele de înregistrare** se anunță o singură dată, când apar, și se închid când dispar
   („scrie din nou”); golurile unei camere care nu mai scrie deloc nu se mai anunță separat.
-- Tipurile, contractul și un exemplu de șabloane: `docs/alerte.md`.
+- Tipurile, contractul și un exemplu de șabloane: `docs/alerts.md`.
 
 ## Recunoastere persoane (Face ID)
 Cand detectia YOLO confirma un om, `app/faces.py` cere camerei un cadru la rezolutie
@@ -702,7 +702,7 @@ timer systemd care urmareste `docker compose ps`). Din aplicatie, watchdog-ul di
 Telegram/email camera cazuta sau revenita, NVR-ul cazut (daca e folosit) si discul aproape plin.
 Configurarea instalarii sta in `.env` (pornit din `.env.example`, nu intra in git), iar camerele,
 setarile si conturile in `data/`. Operarea de zi cu zi (actualizare, copii, mutare, porturi):
-`docs/operare.md`.
+`docs/operations.md`.
 
 ## Navigare (tranzitie live <-> inregistrari)
 **In overlay-ul HD** (click pe orice camera): sub player e bara de **time-shift** —
@@ -782,9 +782,9 @@ rezonabile si modul "la miscare" pe camerele linistite.
 
 ## Acces din afara casei (HTTPS, push)
 HTTPS nu e in nvr-web (waitress nu face TLS): il termina **Traefik**-ul din
-`docker-setup` (pv-stack), care are deja certificate Let's Encrypt prin DNS-01 Cloudflare.
-Nume: `nvr.exemplu.ro`, A record spre IP-ul LAN (ca `mbus`), fara proxy Cloudflare. Un
-fisier dinamic `nvr.yml` in `/docker-storage/pv-stack/traefik/config/dynamic/` cu doua
+alt stack de pe gazda, care are deja certificate Let's Encrypt prin DNS-01 Cloudflare.
+Nume: `nvr.exemplu.ro`, A record spre IP-ul LAN, fara proxy Cloudflare. Un
+fisier dinamic `nvr.yml` in directorul de configurare dinamica al lui Traefik, cu doua
 rute pe `Host(nvr.exemplu.ro)`: `/api/ws` si `/api/frame.jpeg` -> `http://172.20.0.1:8076`
 (releul autentificat; pe HTTPS browserul cere fluxurile pe aceeasi origine, `GO2RTC =
 location.origin` in app.js), restul -> `http://172.20.0.1:8079`; `certResolver: cloudflare`.
@@ -946,7 +946,7 @@ Toate din tabul Inregistrari (`app/analiza.py`, `app/routes_analiza.py`), pe cam
   openvigil, sau un director montat); daca trimiterea pica, Telegram anunta. „Fa o copie
   acum" ruleaza ca job. **Cheia** se arata din Setari → Unelte si trebuie notata in alta parte —
   fara ea copia e inutila. **Refacerea** (fisierele si baza) e descrisa pas cu pas in
-  `docs/operare.md` („Refacerea dintr-o copie”): copia se verifica integral, se despacheteaza separat,
+  `docs/operations.md` („Refacerea dintr-o copie”): copia se verifica integral, se despacheteaza separat,
   baza se incarca intr-o singura tranzactie verificata fata de manifest, abia apoi fisierele se pun la
   loc. Testul de restaurare ruleaza in pytest (`tests/test_backup_nocturn.py`).
 - **Lant de custodie** (`app/lant.py`, tabelul `segmente` din PostgreSQL): nvr-record calculeaza SHA-256

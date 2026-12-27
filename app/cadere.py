@@ -2,7 +2,7 @@
 """Regula de cădere — orchestrarea (partea nvr-ai). Leagă percepția (pose) de logica pură
 (reguli.scor_cadere + dwell), confirmă cu VLM și, la declanșare, emite un eveniment `cadere`.
 Politica și escaladarea (incident critic, Telegram, alertd) le face nvr-web pe evenimentul ăsta
-— vezi docs/reguli-analiza.md.
+— vezi docs/analysis-rules.md.
 
 Pose și VLM sunt INJECTATE (`keypoints_fn`, `confirm_fn`), ca orchestratorul să fie testabil
 fără model. În viață le dau `cadere_pose.keypoints` și o întrebare la Qwen.

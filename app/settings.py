@@ -212,7 +212,7 @@ DEFAULTS = {
     "alert_service_url": "http://127.0.0.1:5090/v1/fire",
     "alert_service_key": "",
     "alert_service_type": "nvr_cadere",
-    # Regula de cadere (vezi docs/reguli-analiza.md). Pornire per camera in detect.json
+    # Regula de cadere (vezi docs/analysis-rules.md). Pornire per camera in detect.json
     # (cheia `cadere`), ca `scena_noapte`. Pragurile aici sunt globale, reglabile din UI.
     "cadere_pose_conf": 0.5,        # incredere minima pe keypoints
     "cadere_scor_prag": 0.6,        # pragul scorului geometric de cadere

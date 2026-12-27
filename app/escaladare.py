@@ -6,14 +6,14 @@ decide canalele (Telegram, SMS, email…), throttling-ul și retry-ul — noi do
 Decuplat și opțional: dacă setarea `alert_service_key` e goală, nu facem nimic. Niciodată nu
 ridică și nu blochează (best-effort, timeout scurt, în fir) — o regulă critică (ex. căderea unei
 persoane) nu are voie să cadă fiindcă escaladarea nu răspunde; alerta primară a NVR-ului pleacă
-oricum pe canalele proprii. Vezi docs/reguli-analiza.md și docs/alerte.md.
+oricum pe canalele proprii. Vezi docs/analysis-rules.md și docs/alerts.md.
 
 `alerta()` trimite prin serviciu și alertele operaționale (cameră/NVR căzut, disc, înregistrare,
 copie de siguranță, rezumat…), câte un tip `nvr_*` fiecare: canalele, SMS-ul, rate-limit-ul și
 confirmarea le decide serviciul. Botul propriu (notify.send) rămâne rezervă: dacă serviciul nu e
 configurat, nu răspunde, dă eroare, nu cunoaște tipul sau toate canalele lui au eșuat, mesajul
 pleacă pe Telegram/email ca înainte. O suprimare voită (throttle, ore de liniște, amânare) NU
-cade pe rezervă — e decizia serviciului. Vezi docs/alerte.md.
+cade pe rezervă — e decizia serviciului. Vezi docs/alerts.md.
 """
 import re
 import threading
@@ -80,7 +80,7 @@ def escaladeaza(context, tip=None, sync=False, eid=None):
 
 # suprimari voite (decizia serviciului) -> fara rezerva; restul (unknown_type, eroare) -> rezerva
 REZERVA_LA = {"unknown_type"}
-# starile din contract (docs/alerte.md); cand nicio notificare nu descrie apelul, `status` e
+# starile din contract (docs/alerts.md); cand nicio notificare nu descrie apelul, `status` e
 # chiar valoarea episodului (repeat / resolved / not_found)
 STARI = {"sent", "partial", "pending", "failed", "suppressed", "opened", "repeat", "resolved", "not_found"}
 _EPISOD_OK = re.compile(r"[^A-Za-z0-9._:@/-]")

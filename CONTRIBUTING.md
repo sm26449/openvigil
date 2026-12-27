@@ -1,73 +1,80 @@
-# Contribuții
+# Contributing
 
-OpenVigil a fost scris pentru o singură instalație și e publicat așa cum e, cu tot
-istoricul deciziilor în `docs/ro/manual.md`. Contribuțiile sunt binevenite, cu câteva reguli
-simple ca lucrurile să rămână coerente.
+OpenVigil was written for a single installation and is published as is, with the whole history of
+its decisions in `docs/en/manual.md`. Contributions are welcome, with a few simple rules that keep
+things consistent.
 
-## Limba
+## Language of the project
 
-- Codul, comentariile și commit-urile sunt în **română**; textul sursă al interfeței e tot
-  în română (cu diacritice), iar cheile JSON și identificatorii rămân ASCII.
-- Interfața e multilingvă (`app/i18n.py`, `t()` în `00-core.js`): **cheia unui text e
-  textul românesc**. Orice text nou vizibil utilizatorului se scrie `t("Text românesc")` în
-  Python sau `t('Text românesc')` în JavaScript, cu parametri `{x}` (nu f-string, nu bucăți
-  lipite), și primește o intrare în `app/static/i18n/en.json`. Textul din `index.html` e
-  tradus automat de server, nu are nevoie de marcaje. `python3 scripts/i18n_check.py`
-  (rulat și de pytest) spune ce lipsește din dicționare.
-- O limbă nouă = un fișier `app/static/i18n/<cod>.json` cu `_meta.nume` și toate cheile din
-  `en.json`; glosarul de termeni e în `docs/i18n.md`.
-- Documentația publică (`README.md`, acest fișier, `SECURITY.md`) e și în engleză.
-- Issue-urile și pull request-urile pot fi scrise în engleză sau în română.
+- Issues, pull requests, comments and commit messages are welcome in **English or Romanian**.
+- Identifiers and code comments are mostly Romanian, for historical reasons. New code may be
+  commented in English. JSON keys and identifiers stay ASCII.
+- The UI text keys are Romanian (see the next section). If you do not speak Romanian, ask for help
+  with the key in the pull request.
+- [`AGENTS.md`](AGENTS.md), section 3, has a glossary of the Romanian terms used in the code.
+- Public documentation is written in English; the README, the manual and the what's-new pages also
+  exist in Romanian.
 
-## Cum rulezi local
+## Interface text and translations
+
+- The interface is multilingual (`app/i18n.py`, `t()` in `00-core.js`): **the key of a text is the
+  Romanian text itself**, with diacritics. Any new text visible to the user is written as
+  `t("Text românesc")` in Python or `t('Text românesc')` in JavaScript, with `{x}` parameters (not
+  an f-string, not glued pieces), and gets an entry in `app/static/i18n/en.json`. The text in
+  `index.html` is translated automatically by the server and needs no markup.
+  `python3 scripts/i18n_check.py` (also run by pytest) tells you what is missing from the
+  dictionaries.
+- A new language = one file `app/static/i18n/<code>.json` with `_meta.nume` (the language name) and
+  all the keys in `en.json`; the glossary of terms is in `docs/i18n.md`.
+
+## Running it locally
 
 ```bash
-cp .env.example .env            # ajustează porturile dacă e nevoie
-docker compose up -d --build    # sau cu -f docker-compose.gpu.yml pentru NVIDIA
+cp .env.example .env            # adjust the ports if needed
+docker compose up -d --build    # or with -f docker-compose.gpu.yml for NVIDIA
 docker compose run --rm --no-deps web test                    # pytest
-# dezvoltare pe interfata: codul din repo montat in containerul web (schimbarile din app/static
-# se vad la reincarcarea paginii; cele din Python dupa `restart web`). Suprapunerea se aplica
-# doar cu `up -d` (un simplu `restart` pastreaza montarile vechi ale containerului).
+# interface development: the code in the repo mounted into the web container (changes in app/static
+# show up when the page is reloaded; Python changes after `restart web`). The overlay is applied
+# only by `up -d` (a plain `restart` keeps the container's old mounts).
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d web
-cd tests && npm ci && npm run test:ui                # regresia de interfata, izolata (ca in CI)
-# Playwright cere Node >= 20; pe o gazda mai veche, si pentru suita pe instanta vie
-# (ui-test.js), vezi tests/README.md
-python3 scripts/module_check.py                     # modulele ES ale interfeței
-python3 scripts/module_index.py                     # harta modulelor (docs/module.md) la zi
+cd tests && npm ci && npm run test:ui                # the interface regression suite, isolated (as in CI)
+# Playwright needs Node >= 20; on an older host, and for the suite that runs against a live
+# instance (ui-test.js), see tests/README.md
+python3 scripts/module_check.py                     # the interface's ES modules
+python3 scripts/module_index.py                     # the module map (docs/module.md) is up to date
 ```
 
-Fără Docker (lock-ul trage PyTorch pentru CUDA 13 și onnxruntime-gpu, deci are sens doar pe o
-mașină cu placă NVIDIA): `python3 -m venv venv && venv/bin/pip install -r requirements.lock`, apoi
-`venv/bin/python app/server_main.py` (și `record_main.py`, `ai_main.py`, `gen_go2rtc.py` +
-go2rtc) cu variabilele din `.env` exportate.
+Without Docker (the lock file pulls PyTorch for CUDA 13 and onnxruntime-gpu, so it only makes sense
+on a machine with an NVIDIA card): `python3 -m venv venv && venv/bin/pip install -r requirements.lock`,
+then `venv/bin/python app/server_main.py` (and `record_main.py`, `ai_main.py`, `gen_go2rtc.py` +
+go2rtc) with the variables from `.env` exported.
 
-## Reguli de cod
+## Code rules
 
-- Python 3.12, fără framework-uri noi fără motiv; `requirements.lock` e sursa adevărului.
-- O schimbare de tabelă nu se face în `CREATE TABLE IF NOT EXISTS`, ci ca migrare
-  numerotată în `MIGRARI` din modulul respectiv (`aplica()` din `app/db.py` le aplică o singură
-  dată, în ordine); schema inițială rămâne cea completă, pentru bazele noi.
-- Harta codului: [`docs/module.md`](docs/module.md), generată de `scripts/module_index.py` din
-  docstring-uri. Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), iar
-  prima linie a docstring-ului lui spune ce face.
-- Interfața e în module ES simple (`app/static/js/*.js`), fără pas de build. Orice
-  `innerHTML` nou trece prin `html\`\`` (escapare + CSP strict). `scripts/module_check.py`
-  trebuie să afișeze `ok`.
-- Rutele lungi sunt joburi (`app/jobs.py`), nu cereri care țin conexiunea.
-- Niciun secret în cod, în teste sau în capturi: parolele camerelor stau în `data/`, contul
-  de test vine din variabile de mediu.
-- Testele însoțesc schimbarea: `tests/test_*.py` pentru backend, `tests/ui-regresie.js` pentru
-  ce vede utilizatorul.
+- Python 3.12, no new frameworks without a reason; `requirements.lock` is the source of truth.
+- A table change is not made in `CREATE TABLE IF NOT EXISTS`, but as a numbered migration in
+  `MIGRARI` (migrations) in the module concerned (`aplica()` in `app/db.py` applies each one only
+  once, in order); the initial schema stays the complete one, for new databases.
+- The code map: [`docs/module.md`](docs/module.md), generated by `scripts/module_index.py` from the
+  docstrings. A new module gets a domain in `DOMENII` (domains) in that script (CI fails otherwise),
+  and the first line of its docstring says what it does.
+- The interface is plain ES modules (`app/static/js/*.js`), with no build step. Any new `innerHTML`
+  goes through `` html`` `` (escaping + strict CSP). `scripts/module_check.py` must print `ok`.
+- Long routes are jobs (`app/jobs.py`), not requests that hold the connection open.
+- No secrets in code, tests or screenshots: camera passwords live in `data/`, and the test account
+  comes from environment variables.
+- Tests come with the change: `tests/test_*.py` for the backend, `tests/ui-regresie.js` for what the
+  user sees.
 
-## Commit-uri
+## Commits
 
-[Conventional Commits](https://www.conventionalcommits.org/) în română:
-`feat(inregistrare): ...`, `fix(stare): ...`, `docs: ...`. Un commit = o schimbare cu sens.
+[Conventional Commits](https://www.conventionalcommits.org/), in English or Romanian:
+`feat(inregistrare): ...`, `fix(stare): ...`, `docs: ...`. One commit = one meaningful change.
 
-## Pull request
+## Pull requests
 
-1. Descrie problema, nu doar soluția.
-2. Spune cum ai testat (comenzile de mai sus, pe ce hardware).
-3. Dacă schimbi ceva din `docs/ai-contract.md` (contractul web ↔ ai), spune explicit.
+1. Describe the problem, not just the solution.
+2. Say how you tested (the commands above, on what hardware).
+3. If you change anything in `docs/ai-contract.md` (the web ↔ ai contract), say so explicitly.
 
-Pentru probleme de securitate vezi `SECURITY.md`, nu deschide un issue public.
+For security problems see `SECURITY.md`; do not open a public issue.

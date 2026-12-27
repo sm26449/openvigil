@@ -1,15 +1,15 @@
 # openvigil.dev
 
-Pagina din `site/` rulează pe mașina publică a proiectelor noastre, în spatele Traefik-ului
-ei (TLS Let's Encrypt prin DNS-01 Cloudflare, Cloudflare proxy în față), ca un container
-nginx neprivilegiat pe rețeaua Docker `web`, fără porturi publicate.
+The page in `site/` runs on our projects' public machine, behind its Traefik (Let's Encrypt TLS
+through Cloudflare DNS-01, with the Cloudflare proxy in front), as an unprivileged nginx container
+on the `web` Docker network, with no published ports.
 
-Actualizare, pe mașină:
+To update, on the machine:
 
 ```bash
-cd /home/website/sites/openvigil
+cd /path/to/openvigil
 git pull --ff-only
 docker compose -f deploy/site/docker-compose.yml up -d --build
 ```
 
-Verificare: `curl -sI https://openvigil.dev | head -5` și `/healthz`.
+To check: `curl -sI https://openvigil.dev | head -5` and `/healthz`.

@@ -1,26 +1,26 @@
 ---
-name: Bug / Problemă
-about: Something does not work as documented · Ceva nu merge cum scrie în documentație
+name: Bug
+about: Something does not work as documented
 labels: bug
 ---
 
-*English or Romanian, as you prefer. · Scrie în engleză sau în română, cum îți e mai ușor.*
+*Romanian is welcome too.*
 
-**What happens · Ce se întâmplă**
+**What happens**
 What you did, what you expected, what happened instead.
 
-**Steps to reproduce · Cum reproduc**
+**Steps to reproduce**
 1.
 2.
 
-**Environment · Mediul**
+**Environment**
 - OpenVigil version (commit or tag):
 - Install: Docker (`install.sh`) / manual
 - Host: distribution + version, `docker --version`, GPU (`nvidia-smi`, or "none")
 - Cameras: model + firmware (e.g. DS-2CD2T65FWD-I8, V5.6.2), Hikvision or ONVIF
 - Interface language: en / ro
 
-**Logs · Jurnale**
+**Logs**
 ```
 docker compose logs --since 30m web record ai go2rtc
 ```

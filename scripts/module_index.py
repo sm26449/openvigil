@@ -161,7 +161,10 @@ def probleme_unde():
 
 
 def genereaza():
-    r = ["# Harta modulelor", "",
+    r = ["# Harta modulelor / Module map", "",
+         "*In English: every module and its role, by area, generated from the docstrings in the code. The code",
+         "is commented in Romanian, so the descriptions are too; AGENTS.md has a short glossary and an English",
+         "table of where to find things.*", "",
          "Generat de `scripts/module_index.py` din docstring-urile și antetele modulelor; nu edita de mână.",
          "Un modul nou primește un domeniu în `DOMENII` din script (CI pică altfel), apoi",
          "`python3 scripts/module_index.py --scrie`.", "",
