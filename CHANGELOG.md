@@ -45,6 +45,8 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
 - **Recunoașterea sunetelor, în probă** (oprită implicit): alarma unui detector de fum, după ritmul bipurilor, și
   geamul spart, cu un model local. Cât ține proba doar notează, cu sunetul alături, iar tu spui ce a fost
   adevărat. Spune și care camere anunță microfon, dar nu aud nimic.
+- **Modul demo arată o casă, nu bare de test.** Cele patru camere demo filmează o casă desenată în 3D, în care un
+  om vine acasă și trece o mașină; detecția chiar îi găsește. Camerele demo adăugate mai demult rămân cum erau.
 - **Panoul camerei.** Lângă imaginea unei camere vezi ce s-a întâmplat de la ultima ta vizită, cu poze și cu
   trecerile apropiate strânse într-un singur rând, plus ce vede detecția acum și de ce ignoră ceva. Un clic
   duce la moment în înregistrare. Pe telefon e o foaie de jos, cu numărul noutăților pe buton. Tot de acolo dai
@@ -80,6 +82,8 @@ Formatul urmează [Keep a Changelog](https://keepachangelog.com/) și
   16:9 nu se mai completează unele după altele: tura de urmărire a 18 camere, 244 → 169 ms.
 
 ### Corectat
+- **Calibrarea pe hartă** respingea („punctele nu dau o transformare validă”) orice cameră în al cărei cadru se vedea
+  orizontul la o înclinare mică. Acum punctele de pe sol se acceptă, iar cerul rămâne în afara planului.
 - **Ora din filigran era în avans** (exporturi MP4, fișa evenimentului, ZIP-ul dosarului), cu până la 17 secunde pe
   camerele cu cadre complete rare. Acum clipul cu filigran începe exact la secunda cerută. Pentru probe,
   exportă din nou clipurile vechi cu filigran.

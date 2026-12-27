@@ -358,12 +358,12 @@ def _camera_noua_onvif(job, cams, ip, user, pw, port, name, http_port):
 jobs.register("camera_noua", _job_camera_noua)
 
 
-DEMO_CAMERE = (("Intrare", "testsrc2"), ("Curte", "testsrc"), ("Garaj", "smptebars"), ("Stradă", "gradients"))
+DEMO_CAMERE = (("Intrare", "intrare"), ("Alee", "alee"), ("Grădină", "gradina"), ("Stradă", "strada"))
 
 
 @bp.route("/api/demo/camere", methods=["POST"])
 def api_demo_camere():
-    """Mod demo: {actiune: "adauga"} pune 4 camere sintetice (go2rtc le genereaza imaginea,
+    """Mod demo: {actiune: "adauga"} pune 4 camere sintetice (filmele casei desenate din app/demo,
     fara nicio camera reala); {actiune: "sterge"} le scoate. Pentru instalari goale, teste
     si capturi de ecran care nu arata casa nimanui."""
     b = request.get_json(silent=True) or {}

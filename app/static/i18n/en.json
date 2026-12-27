@@ -1,4 +1,6 @@
 {
+  "Alee": "Driveway",
+  "Grădină": "Garden",
   "Șterge chenarul {n}: {ce}": "Delete box {n}: {ce}",
   "Alege întâi chenarul: atinge-l pe imagine sau apasă ✕ în dreptul lui.": "Pick the box first: tap it on the image or press its ✕.",
   "{v} din {n} confirmate": "{v} of {n} confirmed",
@@ -1825,7 +1827,7 @@
   "Păstreaz-o în altă parte decât serverul (manager de parole). Refacere: {cmd}": "Keep it somewhere other than the server (password manager). Restore: {cmd}",
   "Pasăre": "Bird",
   "pasăre": "bird",
-  "Patru camere sintetice (imaginea o generează go2rtc, fără nicio cameră reală): vezi interfața și înregistrarea pe o instalare goală, faci capturi fără casa nimănui. Se înregistrează ca orice cameră, deci scoate-le când nu-ți mai trebuie.": "Four synthetic cameras (go2rtc generates the image, no real camera): see the interface and recording on an empty install, take screenshots without anyone's house. They record like any camera, so remove them when you no longer need them.",
+  "Patru camere care filmează o casă desenată (fără nicio cameră reală): vezi interfața și înregistrarea pe o instalare goală, faci capturi fără casa nimănui. Se înregistrează ca orice cameră, deci scoate-le când nu-ți mai trebuie.": "Four cameras filming a drawn house (no real camera at all): explore the interface and recording on an empty install, take screenshots without showing anyone's house. They record like any camera, so remove them when you no longer need them.",
   "Pauză / redă (Space sau K)": "Pause / play (Space or K)",
   "Pauză între declanșări": "Pause between triggers",
   "Pauză între notificări (secunde/cameră/tip)": "Pause between notifications (seconds/camera/type)",

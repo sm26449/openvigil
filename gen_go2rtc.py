@@ -117,6 +117,8 @@ def generate(gpu_masca=None):
         # template de INPUT pt. playback din inregistrarile locale (lista concat cu inpoint);
         # -re = pace realtime, altfel ffmpeg trimite tot fisierul dintr-o data.
         # Variantele 'n' decodeaza pe GPU; cele simple raman fallback fara placa video.
+        # camerele demo: filmul casei desenate, in bucla, la viteza reala (drivers.DEMO_FILME)
+        '  demo: "-re -stream_loop -1 -i {input}"',
         '  vodcat: "-re -f concat -safe 0 -i {input}"',
         '  vodcatn: "-re -hwaccel cuda -f concat -safe 0 -i {input}"',
         # REDARE ACCELERATA. Doua bucati care trebuie sa mearga impreuna: -readrate citeste

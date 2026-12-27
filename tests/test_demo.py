@@ -1,4 +1,4 @@
-"""Modul demo: camere sintetice (vendor „demo”) — surse go2rtc lavfi, fara actiuni, fara retea."""
+"""Modul demo: camere sintetice (vendor „demo”) — filme desenate sau surse lavfi, fara actiuni, fara retea."""
 import os
 import sys
 
@@ -15,6 +15,19 @@ def test_sursele_sunt_sintetice_si_diferite_pe_marime():
     assert drivers.rtsp_sub(CAM).startswith("ffmpeg:virtual?video=smptebars&size=640x360")
     # tipar necunoscut -> cel implicit, nu o comanda arbitrara catre ffmpeg
     assert "video=testsrc2&" in drivers.rtsp_main({**CAM, "demo": "; rm -rf /"})
+
+
+def test_filmele_casei_exista_si_au_doua_marimi():
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    import gen_go2rtc
+    for film in drivers.DEMO_FILME:
+        cam = {**CAM, "demo": film}
+        cale = os.path.join(drivers.DEMO_DIR, film + ".mp4")
+        assert os.path.getsize(cale) > 100_000                       # filmul e livrat cu aplicatia
+        assert drivers.rtsp_main(cam) == f"ffmpeg:{cale}#input=demo#video=copy"
+        assert drivers.rtsp_sub(cam) == f"ffmpeg:{cale}#input=demo#video=h264#width=640"
+    with open(gen_go2rtc.__file__, encoding="utf-8") as f:            # sablonul cerut de #input=demo
+        assert 'demo: "-re -stream_loop -1 -i {input}"' in f.read()
 
 
 def test_fara_retea_si_fara_actiuni():
