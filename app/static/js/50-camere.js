@@ -1344,6 +1344,7 @@ function hcAi(ai) {
       : ai.gpu, typeof ai.gpu === 'object' && ai.gpu.procent >= 90) : '',
     ai.video_gpu != null ? hcRand(t('Codare video pe placă'), ai.video_gpu ? t('merge') : t('nu merge (HD și redarea pe procesor)'), !ai.video_gpu) : '',
     hcUrmarire(ai.urmarire),
+    ai.neobisnuit ? hcRand(t('Detecția față de ultima săptămână'), ai.neobisnuit.length ? ai.neobisnuit.join(' · ') : t('ca de obicei'), ai.neobisnuit.length > 0) : '',
     hcSubsistem(t('Fețe'), ai.face),
     hcSubsistem(t('Numere (LPR)'), ai.lpr),
     hcSubsistem(t('Descriere'), ai.descriere),

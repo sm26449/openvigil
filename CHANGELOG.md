@@ -9,6 +9,9 @@ Entries up to 2.3.0 were translated from Romanian; the original is kept in
 ## [Unreleased]
 
 ### Added
+- **An alarm for detection itself.** Once a day every camera is compared with its own last week; you get
+  one message when a camera reports far more than usual (a parked car, a decorated tree taken for a
+  person) or has seen nothing for two days. Also shown in Health.
 - **The first start shows what to do.** With no camera yet, Live offers three steps (scan the network,
   enter an address, try it with the demo cameras) instead of an empty screen; an account without access
   to any camera is told to ask the administrator.
@@ -21,6 +24,8 @@ Entries up to 2.3.0 were translated from Romanian; the original is kept in
   [Cameras](docs/cameras.md), the models in daily use and what works on each.
 
 ### Fixed
+- A parked car that the detector saw only now and then at night was announced again at every sighting,
+  hundreds of times. After a few announcements in exactly the same place it is now treated as parked.
 - On the AI and Settings screens the page title covered the main menu when scrolling.
 - The default camera group kept its Romanian name in the English interface.
 - The "Add camera" form showed the ONVIF port for Hikvision cameras too, and could run off a short screen.

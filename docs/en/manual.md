@@ -187,6 +187,9 @@ In this order:
 4. **Turn on the learned filter** on cameras that repeat the same mistakes.
 5. **Mostly at night?** Apply the higher night threshold when **Recommendations** suggests it.
 
+Once a day OpenVigil compares each camera with its own last week and tells you if it suddenly reports far
+more, or has seen nothing for two days. The same line is in **Health**.
+
 The known patterns, with the cause of each, are in [Known issues](../known-issues.md).
 
 ## Alerts

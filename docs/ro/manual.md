@@ -180,6 +180,9 @@ pentru care detectorul nu are nume. Pornește în probă, fără alarme: răspun
 4. **Pornește filtrul învățat** la camerele care repetă aceleași greșeli.
 5. **Mai ales noaptea?** Aplică pragul de noapte mai mare când îl propune **Recomandări**.
 
+O dată pe zi, OpenVigil compară fiecare cameră cu săptămâna ei și te anunță dacă raportează brusc mult mai mult sau
+dacă n-a mai văzut nimic de două zile. Același rând apare și în **Sănătate**.
+
 Tiparele cunoscute, cu cauza fiecăruia, sunt în [Known issues](../known-issues.md) (în engleză).
 
 ## Anunțuri

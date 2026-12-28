@@ -504,6 +504,52 @@ def suprapune(cam, box, refresh=False, pierdute=False):
     return None
 
 
+# Vehiculul parcat pe care urmarirea nu-l tine destul ca sa intre in registru. Noaptea, pe IR sau in
+# ceata, detectorul il vede doar din cand in cand: niciun track nu ajunge la STATIONAR_MIN, deci
+# fiecare revedere era o „aparitie noua” (27/28 dec 2026: 275 de anunturi pentru o singura masina, la
+# ~30 s unul de altul). Aici se tin minte locurile ANUNTATE: acelasi chenar, anuntat de REPET_N ori in
+# cel putin STATIONAR_MIN secunde, cu pauze sub REPET_PAUZA, e un lucru care sta pe loc.
+# Pragul de suprapunere e mult mai strict decat ADOPT_IOU: pe o strada, masinile care trec nu lasa
+# de mai multe ori acelasi chenar (probat pe ~5.700 de detectii: niciuna oprita pe camerele de strada).
+# Tace doar anuntul de detectie; confirmarea de intrus si registrul de parcare NU se uita aici.
+REPET_IOU = 0.70
+REPET_PAUZA = 600
+REPET_N = 3
+_repetate = {}         # cam -> [{box, t0, last, n}]
+
+
+def _repetat(cam, box, now):
+    """Locul anuntat care se potriveste cel mai bine (sub _lock), dupa ce le uita pe cele vechi."""
+    locuri = _repetate.setdefault(cam, [])
+    locuri[:] = [q for q in locuri if now - q["last"] <= REPET_PAUZA]
+    q = max(locuri, key=lambda q: _iou(q["box"], box), default=None)
+    return q if q and _iou(q["box"], box) >= REPET_IOU else None
+
+
+def loc_repetat(cam, box, now=None):
+    """Vehiculul asta a fost deja anuntat de mai multe ori exact aici? Revederea il tine in minte."""
+    now = now or time.time()
+    with _lock:
+        q = _repetat(cam, box, now)
+        if not q or q["n"] < REPET_N or now - q["t0"] < STATIONAR_MIN:
+            return False
+        q["last"] = now          # chenarul NU se muta dupa el: un vehicul care pleaca incet se anunta
+        return True
+
+
+def anuntat(cam, box, now=None):
+    """Un vehicul tocmai a fost anuntat aici (detect, la emiterea evenimentului)."""
+    if not box:
+        return
+    now = now or time.time()
+    with _lock:
+        q = _repetat(cam, box, now)
+        if q:
+            q.update(n=q["n"] + 1, last=now, box=list(box))
+        else:
+            _repetate[cam].append({"box": list(box), "t0": now, "last": now, "n": 1})
+
+
 def snapshot():
     """{cam: [{lbl, box, minute}]} — pentru overlay si /detect/state."""
     now = time.time()
