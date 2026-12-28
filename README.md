@@ -87,8 +87,8 @@ setup) see [docs/en/whats-new-2.2.0.md](docs/en/whats-new-2.2.0.md).
   camera's speaker.
 - **Incidents and cases**: a triage panel (open / acknowledged / false alarm) with sound and
   pop-up on critical, thumbnails, repeated incidents grouped into one card, swipe to handle on
-  a phone, a "While you were away" summary, and case files that bundle clips, snapshots and a
-  signed manifest.
+  a phone, a "While you were away" summary, and case files that bundle clips, notes and a
+  list of SHA-256 fingerprints.
 - **Playback extras**: bookmarks on recordings, several cameras played from the same moment, saved
   views and a wall mode for the live grid, an I/O panel for relays.
 - **Smarter events**: presence episodes (one story instead of fifty frames), parked-vehicle

@@ -60,6 +60,13 @@ def hash_flux(stream, limita=2 * 1024 ** 3):
     return h.hexdigest(), n
 
 
+def ora_citibila(compact):
+    """„20260803T102030Z” -> „2026-08-03 10:20:30”. Forma compacta vine din interfata si e ora LOCALA,
+    desi are Z la coada (vezi server._ts): cine primeste proba ar citi-o ca ora universala."""
+    m = re.match(r"^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$", compact or "")
+    return "{}-{}-{} {}:{}:{}".format(*m.groups()) if m else (compact or "")
+
+
 def cauta(sha256, nume_camere=None):
     """Ce stim despre amprenta asta: {gasit, fel, cam, cam_nume, start, end, t, cine, nume} sau
     {gasit: False}. Intai registrul exporturilor (cel mai nou), apoi segmentele brute."""

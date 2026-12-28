@@ -19,13 +19,16 @@ Entries up to 2.3.0 were translated from Romanian; the original is kept in
   default). Until now it stayed off, without saying so. New demo cameras have it on.
 - **The installer speaks English** (Romanian on a Romanian system, or `--lang ro`) and asks which disk
   should hold the recordings; `--recordings DIR` does the same from a script.
-
 - **A new manual**, organized by what you want to do, with screenshots from the demo mode; and
   [Cameras](docs/cameras.md), the models in daily use and what works on each.
 
 ### Fixed
 - A parked car that the detector saw only now and then at night was announced again at every sighting,
   hundreds of times. After a few announcements in exactly the same place it is now treated as parked.
+- The page that checks a clip showed the interval as `20261227T094530Z`, which reads as UTC although it is
+  local time; it now shows date and time. It also mentioned a date from the author's own installation.
+- The README and the manual said a case file holds pictures and a signed list. It holds clips, notes and
+  their SHA-256 fingerprints.
 - On the AI and Settings screens the page title covered the main menu when scrolling.
 - The default camera group kept its Romanian name in the English interface.
 - The "Add camera" form showed the ONVIF port for Hikvision cameras too, and could run off a short screen.

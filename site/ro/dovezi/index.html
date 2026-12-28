@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filmări ca dovadă: verifici că un clip nu a fost modificat</title>
+<meta name="description" content="OpenVigil pune o amprentă pe fiecare înregistrare, arată golurile înainte de export și lasă pe oricine să verifice că un clip nu a fost schimbat. NVR gratuit, pe calculatorul tău.">
+<link rel="canonical" href="https://openvigil.dev/ro/dovezi/">
+<link rel="alternate" hreflang="en" href="https://openvigil.dev/evidence/">
+<link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/dovezi/">
+<link rel="alternate" hreflang="x-default" href="https://openvigil.dev/evidence/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#d1a48d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Filmări pe care le poți preda liniștit">
+<meta property="og:description" content="OpenVigil pune o amprentă pe fiecare înregistrare, arată golurile înainte de export și lasă pe oricine să verifice că un clip nu a fost schimbat. NVR gratuit, pe calculatorul tău.">
+<meta property="og:url" content="https://openvigil.dev/ro/dovezi/">
+<meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="sari" href="#continut">Sari la conținut</a>
+<div class="cer scurt">
+  <header class="lat bara">
+    <a class="nume" href="/ro/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
+    <nav><a href="/ro/functii/">Funcții</a><a href="/ro/#instalare">Instalare</a><a href="https://github.com/sm26449/openvigil">Codul sursă</a><a href="/evidence/" lang="en" hreflang="en">English</a></nav>
+  </header>
+  <div class="lat titlu" id="continut">
+    <h1>Filmări pe care le poți preda liniștit</h1>
+    <p>Când un clip contează, urmează două întrebări: lipsește ceva și l-a schimbat cineva? OpenVigil te ajută să răspunzi la amândouă.</p>
+  </div>
+</div>
+<main class="zi">
+  <div class="lat">
+    <article class="ecran">
+      <div><h2>Oricine poate verifica fișierul</h2><p>Cine primește clipul îl urcă pe pagina de verificare a serverului tău. Nu are nevoie de cont. Pagina spune camera, intervalul și dacă fișierul e identic cu cel exportat.</p><p>Un singur bit schimbat și răspunsul este nu.</p></div>
+      <a href="/img/ro/verifica.webp" title="Deschide mare"><img src="/img/ro/verifica.webp" width="1200" height="1000" loading="lazy" alt="Pagina de verificare confirmă că un clip a fost exportat de pe camera de la intrare și nu s-a schimbat"></a>
+    </article>
+    <h2>De la înregistrare la predare</h2>
+    <dl class="lista">
+      <div><dt>Amprentă la scriere</dt><dd>Fiecare fișier de 5 minute primește o amprentă SHA-256 la scurt timp după ce se închide. Mutarea pe discul de arhivă se verifică după ea.</dd></div>
+      <div><dt>Întâi golurile</dt><dd>Înainte de export vezi exact ce secunde lipsesc și poți lua doar bucățile continue.</dd></div>
+      <div><dt>Ferite de ștergere</dt><dd>Marchezi un interval ca probă și curățarea automată nu se atinge de el.</dd></div>
+      <div><dt>Un caz, un singur fișier</dt><dd>Clipuri de pe mai multe camere, cu numele camerei și ora în imagine, notițele tale și lista amprentelor, într-un ZIP.</dd></div>
+      <div><dt>O fișă pentru fiecare export</dt><dd>Arată fișierele originale din care vine clipul și amprentele lor.</dd></div>
+      <div><dt>Legături care expiră</dt><dd>Trimiți cel mult 10 minute, pentru o oră, o zi sau o săptămână, fără să dai cuiva un cont.</dd></div>
+    </dl>
+    <article class="ecran">
+      <div><h2>Vezi momentul înainte să-l exporți</h2><p>Tragi pe axa zilei peste intervalul dorit, îl verifici și îl descarci. Butonul „Verifică” spune dacă înregistrarea e completă.</p></div>
+      <a href="/img/ro/redare.webp" title="Deschide mare"><img src="/img/ro/redare.webp" width="1800" height="1125" loading="lazy" alt="Redarea camerei de la intrare, cu intervalul de export, butonul de verificare și axa zilei"></a>
+    </article>
+    <div class="limite"><h2>Ce să știi dinainte</h2><ul><li>Amprentele stau pe serverul tău. Arată că fișierul nu s-a schimbat față de ce a notat serverul; nu sunt o marcă de timp de la o autoritate.</li><li>Potrivește ceasul camerelor. Ora din imagine vine de la cameră.</li><li>Regulile despre filmări și despre ce acceptă o instanță diferă de la o țară la alta.</li></ul></div>
+  </div>
+</main>
+<section class="instalare gata">
+  <div class="lat">
+    <h2>Încearcă-l pe calculatorul tău</h2>
+    <p>E gratuit și se instalează cu o singură comandă. Poți începe cu patru camere demonstrative, fără să ai vreuna.</p>
+    <div class="actiuni"><a class="buton" href="/ro/#instalare">Vezi cum se instalează</a><a class="leg" href="/ro/functii/">Vezi toate funcțiile</a></div>
+  </div>
+</section>
+<footer><div class="lat">
+  <nav class="pagini" aria-label="Pagini"><a href="/ro/functii/">Toate funcțiile</a><a href="/ro/hikvision/">Camere Hikvision</a><a href="/ro/dovezi/">Filmări ca dovadă</a><a href="/ro/cautare/">Căutare în cuvinte simple</a><a href="/ro/fete-si-numere/">Fețe și numere</a><a href="/ro/home-assistant/">Home Assistant</a></nav>
+  <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/ro/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">Ce s-a schimbat</a><a href="https://github.com/sm26449/openvigil/issues">Raportează o problemă</a><!--email_off--><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a><!--/email_off--></nav>
+  <p>Făcut de <a href="https://github.com/sm26449">Stefan Maldaianu</a> împreună cu Claude (Anthropic). Fără legătură cu Hikvision, NVIDIA sau ONVIF.</p>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://openvigil.dev/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/"/></url>
+  <url><loc>https://openvigil.dev/ro/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/"/></url>
+  <url><loc>https://openvigil.dev/features/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/features/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/functii/"/></url>
+  <url><loc>https://openvigil.dev/ro/functii/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/features/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/functii/"/></url>
+  <url><loc>https://openvigil.dev/hikvision/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/hikvision/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/hikvision/"/></url>
+  <url><loc>https://openvigil.dev/ro/hikvision/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/hikvision/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/hikvision/"/></url>
+  <url><loc>https://openvigil.dev/evidence/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/evidence/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/dovezi/"/></url>
+  <url><loc>https://openvigil.dev/ro/dovezi/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/evidence/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/dovezi/"/></url>
+  <url><loc>https://openvigil.dev/search/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/search/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/cautare/"/></url>
+  <url><loc>https://openvigil.dev/ro/cautare/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/search/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/cautare/"/></url>
+  <url><loc>https://openvigil.dev/faces-and-plates/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/faces-and-plates/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/fete-si-numere/"/></url>
+  <url><loc>https://openvigil.dev/ro/fete-si-numere/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/faces-and-plates/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/fete-si-numere/"/></url>
+  <url><loc>https://openvigil.dev/home-assistant/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/home-assistant/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/home-assistant/"/></url>
+  <url><loc>https://openvigil.dev/ro/home-assistant/</loc><xhtml:link rel="alternate" hreflang="en" href="https://openvigil.dev/home-assistant/"/><xhtml:link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/home-assistant/"/></url>
+</urlset>

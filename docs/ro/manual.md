@@ -118,7 +118,7 @@ Sub **Unelte ▾**:
   îți arată întâi golurile și oferă doar părțile continue. Fișierele gata sunt în **📁 Exporturile mele**.
 - **Să nu se șteargă.** Tragi peste interval și îl marchezi ca probă (lacătul): curățarea automată îl sare până scoți
   protecția. Dacă se umple discul, primești o alarmă.
-- **Dosare.** **🗂 Dosare** din Evenimente strânge clipuri, poze și note despre aceeași întâmplare și le descarcă într-un
+- **Dosare.** **🗂 Dosare** din Evenimente strânge clipuri și note despre aceeași întâmplare și le descarcă într-un
   ZIP cu lista amprentelor. Ce adaugi e protejat automat.
 - **Clip pentru cineva fără cont.** **🔗 Link** face o copie de cel mult 10 minute și o adresă care merge o oră, o zi sau 7
   zile. Adresa se arată o singură dată. Cineva din afara rețelei o deschide doar dacă serverul e accesibil de acolo.

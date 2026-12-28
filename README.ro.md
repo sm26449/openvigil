@@ -80,8 +80,8 @@ Telegram) vezi [docs/ro/noutati-2.2.0.md](docs/ro/noutati-2.2.0.md).
   calibrarea pragurilor, alarme de zgomot și anunțuri vocale (TTS) prin difuzorul camerei.
 - **Incidente și dosare**: panou de triaj (netratate / confirmate / false) cu sunet și pop-up
   la critic, miniaturi, incidentele repetate grupate într-un card, tratare prin glisare pe
-  telefon, rezumatul „Cât ai lipsit” și dosare de caz care adună clipuri, poze și un manifest
-  semnat.
+  telefon, rezumatul „Cât ai lipsit” și dosare de caz care adună clipuri, notițe și lista
+  amprentelor SHA-256.
 - **La redare**: marcaje pe înregistrări, mai multe camere redate din același moment,
   vizualizări salvate și mod perete pentru grila live, panou I/O pentru relee.
 - **Evenimente mai deștepte**: episoade de prezență (o poveste în loc de cincizeci de cadre),

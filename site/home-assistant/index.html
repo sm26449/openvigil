@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An NVR for Home Assistant, over MQTT</title>
+<meta name="description" content="Connect OpenVigil to Home Assistant over MQTT. Every camera appears by itself with person, vehicle and animal sensors, plus a home, away and night switch.">
+<link rel="canonical" href="https://openvigil.dev/home-assistant/">
+<link rel="alternate" hreflang="en" href="https://openvigil.dev/home-assistant/">
+<link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/home-assistant/">
+<link rel="alternate" hreflang="x-default" href="https://openvigil.dev/home-assistant/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#d1a48d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Your cameras, in Home Assistant by themselves">
+<meta property="og:description" content="Connect OpenVigil to Home Assistant over MQTT. Every camera appears by itself with person, vehicle and animal sensors, plus a home, away and night switch.">
+<meta property="og:url" content="https://openvigil.dev/home-assistant/">
+<meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="sari" href="#continut">Skip to content</a>
+<div class="cer scurt">
+  <header class="lat bara">
+    <a class="nume" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
+    <nav><a href="/features/">Features</a><a href="/#instalare">Install</a><a href="https://github.com/sm26449/openvigil">Source</a><a href="/ro/home-assistant/" lang="ro" hreflang="ro">Română</a></nav>
+  </header>
+  <div class="lat titlu" id="continut">
+    <h1>Your cameras, in Home Assistant by themselves</h1>
+    <p>Fill in your MQTT broker and turn on the bridge. There is no YAML to write and nothing to add for each camera.</p>
+  </div>
+</div>
+<main class="zi">
+  <div class="lat">
+    <h2>What shows up there</h2>
+    <div class="tabel" tabindex="0"><table><thead><tr><th scope="col">Device</th><th scope="col">What you get</th><th scope="col">What it is for</th></tr></thead><tbody><tr><th scope="row">Each camera</th><td>Person, vehicle and animal sensors</td><td>Turn on the light when someone comes up the drive, not when the wind blows</td></tr><tr><th scope="row">Each camera</th><td>Connection</td><td>Know when a camera stops answering</td></tr><tr><th scope="row">The system</th><td>Home, away and night mode</td><td>Read it or, if you allow it, change it from your automations</td></tr><tr><th scope="row">The system</th><td>How many alerts are waiting</td><td>A number on the panel in the hall</td></tr></tbody></table></div>
+    <h2 class="si">And beyond</h2>
+    <dl class="lista">
+      <div><dt>Keeps up with changes</dt><dd>Add, rename or remove a camera and Home Assistant follows.</dd></div>
+      <div><dt>Rules can publish too</dt><dd>Send your own MQTT message when a rule fires: a known plate, a stranger at night, a noise.</dd></div>
+      <div><dt>Node-RED and webhooks</dt><dd>Each event can be sent as a request, signed if you set a secret, with an example flow to start from.</dd></div>
+      <div><dt>An API for your scripts</dt><dd>Read the state, switch the mode, take a picture or trigger a siren, with a token of its own.</dd></div>
+    </dl>
+    <article class="ecran">
+      <div><h2>The rules stay in OpenVigil</h2><p>Alarms work even while Home Assistant is down. Use its automations for lights, locks and the rest of the house.</p></div>
+      <a href="/img/en/regula.webp" title="Open full size"><img src="/img/en/regula.webp" width="1440" height="900" loading="lazy" alt="A rule in OpenVigil with the away and night modes ticked"></a>
+    </article>
+    <div class="limite"><h2>Know before you choose</h2><ul><li>No pictures or video are sent over MQTT. For those you open OpenVigil.</li><li>You need an MQTT broker, such as Mosquitto.</li><li>It is not an integration from the Home Assistant store; it uses the MQTT discovery Home Assistant already has.</li></ul></div>
+  </div>
+</main>
+<section class="instalare gata">
+  <div class="lat">
+    <h2>Try it on your own computer</h2>
+    <p>It is free and installs with one command. You can start with four demo cameras before you own any.</p>
+    <div class="actiuni"><a class="buton" href="/#instalare">See how to install it</a><a class="leg" href="/features/">See every feature</a></div>
+  </div>
+</section>
+<footer><div class="lat">
+  <nav class="pagini" aria-label="Pages"><a href="/features/">Every feature</a><a href="/hikvision/">Hikvision cameras</a><a href="/evidence/">Footage as evidence</a><a href="/search/">Search in plain words</a><a href="/faces-and-plates/">Faces and number plates</a><a href="/home-assistant/">Home Assistant</a></nav>
+  <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/en/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">What changed</a><a href="https://github.com/sm26449/openvigil/issues">Report a problem</a><!--email_off--><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a><!--/email_off--></nav>
+  <p>Made by <a href="https://github.com/sm26449">Stefan Maldaianu</a> together with Claude (Anthropic). Not affiliated with Hikvision, NVIDIA or ONVIF.</p>
+</div></footer>
+</body>
+</html>

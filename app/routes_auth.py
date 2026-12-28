@@ -292,12 +292,13 @@ def _verifica_corp():
         else:
             txt = ('<div class="rez ok">✅ <b>' + t("Export produs de acest NVR") + "</b> "
                    + t("pe {cand}, camera {cam}, intervalul {start} – {end}", cand=e(r["t"]), cam=f'<b>{e(r["cam_nume"])}</b>',
-                       start=e(r.get("start") or ""), end=e(r.get("end") or ""))
+                       start=e(verificare.ora_citibila(r.get("start"))),
+                       end=e(verificare.ora_citibila(r.get("end"))))
                    + (", " + t("cerut de {cine}", cine=e(r["cine"])) if r.get("cine") else "")
                    + ". " + t("Conținutul este identic cu fișierul livrat atunci.") + f"<br><code>{sha}</code></div>")
     else:
         txt = ('<div class="rez nu">❌ <b>' + t("Amprentă necunoscută") + "</b>: "
-               + t("fișierul nu a fost produs de acest NVR, a fost modificat după export, sau e mai vechi decât registrul ({zi}).", zi="2026-10-25")
+               + t("fișierul nu a fost produs de acest NVR, a fost modificat după export sau a fost exportat înainte ca NVR-ul să țină evidența amprentelor.")
                + f"<br><code>{e(sha)}</code></div>")
     try:
         audit.log("verificare publică de probă", sha[:16], detail={"gasit": bool(r.get("gasit")), "octeti": octeti}, who="public")

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Program NVR pentru camere Hikvision, gratuit, pe Linux</title>
+<meta name="description" content="Înregistrezi și controlezi camerele Hikvision de pe calculatorul tău cu Linux: sirenă, lumină, vorbit, relee, calitate și detecție AI, fără cont în cloud.">
+<link rel="canonical" href="https://openvigil.dev/ro/hikvision/">
+<link rel="alternate" hreflang="en" href="https://openvigil.dev/hikvision/">
+<link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/hikvision/">
+<link rel="alternate" hreflang="x-default" href="https://openvigil.dev/hikvision/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#d1a48d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Folosește tot ce știu camerele tale Hikvision">
+<meta property="og:description" content="Înregistrezi și controlezi camerele Hikvision de pe calculatorul tău cu Linux: sirenă, lumină, vorbit, relee, calitate și detecție AI, fără cont în cloud.">
+<meta property="og:url" content="https://openvigil.dev/ro/hikvision/">
+<meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="sari" href="#continut">Sari la conținut</a>
+<div class="cer scurt">
+  <header class="lat bara">
+    <a class="nume" href="/ro/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
+    <nav><a href="/ro/functii/">Funcții</a><a href="/ro/#instalare">Instalare</a><a href="https://github.com/sm26449/openvigil">Codul sursă</a><a href="/hikvision/" lang="en" hreflang="en">English</a></nav>
+  </header>
+  <div class="lat titlu" id="continut">
+    <h1>Folosește tot ce știu camerele tale Hikvision</h1>
+    <p>OpenVigil le înregistrează și le și comandă. Întreabă fiecare cameră ce are, apoi îți arată doar butoanele care merg.</p>
+  </div>
+</div>
+<main class="zi">
+  <div class="lat">
+    <article class="ecran">
+      <div><h2>Camera răspunde când se întâmplă ceva</h2><p>O regulă poate porni sirena și lumina, poate spune un mesaj prin difuzor sau poate închide un releu. Tu hotărăști când: de exemplu, doar noaptea și doar pentru un necunoscut.</p><p>Aceleași lucruri le poți porni și cu mâna, din imaginea live.</p></div>
+      <a href="/img/ro/regula.webp" title="Deschide mare"><img src="/img/ro/regula.webp" width="1440" height="900" loading="lazy" alt="O regulă pentru persoane necunoscute, cu sirenă, lumină, anunț vorbit și releu printre acțiuni"></a>
+    </article>
+    <h2>Tot de aici</h2>
+    <dl class="lista">
+      <div><dt>Vorbit în ambele sensuri</dt><dd>Vorbești din browser sau scrii o propoziție și o spune camera.</dd></div>
+      <div><dt>Calitatea fluxului</dt><dd>Codec, bitrate și cadre pe secundă, cu spațiul pe care îl ocupă fiecare alegere pe zi.</dd></div>
+      <div><dt>Detecțiile din cameră</dt><dd>Pornești și oprești trecerea liniei, intruziunea sau intrarea în zonă și desenezi liniile de aici.</dd></div>
+      <div><dt>AI pe orice model</dt><dd>Și camerele vechi, fără funcții deștepte, primesc detecție de oameni și vehicule, pentru că rulează pe server.</dd></div>
+      <div><dt>Ceas</dt><dd>Vezi care camere au ora greșită și le corectezi pe toate odată. Un clip cu ora greșită e greu de folosit.</dd></div>
+      <div><dt>Zoom, focalizare și rotire</dt><dd>Pentru modelele cu lentilă motorizată sau cap rotativ, cu poziții salvate.</dd></div>
+    </dl>
+    <h2 class="si">Modele folosite zilnic</h2>
+    <div class="tabel" tabindex="0"><table><thead><tr><th scope="col">Model</th><th scope="col">Sunet</th><th scope="col">Sirenă și lumină</th><th scope="col">Releu</th><th scope="col">Zoom optic</th></tr></thead><tbody><tr><th scope="row">DS-2CD1A43G0-IZU</th><td>ascultă, vorbește</td><td>–</td><td>–</td><td>da</td></tr><tr><th scope="row">DS-2CD2655FWD-IZS</th><td>cu microfon și difuzor externe</td><td>–</td><td>da</td><td>da</td></tr><tr><th scope="row">DS-2CD2T43G0-I5</th><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr><th scope="row">DS-2CD2T46G2-ISU/SL</th><td>ascultă, vorbește</td><td>da</td><td>da</td><td>–</td></tr><tr><th scope="row">DS-2CD2T65FWD-I8</th><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr><th scope="row">DS-2CD2T86G2-4I</th><td>–</td><td>–</td><td>–</td><td>–</td></tr></tbody></table></div>
+    <div class="limite"><h2>Ce să știi dinainte</h2><ul><li>Camera trebuie să aibă ISAPI pornit și un cont care poate folosi RTSP.</li><li>Alte modele Hikvision ar trebui să meargă, dar numai cele din tabel sunt verificate zi de zi. <a href="https://github.com/sm26449/openvigil/issues">Scrie-ne</a> dacă ai încercat altul.</li><li>OpenVigil nu are legătură cu firma Hikvision.</li></ul></div>
+  </div>
+</main>
+<section class="instalare gata">
+  <div class="lat">
+    <h2>Încearcă-l pe calculatorul tău</h2>
+    <p>E gratuit și se instalează cu o singură comandă. Poți începe cu patru camere demonstrative, fără să ai vreuna.</p>
+    <div class="actiuni"><a class="buton" href="/ro/#instalare">Vezi cum se instalează</a><a class="leg" href="/ro/functii/">Vezi toate funcțiile</a></div>
+  </div>
+</section>
+<footer><div class="lat">
+  <nav class="pagini" aria-label="Pagini"><a href="/ro/functii/">Toate funcțiile</a><a href="/ro/hikvision/">Camere Hikvision</a><a href="/ro/dovezi/">Filmări ca dovadă</a><a href="/ro/cautare/">Căutare în cuvinte simple</a><a href="/ro/fete-si-numere/">Fețe și numere</a><a href="/ro/home-assistant/">Home Assistant</a></nav>
+  <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/ro/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">Ce s-a schimbat</a><a href="https://github.com/sm26449/openvigil/issues">Raportează o problemă</a><!--email_off--><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a><!--/email_off--></nav>
+  <p>Făcut de <a href="https://github.com/sm26449">Stefan Maldaianu</a> împreună cu Claude (Anthropic). Fără legătură cu Hikvision, NVIDIA sau ONVIF.</p>
+</div></footer>
+</body>
+</html>

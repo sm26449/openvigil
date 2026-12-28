@@ -121,7 +121,7 @@ Under **Tools ▾**:
   **📁 My exports**.
 - **Keep it from being deleted.** Drag over the interval and mark it as evidence (the padlock): automatic
   cleanup skips it until you remove the protection. If the disk fills up, you get an alarm instead.
-- **Case files.** **🗂 Cases** in Events collects clips, pictures and notes about one happening and downloads
+- **Case files.** **🗂 Cases** in Events collects clips and notes about one happening and downloads
   them as a ZIP with a list of fingerprints. What you add is protected automatically.
 - **Send a clip to someone without an account.** **🔗 Link** makes a copy of at most 10 minutes and an address
   that works for an hour, a day or 7 days. The address is shown once. Someone outside your network can open

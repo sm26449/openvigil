@@ -10,6 +10,6 @@ COPY site/ /usr/share/nginx/html/
 USER root
 RUN cd /usr/share/nginx/html \
  && v=$(find img fonts style.css -type f | sort | xargs cat | md5sum | cut -c1-8) \
- && sed -i -E "s#(/(img|fonts)/[A-Za-z0-9/_-]+\.(webp|jpg|mp4|woff2)|/style\.css)#\1?v=$v#g" index.html ro/index.html style.css
+ && sed -i -E "s#(/(img|fonts)/[A-Za-z0-9/_-]+\.(webp|jpg|mp4|woff2)|/style\.css)#\1?v=$v#g" $(find . -name "*.html") style.css
 USER nginx
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1

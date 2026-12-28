@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenVigil: a camera recorder you run yourself</title>
-<meta name="description" content="OpenVigil is a free, open-source recorder for IP cameras. It runs on your own computer, keeps the footage on your disk and tells you when it sees a person, a car or an animal.">
+<title>OpenVigil: free, open-source NVR for IP cameras</title>
+<meta name="description" content="OpenVigil is a free, open-source NVR for IP cameras. It runs on your own computer, keeps the footage on your disk and tells you when it sees a person, a car or an animal.">
 <link rel="canonical" href="https://openvigil.dev/">
 <link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/">
 <link rel="alternate" hreflang="en" href="https://openvigil.dev/">
@@ -14,17 +14,19 @@
 <meta name="theme-color" content="#d1a48d">
 <meta property="og:type" content="website">
 <meta property="og:title" content="See who came by. Keep it at home.">
-<meta property="og:description" content="OpenVigil is a free, open-source recorder for IP cameras. It runs on your own computer, keeps the footage on your disk and tells you when it sees a person, a car or an animal.">
+<meta property="og:description" content="OpenVigil is a free, open-source NVR for IP cameras. It runs on your own computer, keeps the footage on your disk and tells you when it sees a person, a car or an animal.">
 <meta property="og:url" content="https://openvigil.dev/">
 <meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" hreflang="x-default" href="https://openvigil.dev/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenVigil","url":"https://openvigil.dev/","applicationCategory":"SecurityApplication","operatingSystem":"Linux","inLanguage":["en","ro"],"license":"https://www.gnu.org/licenses/agpl-3.0.html","description":"Free, open-source NVR for IP cameras, with detection that runs on your own computer.","image":"https://openvigil.dev/img/casa-og.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"sameAs":["https://github.com/sm26449/openvigil"]}</script>
 </head>
 <body>
 <a class="sari" href="#continut">Skip to content</a>
 <div class="cer">
   <header class="lat bara">
     <a class="nume" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
-    <nav><a href="#instalare">Install</a><a href="https://github.com/sm26449/openvigil">Source</a><a href="/ro/" lang="ro" hreflang="ro">Română</a></nav>
+    <nav><a href="/features/">Features</a><a href="#instalare">Install</a><a href="https://github.com/sm26449/openvigil">Source</a><a href="/ro/" lang="ro" hreflang="ro">Română</a></nav>
   </header>
   <div class="lat titlu" id="continut">
     <h1>See who came by. Keep it at home.</h1>
@@ -52,6 +54,19 @@
     </dl>
   </div>
 </section>
+<section class="puncte">
+  <div class="lat">
+    <h2>What it is good at</h2>
+    <div class="cinci">
+      <a href="/hikvision/"><b>Runs Hikvision cameras, not just records them</b><span>Siren, strobe, talk, relays and stream quality, from one place or from a rule.</span></a>
+      <a href="/evidence/"><b>Footage you can hand over</b><span>Every recording gets a fingerprint, and anyone can check that a clip was not changed.</span></a>
+      <a href="/search/"><b>Search in plain words</b><span>Type “red car at the gate” or ask when the bins were collected.</span></a>
+      <a href="/faces-and-plates/"><b>Names, not just “a person”</b><span>It knows the faces and number plates you have named, without a cloud.</span></a>
+      <a href="/home-assistant/"><b>At home in Home Assistant</b><span>Cameras and modes show up there by themselves over MQTT.</span></a>
+      <a class="toate" href="/features/"><b>Every feature</b><span>The full list, with what each one needs.</span></a>
+    </div>
+  </div>
+</section>
 <section class="zi">
   <div class="lat">
     <article class="ecran">
@@ -71,15 +86,6 @@
       <img src="/img/en/tel-live.webp" width="780" height="1688" loading="lazy" alt="Four live cameras on a phone">
       <img src="/img/en/tel-triaj.webp" width="780" height="1688" loading="lazy" alt="Open alerts on a phone, grouped, with buttons to acknowledge or mark as false">
     </article>
-    <h2 class="si">Also included</h2>
-    <dl class="lista">
-      <div><dt>Search in plain words</dt><dd>Type “red car at the gate” or ask when the bins were collected. It works from descriptions made on your own machine.</dd></div>
-      <div><dt>Faces and number plates</dt><dd>Name the people and cars you know. The rest are marked as unknown.</dd></div>
-      <div><dt>Home, away and night</dt><dd>Different rules for each. It can switch to away by itself when everyone’s phone has left the Wi-Fi.</dd></div>
-      <div><dt>Evidence</dt><dd>Recordings are fingerprinted as they are written, and clips, photos and notes go into a case file you can hand over.</dd></div>
-      <div><dt>Home Assistant and MQTT</dt><dd>Cameras and modes show up there on their own. Webhooks and Node-RED work too.</dd></div>
-      <div><dt>Accounts</dt><dd>Give each person only the cameras they should see. Two-step sign-in and a log of who did what.</dd></div>
-    </dl>
   </div>
 </section>
 <section class="instalare" id="instalare">
@@ -97,6 +103,7 @@ cd /opt/openvigil &amp;&amp; sudo ./install.sh</code></pre>
 </section>
 </main>
 <footer><div class="lat">
+  <nav class="pagini" aria-label="Pages"><a href="/features/">Every feature</a><a href="/hikvision/">Hikvision cameras</a><a href="/evidence/">Footage as evidence</a><a href="/search/">Search in plain words</a><a href="/faces-and-plates/">Faces and number plates</a><a href="/home-assistant/">Home Assistant</a></nav>
   <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/en/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">What changed</a><a href="https://github.com/sm26449/openvigil/issues">Report a problem</a><!--email_off--><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a><!--/email_off--></nav>
   <p>Made by <a href="https://github.com/sm26449">Stefan Maldaianu</a> together with Claude (Anthropic). Not affiliated with Hikvision, NVIDIA or ONVIF.</p>
 </div></footer>

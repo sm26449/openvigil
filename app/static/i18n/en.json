@@ -1300,7 +1300,7 @@
   "Fișierul cu parole e sensibil — ține-l undeva sigur. La refacere, configurația curentă se păstrează automat ca fișier": "The file with passwords is sensitive — keep it somewhere safe. On restore, the current configuration is kept automatically as the file",
   "Fișierul e prea mare pentru verificare pe web (peste 2 GB): folosește {cmd} și lipește amprenta.": "The file is too large to verify on the web (over 2 GB): use {cmd} and paste the fingerprint.",
   "fișierul nu (mai) există — joburile se păstrează o oră": "the file no longer exists — job files are kept for one hour",
-  "fișierul nu a fost produs de acest NVR, a fost modificat după export, sau e mai vechi decât registrul ({zi}).": "the file was not produced by this NVR, was modified after export, or is older than the registry ({zi}).",
+  "fișierul nu a fost produs de acest NVR, a fost modificat după export sau a fost exportat înainte ca NVR-ul să țină evidența amprentelor.": "the file was not produced by this NVR, was modified after export, or was exported before the NVR began keeping fingerprints.",
   "fișă": "details",
   "Fișă probatorie": "Evidence report",
   "Fișă probatorie: metadate + SHA-256 al fișierului MP4": "Evidence report: metadata + SHA-256 of the MP4 file",
