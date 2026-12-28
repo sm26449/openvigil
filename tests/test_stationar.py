@@ -28,6 +28,7 @@ def curat(monkeypatch, tmp_path):
     monkeypatch.setattr(stationar, "_reg", {})
     monkeypatch.setattr(stationar, "_pierdute", {})
     monkeypatch.setattr(stationar, "_bind", {})
+    monkeypatch.setattr(stationar, "_repetate", {})
     monkeypatch.setattr(stationar, "_loaded", True)
     monkeypatch.setattr(stationar, "_tick_last", 0.0)
     return emise
@@ -579,3 +580,33 @@ def test_plecarea_lenta_se_consemneaza(curat):
     for i in range(1, 11):                                # 1% din cadru pe secunda
         _sta(tr, 1, 1130.0 + i, box=(BOX[0] + 0.01 * i, *BOX[1:]))
     assert [e[0] for e in curat] == ["parcare_inceput", "parcare_sfarsit"]
+
+
+def test_masina_vazuta_din_cand_in_cand_se_anunta_de_cateva_ori_apoi_tace(curat):
+    """Noaptea detectorul o pierde si o regaseste la ~30 s: niciun track nu ajunge parcare."""
+    anunturi = 0
+    for i in range(100):
+        b = (0.197 + 0.002 * (i % 3), 0.413, 0.164, 0.095)
+        if not stationar.loc_repetat(7, b, 1000.0 + 30 * i):
+            anunturi += 1
+            stationar.anuntat(7, b, 1000.0 + 30 * i)
+    assert anunturi == 4                                  # pana trec cele STATIONAR_MIN secunde
+    assert not stationar.loc_repetat(15, b, 4000.0)       # alta camera, alta memorie
+    assert not stationar.loc_repetat(7, (0.6, 0.4, 0.16, 0.09), 4000.0)       # alt loc
+    assert not stationar.loc_repetat(7, b, 3970.0 + stationar.REPET_PAUZA + 1)  # dupa pauza: din nou
+
+
+def test_strada_cu_trafic_nu_e_un_loc_repetat(curat):
+    """Masini care trec, vazute de fiecare data in alta pozitie a drumului lor."""
+    for i in range(60):
+        b = (0.05 + 0.13 * (i % 7), 0.30 + 0.01 * (i % 4), 0.10, 0.08)
+        t0 = 1000.0 + 700 * i
+        assert not stationar.loc_repetat(6, b, t0)
+        stationar.anuntat(6, b, t0)
+
+
+def test_locul_repetat_nu_opreste_confirmarea_de_intrus(curat):
+    for i in range(6):
+        stationar.anuntat(7, BOX, 1000.0 + 60 * i)
+    assert stationar.loc_repetat(7, BOX, 1400.0)
+    assert stationar.suprapune(7, BOX) is None            # detect.confirm_* intreaba doar aici

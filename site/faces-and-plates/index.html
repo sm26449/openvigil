@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Face and number plate recognition without the cloud</title>
+<meta name="description" content="OpenVigil recognises the people you name and reads number plates on your own computer. Free and open source, with nothing sent to a cloud service.">
+<link rel="canonical" href="https://openvigil.dev/faces-and-plates/">
+<link rel="alternate" hreflang="en" href="https://openvigil.dev/faces-and-plates/">
+<link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/fete-si-numere/">
+<link rel="alternate" hreflang="x-default" href="https://openvigil.dev/faces-and-plates/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#d1a48d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Know who came, not just that someone did">
+<meta property="og:description" content="OpenVigil recognises the people you name and reads number plates on your own computer. Free and open source, with nothing sent to a cloud service.">
+<meta property="og:url" content="https://openvigil.dev/faces-and-plates/">
+<meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="sari" href="#continut">Skip to content</a>
+<div class="cer scurt">
+  <header class="lat bara">
+    <a class="nume" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
+    <nav><a href="/features/">Features</a><a href="/#instalare">Install</a><a href="https://github.com/sm26449/openvigil">Source</a><a href="/ro/fete-si-numere/" lang="ro" hreflang="ro">Română</a></nav>
+  </header>
+  <div class="lat titlu" id="continut">
+    <h1>Know who came, not just that someone did</h1>
+    <p>Name your family and your cars. The rest are marked as unknown, and both are worked out on your own computer.</p>
+  </div>
+</div>
+<main class="zi">
+  <div class="lat">
+    <article class="ecran">
+      <div><h2>The event carries a name</h2><p>When a face is recognised, the name appears next to the photo and in the message. A rule can stay quiet for family and call you for a stranger.</p></div>
+      <a href="/img/en/panou.webp" title="Open full size"><img src="/img/en/panou.webp" width="1800" height="1125" loading="lazy" alt="The entrance camera’s panel with three visits; one of them carries the name Ana"></a>
+    </article>
+    <h2>Faces</h2>
+    <dl class="lista">
+      <div><dt>Name them once</dt><dd>Unknown faces are grouped by person. Three to five pictures from different angles are enough.</dd></div>
+      <div><dt>Hard to fool with a photo</dt><dd>A printed face or a phone screen held up to the camera is checked for and reported.</dd></div>
+      <div><dt>When the face is not visible</dt><dd>It can look for the same person by clothes and build, on the cameras it follows.</dd></div>
+      <div><dt>Who came, and when</dt><dd>Each person has a page with the days and cameras where they appeared.</dd></div>
+    </dl>
+    <h2 class="si">Number plates</h2>
+    <dl class="lista">
+      <div><dt>Known and unknown</dt><dd>Give your cars a name. The others can be reported.</dd></div>
+      <div><dt>Several looks at each car</dt><dd>It tries several high-resolution frames, and accepts a doubtful reading only when it repeats.</dd></div>
+      <div><dt>Can open the gate</dt><dd>Send the plate to Node-RED or switch a relay. Think it through first: a plate can be copied.</dd></div>
+      <div><dt>One camera is enough</dt><dd>Choose the one where plates are large in the picture, usually at the gate.</dd></div>
+    </dl>
+    <div class="limite"><h2>Know before you choose</h2><ul><li>Faces need an NVIDIA card. Both features are off until you turn them on.</li><li>Faces are biometric data. Find out what the law asks before you turn them on, especially if you film people outside your family.</li><li>Distance matters more than megapixels: a face or a plate that is small in the picture cannot be read.</li></ul></div>
+  </div>
+</main>
+<section class="instalare gata">
+  <div class="lat">
+    <h2>Try it on your own computer</h2>
+    <p>It is free and installs with one command. You can start with four demo cameras before you own any.</p>
+    <div class="actiuni"><a class="buton" href="/#instalare">See how to install it</a><a class="leg" href="/features/">See every feature</a></div>
+  </div>
+</section>
+<footer><div class="lat">
+  <nav class="pagini" aria-label="Pages"><a href="/features/">Every feature</a><a href="/hikvision/">Hikvision cameras</a><a href="/evidence/">Footage as evidence</a><a href="/search/">Search in plain words</a><a href="/faces-and-plates/">Faces and number plates</a><a href="/home-assistant/">Home Assistant</a></nav>
+  <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/en/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">What changed</a><a href="https://github.com/sm26449/openvigil/issues">Report a problem</a><!--email_off--><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a><!--/email_off--></nav>
+  <p>Made by <a href="https://github.com/sm26449">Stefan Maldaianu</a> together with Claude (Anthropic). Not affiliated with Hikvision, NVIDIA or ONVIF.</p>
+</div></footer>
+</body>
+</html>

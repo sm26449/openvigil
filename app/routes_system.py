@@ -447,6 +447,8 @@ def api_system():
         st["ai"]["urmarire"] = urmarire_rezumat(ai_client.health())
     import gazda
     st["gazda"] = gazda.stare_memorata()     # memoria ECC, temperaturi, SMART (Centrul de sanatate)
+    import deriva
+    st["ai"]["neobisnuit"] = deriva.stare()  # detectia fata de saptamana ei (o data pe zi)
     import server
     # codarea video pe placa: None = nicio placa NVIDIA vizibila (instalare fara GPU, nu o defectiune)
     st["ai"]["video_gpu"] = server.HW if server.GPU_PREZENT else None

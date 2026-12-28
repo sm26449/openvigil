@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CCTV footage as evidence: check a clip was not changed</title>
+<meta name="description" content="OpenVigil fingerprints every recording, shows gaps before you export, and lets anyone check that a clip has not been changed. Free NVR software for your own computer.">
+<link rel="canonical" href="https://openvigil.dev/evidence/">
+<link rel="alternate" hreflang="en" href="https://openvigil.dev/evidence/">
+<link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/dovezi/">
+<link rel="alternate" hreflang="x-default" href="https://openvigil.dev/evidence/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#d1a48d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Footage you can hand over with confidence">
+<meta property="og:description" content="OpenVigil fingerprints every recording, shows gaps before you export, and lets anyone check that a clip has not been changed. Free NVR software for your own computer.">
+<meta property="og:url" content="https://openvigil.dev/evidence/">
+<meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="sari" href="#continut">Skip to content</a>
+<div class="cer scurt">
+  <header class="lat bara">
+    <a class="nume" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
+    <nav><a href="/features/">Features</a><a href="/#instalare">Install</a><a href="https://github.com/sm26449/openvigil">Source</a><a href="/ro/dovezi/" lang="ro" hreflang="ro">Română</a></nav>
+  </header>
+  <div class="lat titlu" id="continut">
+    <h1>Footage you can hand over with confidence</h1>
+    <p>When a clip matters, two questions follow: is anything missing, and has anyone changed it? OpenVigil helps you answer both.</p>
+  </div>
+</div>
+<main class="zi">
+  <div class="lat">
+    <article class="ecran">
+      <div><h2>Anyone can check the file</h2><p>Whoever receives the clip uploads it to the check page on your server. No account is needed. The page names the camera and the interval, and says whether the file is identical to the one exported.</p><p>Change a single bit and the answer is no.</p></div>
+      <a href="/img/en/verifica.webp" title="Open full size"><img src="/img/en/verifica.webp" width="1200" height="1000" loading="lazy" alt="The check page confirms that a clip was exported from the entrance camera and has not changed"></a>
+    </article>
+    <h2>From recording to handover</h2>
+    <dl class="lista">
+      <div><dt>Fingerprinted when written</dt><dd>Every 5-minute file gets a SHA-256 fingerprint shortly after it closes. A move to the archive disk is checked against it.</dd></div>
+      <div><dt>Gaps come first</dt><dd>Before an export you see exactly which seconds are missing and can take only the continuous parts.</dd></div>
+      <div><dt>Protected from cleanup</dt><dd>Mark an interval as evidence and automatic cleanup leaves it alone.</dd></div>
+      <div><dt>One case, one file</dt><dd>Clips from several cameras with camera name and time in the picture, your notes and a list of fingerprints, in a ZIP.</dd></div>
+      <div><dt>A report for each export</dt><dd>It lists the original files behind the clip and their fingerprints.</dd></div>
+      <div><dt>Links that expire</dt><dd>Share up to 10 minutes for an hour, a day or a week, without giving anyone an account.</dd></div>
+    </dl>
+    <article class="ecran">
+      <div><h2>See the moment before you export it</h2><p>Drag across the timeline to choose the interval, check it and download it. The Verify button tells you whether the recording is complete.</p></div>
+      <a href="/img/en/redare.webp" title="Open full size"><img src="/img/en/redare.webp" width="1800" height="1125" loading="lazy" alt="Playback of the entrance camera with the export interval, the Verify button and the day timeline"></a>
+    </article>
+    <div class="limite"><h2>Know before you choose</h2><ul><li>The fingerprints are kept on your server. They show that a file matches what the server noted; they are not a timestamp from an outside authority.</li><li>Keep the cameras’ clocks right. The time in the picture comes from the camera.</li><li>Rules on filming, and on what a court accepts, differ from country to country.</li></ul></div>
+  </div>
+</main>
+<section class="instalare gata">
+  <div class="lat">
+    <h2>Try it on your own computer</h2>
+    <p>It is free and installs with one command. You can start with four demo cameras before you own any.</p>
+    <div class="actiuni"><a class="buton" href="/#instalare">See how to install it</a><a class="leg" href="/features/">See every feature</a></div>
+  </div>
+</section>
+<footer><div class="lat">
+  <nav class="pagini" aria-label="Pages"><a href="/features/">Every feature</a><a href="/hikvision/">Hikvision cameras</a><a href="/evidence/">Footage as evidence</a><a href="/search/">Search in plain words</a><a href="/faces-and-plates/">Faces and number plates</a><a href="/home-assistant/">Home Assistant</a></nav>
+  <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/en/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">What changed</a><a href="https://github.com/sm26449/openvigil/issues">Report a problem</a><!--email_off--><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a><!--/email_off--></nav>
+  <p>Made by <a href="https://github.com/sm26449">Stefan Maldaianu</a> together with Claude (Anthropic). Not affiliated with Hikvision, NVIDIA or ONVIF.</p>
+</div></footer>
+</body>
+</html>

@@ -117,6 +117,7 @@ masca = privacy mask · releu = authenticated stream relay (`stream_proxy.py`).
 python3 -m compileall -q app scripts config.py gen_go2rtc.py
 python3 scripts/module_check.py && python3 scripts/module_index.py
 python3 scripts/i18n_check.py && python3 scripts/diacritice_check.py
+python3 scripts/site_check.py            # only when site/ changed
 # pytest only with OPENVIGIL_TEST_DB=1 on a test database; interface regression: cd tests && npm run test:ui
 ```
 

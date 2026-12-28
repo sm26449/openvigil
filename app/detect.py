@@ -608,6 +608,10 @@ class CamState:
                     self.cam_id, (nx1, ny1, nx2 - nx1, ny2 - ny1), refresh=True, pierdute=True):
                 box["filtru"] = "stationar"
                 continue
+            if lbl in stationar.VEHICULE and stationar.loc_repetat(
+                    self.cam_id, (nx1, ny1, nx2 - nx1, ny2 - ny1), now):
+                box["filtru"] = "stationar"      # parcata, dar vazuta prea rar ca sa fie in registru
+                continue
             hits.add(lbl)
         # confirmare temporala pe CHEI (pasarile impart una — vezi BIRDS): raportam
         # abia dupa CONFIRM cadre la rand; eticheta raportata e cea mai sigura din
@@ -652,6 +656,8 @@ class CamState:
             moment = _moment()   # zi/noapte, atasat oricarei detectii pentru filtrare
             chenare_sc = chenare_json(res)
             for lbl in fresh:
+                if lbl in stationar.VEHICULE:
+                    stationar.anuntat(self.cam_id, _chenar(vazute, lbl), now)
                 poza = snaps.save_frame(self.cam_id, lbl, annotated, boxes=chenare_sc)
                 notify.detection(self.cam_id, lbl, jpeg, poza=poza)
                 try:
@@ -745,6 +751,9 @@ class CamState:
                         self.cam_id, (box["x"], box["y"], box["w"], box["h"]),
                         (px1 / W, py1 / H, px2 / W, py2 / H)):
                     continue
+                if lbl in stationar.VEHICULE and stationar.loc_repetat(
+                        self.cam_id, (box["x"], box["y"], box["w"], box["h"]), now):
+                    continue
                 gasit.append(lbl)
                 if lbl not in chenare or float(b.conf) > chenare[lbl][4]:
                     chenare[lbl] = [round((px1 + bx1) / W, 3), round((py1 + by1) / H, 3),
@@ -761,6 +770,8 @@ class CamState:
                 if lbl not in self.active or now - self.active[lbl] > ACTIVE_TTL:
                     self.recent.appendleft(
                         {"type": lbl, "time": time.strftime("%Y-%m-%dT%H:%M:%S")})
+                    if lbl in stationar.VEHICULE:
+                        stationar.anuntat(self.cam_id, chenare.get(lbl), now)
                     annotated = res.plot()   # crop-ul HD cu chenarul — poza clara
                     poza = snaps.save_frame(self.cam_id, lbl, annotated, boxes=chenare_json(res))
                     ok, buf = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 85])

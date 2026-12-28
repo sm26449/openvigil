@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenVigil: înregistratorul de camere pe care îl ții acasă</title>
-<meta name="description" content="OpenVigil este un înregistrator gratuit, cu sursă deschisă, pentru camere IP. Rulează pe calculatorul tău, păstrează filmările pe discul tău și îți spune când vede un om, o mașină sau un animal.">
+<title>OpenVigil: NVR gratuit, cu sursă deschisă, pentru camere IP</title>
+<meta name="description" content="OpenVigil este un NVR gratuit, cu sursă deschisă, pentru camere IP. Rulează pe calculatorul tău, păstrează filmările pe discul tău și îți spune când vede un om, o mașină sau un animal.">
 <link rel="canonical" href="https://openvigil.dev/ro/">
 <link rel="alternate" hreflang="en" href="https://openvigil.dev/">
 <link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/">
@@ -14,17 +14,19 @@
 <meta name="theme-color" content="#d1a48d">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Vezi cine a trecut. Filmările rămân acasă.">
-<meta property="og:description" content="OpenVigil este un înregistrator gratuit, cu sursă deschisă, pentru camere IP. Rulează pe calculatorul tău, păstrează filmările pe discul tău și îți spune când vede un om, o mașină sau un animal.">
+<meta property="og:description" content="OpenVigil este un NVR gratuit, cu sursă deschisă, pentru camere IP. Rulează pe calculatorul tău, păstrează filmările pe discul tău și îți spune când vede un om, o mașină sau un animal.">
 <meta property="og:url" content="https://openvigil.dev/ro/">
 <meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="alternate" hreflang="x-default" href="https://openvigil.dev/">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"OpenVigil","url":"https://openvigil.dev/ro/","applicationCategory":"SecurityApplication","operatingSystem":"Linux","inLanguage":["en","ro"],"license":"https://www.gnu.org/licenses/agpl-3.0.html","description":"NVR gratuit, cu sursă deschisă, pentru camere IP, cu detecție care rulează pe calculatorul tău.","image":"https://openvigil.dev/img/casa-og.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"sameAs":["https://github.com/sm26449/openvigil"]}</script>
 </head>
 <body>
 <a class="sari" href="#continut">Sari la conținut</a>
 <div class="cer">
   <header class="lat bara">
     <a class="nume" href="/ro/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
-    <nav><a href="#instalare">Instalare</a><a href="https://github.com/sm26449/openvigil">Codul sursă</a><a href="/" lang="en" hreflang="en">English</a></nav>
+    <nav><a href="/ro/functii/">Funcții</a><a href="#instalare">Instalare</a><a href="https://github.com/sm26449/openvigil">Codul sursă</a><a href="/" lang="en" hreflang="en">English</a></nav>
   </header>
   <div class="lat titlu" id="continut">
     <h1>Vezi cine a trecut. Filmările rămân acasă.</h1>
@@ -52,6 +54,19 @@
     </dl>
   </div>
 </section>
+<section class="puncte">
+  <div class="lat">
+    <h2>La ce e bun</h2>
+    <div class="cinci">
+      <a href="/ro/hikvision/"><b>Comandă camerele Hikvision, nu doar le înregistrează</b><span>Sirenă, lumină, vorbit, relee și calitatea imaginii, dintr-un loc sau printr-o regulă.</span></a>
+      <a href="/ro/dovezi/"><b>Filmări pe care le poți preda</b><span>Fiecare înregistrare primește o amprentă și oricine poate verifica dacă un clip a fost schimbat.</span></a>
+      <a href="/ro/cautare/"><b>Căutare în cuvinte simple</b><span>Scrii „mașină roșie la poartă” sau întrebi când a venit gunoiul.</span></a>
+      <a href="/ro/fete-si-numere/"><b>Nume, nu doar „o persoană”</b><span>Recunoaște fețele și numerele cărora le-ai dat nume, fără cloud.</span></a>
+      <a href="/ro/home-assistant/"><b>Se leagă singur la Home Assistant</b><span>Camerele și modurile apar singure acolo, prin MQTT.</span></a>
+      <a class="toate" href="/ro/functii/"><b>Toate funcțiile</b><span>Lista completă, cu ce cere fiecare.</span></a>
+    </div>
+  </div>
+</section>
 <section class="zi">
   <div class="lat">
     <article class="ecran">
@@ -71,15 +86,6 @@
       <img src="/img/ro/tel-live.webp" width="780" height="1688" loading="lazy" alt="Patru camere live pe telefon">
       <img src="/img/ro/tel-triaj.webp" width="780" height="1688" loading="lazy" alt="Alertele deschise pe telefon, grupate, cu butoane de confirmare și de alarmă falsă">
     </article>
-    <h2 class="si">Mai găsești aici</h2>
-    <dl class="lista">
-      <div><dt>Căutare în cuvinte simple</dt><dd>Scrii „mașină roșie la poartă” sau întrebi când a venit gunoiul. Caută în descrieri făcute pe calculatorul tău.</dd></div>
-      <div><dt>Fețe și numere de înmatriculare</dt><dd>Dai nume oamenilor și mașinilor pe care îi știi. Restul apar ca necunoscuți.</dd></div>
-      <div><dt>Acasă, plecat și noapte</dt><dd>Reguli diferite pentru fiecare. Poate trece singur pe „plecat” când toate telefoanele au ieșit din Wi-Fi.</dd></div>
-      <div><dt>Probe</dt><dd>Înregistrările primesc o amprentă când sunt scrise, iar clipurile, pozele și notițele intră într-un dosar pe care îl poți preda.</dd></div>
-      <div><dt>Home Assistant și MQTT</dt><dd>Camerele și modurile apar singure acolo. Merg și webhook-urile, și Node-RED.</dd></div>
-      <div><dt>Conturi</dt><dd>Fiecare vede doar camerele care îl privesc. Autentificare în doi pași și un jurnal cu cine ce a făcut.</dd></div>
-    </dl>
   </div>
 </section>
 <section class="instalare" id="instalare">
@@ -97,6 +103,7 @@ cd /opt/openvigil &amp;&amp; sudo ./install.sh</code></pre>
 </section>
 </main>
 <footer><div class="lat">
+  <nav class="pagini" aria-label="Pagini"><a href="/ro/functii/">Toate funcțiile</a><a href="/ro/hikvision/">Camere Hikvision</a><a href="/ro/dovezi/">Filmări ca dovadă</a><a href="/ro/cautare/">Căutare în cuvinte simple</a><a href="/ro/fete-si-numere/">Fețe și numere</a><a href="/ro/home-assistant/">Home Assistant</a></nav>
   <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/ro/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">Ce s-a schimbat</a><a href="https://github.com/sm26449/openvigil/issues">Raportează o problemă</a><!--email_off--><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a><!--/email_off--></nav>
   <p>Făcut de <a href="https://github.com/sm26449">Stefan Maldaianu</a> împreună cu Claude (Anthropic). Fără legătură cu Hikvision, NVIDIA sau ONVIF.</p>
 </div></footer>

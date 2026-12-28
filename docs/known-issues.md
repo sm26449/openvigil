@@ -19,7 +19,8 @@ Contents:
 [the second person is not counted](#12-the-second-person-in-the-frame-is-not-counted) ·
 [the playback time does not match](#13-the-playback-time-does-not-match-the-picture) ·
 [the watermarked export](#14-the-watermarked-export-shows-a-wrong-time-or-is-refused) ·
-[a microphone that hears nothing](#15-a-camera-with-a-microphone-recognizes-no-sound)
+[a microphone that hears nothing](#15-a-camera-with-a-microphone-recognizes-no-sound) ·
+[a parked car announced all night](#16-a-parked-car-is-announced-all-night)
 
 ---
 
@@ -299,3 +300,24 @@ connected to it. The stream has an audio track, but it contains only the electri
 **What it does now.** If the level has not moved at all for at least 12 hours, Settings → Detection →
 "Sound recognition" says that the camera hears nothing. Connect a microphone or turn it on from the
 camera's own interface.
+
+## 16. A parked car is announced all night
+
+**Symptom.** The event log fills with the same vehicle detection on one camera, every 30–60 seconds,
+mostly at night, in fog or on infrared. The car has not moved.
+
+**How it shows.** Hundreds of `detectie` events with almost the same box. In one measured night, a single
+car gave 275 of them.
+
+**Cause.** A vehicle enters the register of parked cars only after it has been tracked without a break for
+two minutes. At night the detector loses it and finds it again, so no track lasts that long, and every new
+sighting looked like an arrival.
+
+**What OpenVigil does now.** A place announced three times over at least two minutes, with almost the same
+box, is treated as parked: it stays quiet until nothing has been seen there for 10 minutes. On the recorded
+events this stops about half of the vehicle detections and none on the cameras that watch a road. The
+confirmation of intruders does not use this memory. The daily comparison (`nvr_detectie`,
+[Alerts](alerts.md)) reports the pattern if it comes back in another form.
+
+**What you do.** Nothing. If another vehicle takes exactly the same place within 10 minutes, it is not
+announced as a detection; the parking events still show the change when the car is tracked.

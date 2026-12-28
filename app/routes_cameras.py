@@ -233,7 +233,8 @@ def api_cameras():
 
 @bp.route("/api/cameras", methods=["POST"])
 def api_add_camera():
-    """Body JSON: {name, ip, port?, user, pass}. Verificarile (ISAPI, stocare, flux video,
+    """Body JSON: {name, ip, port?, user, pass, detect?}. detect = porneste si detectia AI pe
+    camera noua. Verificarile (ISAPI, stocare, flux video,
     capabilitati) iau ~40 s, deci ruleaza ca job: 202 + jobul; rezultatul e camera.
     Parola nu se persista in job (merge prin `secret`, doar in memorie)."""
     b = request.get_json(force=True, silent=True) or {}
@@ -251,9 +252,20 @@ def api_add_camera():
         return jsonify({"error": t("camera cu IP {ip} există deja", ip=ip)}), 409
     return jsonify(jobs.submit("camera_noua", {"name": name, "ip": ip, "port": port,
                                                "user": user, "vendor": vendor,
-                                               "http_port": int(b.get("http_port") or 80)},
+                                               "http_port": int(b.get("http_port") or 80),
+                                               "detect": b.get("detect") is True},
                                who=(current_user() or {}).get("user"),
                                secret={"pass": pw})), 202
+
+
+def _porneste_detectia(ids):
+    """Detectia AI pe camerele abia adaugate (bifa de la adaugare). Camera ramane adaugata si
+    daca pornirea pica: se poate porni oricand din fisa ei."""
+    for cid in ids:
+        try:
+            detect.set_detect(cid, on=True)
+        except Exception as e:
+            logare.info(f"[server] detectia nu a pornit pe camera noua {cid}: {e}")
 
 
 def _job_camera_noua(job):
@@ -314,6 +326,8 @@ def _job_camera_noua(job):
         save_ext(cams)   # nvr-record vede mtime-ul si porneste inregistrarea in <10s
     sync_all_watchers(cams)
     reload_streams()
+    if p.get("detect"):
+        _porneste_detectia([new_id])
     audit.log("camera adăugată", f"{cam['name']} ({ip})", who=job.creat_de)
     return {"id": new_id, "name": cam["name"], "model": model,
             "ip": ip, "source": "ext", "playback": playback,
@@ -350,6 +364,8 @@ def _camera_noua_onvif(job, cams, ip, user, pw, port, name, http_port):
         save_ext(cams)
     sync_all_watchers(cams)
     reload_streams()
+    if p.get("detect"):
+        _porneste_detectia([new_id])
     audit.log("camera adăugată (ONVIF)", f"{cam['name']} ({ip})", who=job.creat_de)
     return {"id": cam["id"], "name": cam["name"], "model": model, "ip": ip, "source": "ext",
             "playback": False, "vendor": "onvif", "features": cam["features"]}
@@ -364,10 +380,11 @@ DEMO_CAMERE = (("Intrare", "intrare"), ("Alee", "alee"), ("Grădină", "gradina"
 @bp.route("/api/demo/camere", methods=["POST"])
 def api_demo_camere():
     """Mod demo: {actiune: "adauga"} pune 4 camere sintetice (filmele casei desenate din app/demo,
-    fara nicio camera reala); {actiune: "sterge"} le scoate. Pentru instalari goale, teste
+    fara nicio camera reala), cu detectia pornita pe cele noi; {actiune: "sterge"} le scoate. Pentru instalari goale, teste
     si capturi de ecran care nu arata casa nimanui."""
     b = request.get_json(silent=True) or {}
     actiune = b.get("actiune") or "adauga"
+    noi = []
     with EXT_LOCK:
         cams = load_ext()
         if actiune == "sterge":
@@ -382,6 +399,7 @@ def api_demo_camere():
                 if tipar in existente:
                     continue
                 nid = next_cam_id(cams)
+                noi.append(nid)
                 cams.append({"id": nid, "name": t("{nume} (demo)", nume=t(nume)), "ip": f"demo-{tipar}", "port": 0,
                              "user": "", "pass": "", "model": "Demo", "vendor": "demo", "demo": tipar,
                              "playback": False, "record": "continuous",
@@ -395,6 +413,7 @@ def api_demo_camere():
         except Exception:
             pass
     reload_streams()
+    _porneste_detectia(noi)
     audit.log(f"mod demo: {actiune} ({len([c for c in cams if c.get('vendor') == 'demo'])} camere demo)")
     return jsonify({"ok": True, "demo": [c["id"] for c in cams if c.get("vendor") == "demo"]})
 
@@ -596,7 +615,8 @@ def api_discover_status():
 
 @bp.route("/api/cameras/import", methods=["POST"])
 def api_import():
-    """Body: {cameras: [{ip,user,pass,name?}]}. Adauga in masa camerele bifate din scanare."""
+    """Body: {cameras: [{ip,user,pass,name?}], detect?}. Adauga in masa camerele bifate din scanare;
+    detect = porneste si detectia AI pe ele."""
     b = request.get_json(silent=True) or {}
     with EXT_LOCK:
         cams = load_ext()
@@ -633,6 +653,8 @@ def api_import():
             save_ext(cams)
         sync_all_watchers(cams)
         reload_streams()
+    if b.get("detect") is True:
+        _porneste_detectia([a["id"] for a in added])
     return jsonify({"ok": True, "added": added})
 
 # ---- configurare camera (nume, mod inregistrare, functii smart) ----

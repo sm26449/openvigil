@@ -715,6 +715,11 @@ def _watchdog():
         except Exception as e:
             logare.info(f"[notify] sanatatea gazdei: {str(e)[:80]}")
         try:
+            import deriva
+            deriva.verifica_si_anunta()       # o data pe zi: detectia fata de saptamana ei
+        except Exception as e:
+            logare.info(f"[notify] deriva detectiei: {type(e).__name__}: {str(e)[:80]}")
+        try:
             _watchdog_camere()
         except Exception as e:
             # o configurare ilizibila (drepturi, camera fara id) nu are voie sa opreasca firul:

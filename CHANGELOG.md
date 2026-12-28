@@ -6,6 +6,40 @@ Commits](https://www.conventionalcommits.org/).
 Entries up to 2.3.0 were translated from Romanian; the original is kept in
 [docs/ro/istoric-schimbari.md](docs/ro/istoric-schimbari.md).
 
+## [Unreleased]
+
+### Added
+- **An alarm for detection itself.** Once a day every camera is compared with its own last week; you get
+  one message when a camera reports far more than usual (a parked car, a decorated tree taken for a
+  person) or has seen nothing for two days. Also shown in Health.
+- **The first start shows what to do.** With no camera yet, Live offers three steps (scan the network,
+  enter an address, try it with the demo cameras) instead of an empty screen; an account without access
+  to any camera is told to ask the administrator.
+- **Detection is chosen when a camera is added**, in the form and after a network scan (ticked by
+  default). Until now it stayed off, without saying so. New demo cameras have it on.
+- **The installer speaks English** (Romanian on a Romanian system, or `--lang ro`) and asks which disk
+  should hold the recordings; `--recordings DIR` does the same from a script.
+- **A new manual**, organized by what you want to do, with screenshots from the demo mode; and
+  [Cameras](docs/cameras.md), the models in daily use and what works on each.
+
+### Fixed
+- A parked car that the detector saw only now and then at night was announced again at every sighting,
+  hundreds of times. After a few announcements in exactly the same place it is now treated as parked.
+- The page that checks a clip showed the interval as `20261227T094530Z`, which reads as UTC although it is
+  local time; it now shows date and time. It also mentioned a date from the author's own installation.
+- The README and the manual said a case file holds pictures and a signed list. It holds clips, notes and
+  their SHA-256 fingerprints.
+- On the AI and Settings screens the page title covered the main menu when scrolling.
+- The default camera group kept its Romanian name in the English interface.
+- The "Add camera" form showed the ONVIF port for Hikvision cameras too, and could run off a short screen.
+
+### Changed
+- The documentation is in English, with an [index](docs/README.md) and a
+  [getting started](docs/getting-started.md) guide. The README, the manual and the what's-new pages
+  are also in Romanian. The old manual, a log of design decisions, is now
+  [Design notes](docs/en/design-notes.md). The Node-RED example is `docs/node-red-example.json`,
+  with English names.
+
 ## [2.3.0] — 2026-12-27
 
 ### Added

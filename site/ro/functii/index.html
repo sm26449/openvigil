@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ce poate OpenVigil, NVR-ul pe care îl ții acasă</title>
+<meta name="description" content="Tot ce face NVR-ul OpenVigil: înregistrare, redare, detecție, fețe, numere, alerte, dovezi și Home Assistant. Cu semn unde cere placă NVIDIA sau cameră Hikvision.">
+<link rel="canonical" href="https://openvigil.dev/ro/functii/">
+<link rel="alternate" hreflang="en" href="https://openvigil.dev/features/">
+<link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/functii/">
+<link rel="alternate" hreflang="x-default" href="https://openvigil.dev/features/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#d1a48d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tot ce poate">
+<meta property="og:description" content="Tot ce face NVR-ul OpenVigil: înregistrare, redare, detecție, fețe, numere, alerte, dovezi și Home Assistant. Cu semn unde cere placă NVIDIA sau cameră Hikvision.">
+<meta property="og:url" content="https://openvigil.dev/ro/functii/">
+<meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="sari" href="#continut">Sari la conținut</a>
+<div class="cer scurt">
+  <header class="lat bara">
+    <a class="nume" href="/ro/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
+    <nav><a href="/ro/functii/" aria-current="page">Funcții</a><a href="/ro/#instalare">Instalare</a><a href="https://github.com/sm26449/openvigil">Codul sursă</a><a href="/features/" lang="en" hreflang="en">English</a></nav>
+  </header>
+  <div class="lat titlu" id="continut">
+    <h1>Tot ce poate</h1>
+    <p>Nu există variantă plătită și nici licență pe cameră: toate funcțiile sunt în versiunea gratuită. Unde e nevoie de ceva anume, scrie.</p>
+    <nav class="cuprins" aria-label="Grupe de funcții"><a href="#live">Live</a><a href="#inregistrare">Înregistrare</a><a href="#redare">Redare</a><a href="#detectie">Detecție</a><a href="#recunoastere">Fețe, numere și căutare</a><a href="#alerte">Alerte și reguli</a><a href="#dovezi">Dovezi</a><a href="#camere">Camere</a><a href="#conectare">Se leagă de restul casei</a><a href="#conturi">Conturi și întreținere</a></nav>
+  </div>
+</div>
+<main class="zi">
+  <div class="lat">
+    <section class="grup" id="live">
+    <h2>Live</h2>
+    <dl class="lista">
+      <div><dt>Toate camerele pe un ecran</dt><dd>Alegi coloanele, grupezi camerele și salvezi aranjamentele pe care le folosești. Modul perete umple un monitor dedicat.</dd></div>
+      <div><dt>Flux mic sau calitate maximă</dt><dd>Pornește repede pe fluxul mic și trece pe HD când e gata. Îl poți ține pe oricare.</dd></div>
+      <div><dt>Ce s-a întâmplat de când n-ai mai fost</dt><dd>Un panou lângă imagine arată trecerile, cu poze. După o absență mai lungă te întâmpină un rezumat.</dd></div>
+      <div><dt>Vorbești prin cameră <span class="semn h">Doar Hikvision</span></dt><dd>Vorbești din browser și se aude în difuzorul camerei. De ascultat poți asculta orice cameră cu microfon.</dd></div>
+      <div><dt>Rotire și zoom</dt><dd>Miști camerele care se rotesc și salvezi poziții. Zoomul digital merge pe orice cameră.</dd></div>
+      <div><dt>Harta proprietății</dt><dd>Pui camerele pe planul tău. După calibrare, oamenii și mașinile apar pe el ca puncte în mișcare.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="inregistrare">
+    <h2>Înregistrare</h2>
+    <dl class="lista">
+      <div><dt>Non-stop</dt><dd>Fluxul principal se scrie așa cum îl trimite camera, în fișiere MP4 de 5 minute pe care le deschide orice player.</dd></div>
+      <div><dt>Sau doar când se mișcă ceva</dt><dd>Alegi pentru fiecare cameră: continuu, la mișcare sau oprit, și câte zile se păstrează.</dd></div>
+      <div><dt>Locul se face în ordinea potrivită</dt><dd>Când se umple discul, pleacă întâi cele mai vechi filmări fără evenimente. Poți vedea dinainte ce s-ar șterge.</dd></div>
+      <div><dt>Al doilea disc, pe termen lung</dt><dd>Filmările cu evenimente se pot muta pe un disc de arhivă în loc să fie șterse.</dd></div>
+      <div><dt>Merge mai departe când cade ceva</dt><dd>Dacă se oprește serverul de fluxuri, înregistrarea se leagă direct la cameră și revine singură.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="redare">
+    <h2>Redare</h2>
+    <dl class="lista">
+      <div><dt>O axă a zilei pe care o mărești</dt><dd>De la 24 de ore la 15 minute, cu fiecare eveniment marcat. Un clic te duce la secunda aceea.</dd></div>
+      <div><dt>Mai multe camere, același ceas</dt><dd>Urmărești pe cineva de la o cameră la alta fără să potrivești tu orele.</dd></div>
+      <div><dt>De la jumătate de viteză la 8×</dt><dd>Mergi cadru cu cadru sau treci repede printr-o după-amiază. 4× și 8× cer placă NVIDIA.</dd></div>
+      <div><dt>Caută într-un dreptunghi</dt><dd>Încercuiești poarta și vezi tot ce s-a detectat acolo în ziua aceea.</dd></div>
+      <div><dt>Hartă de căldură și ziua pe repede-înainte</dt><dd>Vezi pe unde se merge într-o zi sau într-o lună ori urmărești o zi întreagă în cam un minut.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="detectie">
+    <h2>Detecție</h2>
+    <dl class="lista">
+      <div><dt>Oameni, animale și vehicule</dt><dd>Detecția rulează pe calculatorul tău, non-stop. Fără placă video e mai lentă, dar merge.</dd></div>
+      <div><dt>Urmărește, nu doar observă</dt><dd>Pe camerele alese, o vizită devine o singură poveste, cu durată și direcție, nu cincizeci de poze.</dd></div>
+      <div><dt>Zone și linii de numărare</dt><dd>Lași afară drumul și copacul vecinului. Numeri ce trece peste o linie.</dd></div>
+      <div><dt>Învață din răspunsurile tale</dt><dd>Marchezi o alertă falsă și locul acela tace, dar oamenii care trec pe acolo sunt anunțați în continuare.</dd></div>
+      <div><dt>Se antrenează pe pozele tale <span class="semn n">Cere placă NVIDIA</span></dt><dd>Corectezi ce a văzut, antrenezi un model nou din interfață și te întorci la cel vechi dacă nu e mai bun.</dd></div>
+      <div><dt>Alertă de cădere <span class="semn n">Cere placă NVIDIA</span></dt><dd>Te anunță când cineva cade și rămâne jos. Nu este un aparat medical.</dd></div>
+      <div><dt>Învață scena</dt><dd>Învață cum arată de obicei imaginea și îți arată ce e nou, chiar și lucruri pentru care nu are nume.</dd></div>
+      <div><dt>Foc și fum în imagine <span class="semn p">În probă</span></dt><dd>Oprit din start. Modelul trebuie antrenat de tine și nu înlocuiește un detector de fum.</dd></div>
+      <div><dt>Alarmă de fum și geam spart, după sunet <span class="semn p">În probă</span></dt><dd>Pentru camere cu microfon. Doar notează până hotărăști că poți avea încredere în ea.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="recunoastere">
+    <h2>Fețe, numere și căutare</h2>
+    <dl class="lista">
+      <div><dt><a href="/ro/fete-si-numere/">Fețe</a> <span class="semn n">Cere placă NVIDIA</span></dt><dd>Dai nume oamenilor pe care îi știi. Fețele necunoscute se grupează, ca să le poți numi mai târziu.</dd></div>
+      <div><dt>Aceeași persoană pe alte camere</dt><dd>Găsește pe cineva după haine și siluetă când nu i se vede fața, în aceeași zi.</dd></div>
+      <div><dt>Numere de înmatriculare</dt><dd>Citește numerele pe camerele alese și deosebește mașinile tale de restul.</dd></div>
+      <div><dt><a href="/ro/cautare/">Căutare după descriere</a> <span class="semn n">Cere placă NVIDIA</span></dt><dd>„Mașină albă”, „om cu rucsac” sau o întrebare despre când s-a întâmplat ceva.</dd></div>
+      <div><dt>Descrieri în cuvinte <span class="semn n">Cere placă NVIDIA</span></dt><dd>Un model de pe calculatorul tău scrie cum arăta o persoană, ca s-o poți regăsi.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="alerte">
+    <h2>Alerte și reguli</h2>
+    <dl class="lista">
+      <div><dt>Telegram, email sau telefon</dt><dd>Pe Telegram pozele vin cu butoane de răspuns. Pe telefon, fiecare primește doar camerele lui.</dd></div>
+      <div><dt>Acasă, plecat și noapte</dt><dd>Același eveniment poate fi o notă în jurnal sau o alarmă. Modul se schimbă după program, după telefoanele din Wi-Fi sau cu mâna.</dd></div>
+      <div><dt>Regulile tale</dt><dd>Alegi ce s-a întâmplat, unde și când, apoi ce urmează: mesaj, sirenă, anunț vorbit, releu sau webhook.</dd></div>
+      <div><dt>Alerte grupate</dt><dd>Alertele asemănătoare și apropiate devin un singur card, la care răspunzi o dată.</dd></div>
+      <div><dt>Te anunță când nu mai vede</dt><dd>O cameră căzută e anunțată și reamintită până revine. Camerele Hikvision pot anunța și când sunt acoperite sau mișcate.</dd></div>
+      <div><dt>Rezumat zilnic</dt><dd>Un mesaj pe zi cu ce s-a întâmplat și ce nu merge.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="dovezi">
+    <h2>Dovezi</h2>
+    <dl class="lista">
+      <div><dt>O amprentă pentru fiecare înregistrare</dt><dd>Fiecare fișier primește una la scurt timp după ce e scris, așa că o schimbare ulterioară se poate vedea.</dd></div>
+      <div><dt>Golurile, arătate înainte de export</dt><dd>Afli că lipsesc zece secunde înainte să predai clipul, nu după.</dd></div>
+      <div><dt><a href="/ro/dovezi/">O pagină unde oricine verifică un clip</a></dt><dd>Fără cont. Spune dacă fișierul a ieșit din serverul tău și dacă s-a schimbat de atunci.</dd></div>
+      <div><dt>Dosare</dt><dd>Clipuri de pe mai multe camere, notițe și amprente într-un singur ZIP.</dd></div>
+      <div><dt>Legături care expiră</dt><dd>Trimiți un clip cuiva fără cont, pentru o oră, o zi sau o săptămână.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="camere">
+    <h2>Camere</h2>
+    <dl class="lista">
+      <div><dt>Găsite în rețea</dt><dd>Căutarea îți arată camerele găsite. Introduci parola și le adaugi.</dd></div>
+      <div><dt><a href="/ro/hikvision/">Hikvision, în detaliu</a> <span class="semn h">Doar Hikvision</span></dt><dd>Sirenă, lumină, vorbit, relee, calitatea fluxului, ceasul și detecțiile camerei, dintr-un singur loc.</dd></div>
+      <div><dt>Alte mărci, prin ONVIF</dt><dd>Live, înregistrare, redare, detecție și rotire. Deocamdată încercat doar cu o cameră simulată.</dd></div>
+      <div><dt>Măști de intimitate</dt><dd>Acoperi o fereastră în live, la redare și în exporturi.</dd></div>
+      <div><dt>Nivelul de zgomot</dt><dd>Pe camerele cu microfon măsoară zgomotul în timp și te poate anunța peste o limită.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="conectare">
+    <h2>Se leagă de restul casei</h2>
+    <dl class="lista">
+      <div><dt><a href="/ro/home-assistant/">Home Assistant</a></dt><dd>Camerele apar singure ca dispozitive, împreună cu comutatorul acasă, plecat, noapte.</dd></div>
+      <div><dt>MQTT, webhook-uri și Node-RED</dt><dd>Orice eveniment poate porni altceva.</dd></div>
+      <div><dt>Asistenți AI (MCP)</dt><dd>Întrebi Claude sau alt asistent ce s-a întâmplat azi. Nu poate porni sirena și nu poate șterge nimic.</dd></div>
+      <div><dt>Prometheus și Grafana</dt><dd>Măsurători despre camere, modele și calculatorul în sine.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="conturi">
+    <h2>Conturi și întreținere</h2>
+    <dl class="lista">
+      <div><dt>Câte un cont pentru fiecare</dt><dd>Administrator, operator sau vizitator, fiecare cu lista lui de camere.</dd></div>
+      <div><dt>Autentificare în doi pași</dt><dd>Cu orice aplicație de autentificare. Poți deconecta aparatele pe care nu le mai folosești.</dd></div>
+      <div><dt>Un jurnal cu cine ce a făcut</dt><dd>Exporturile, setările, sirenele și autentificările rămân notate.</dd></div>
+      <div><dt>Copie criptată în fiecare noapte</dt><dd>Setări, conturi, evenimente și fețe, gata de pus pe alt calculator. Înregistrările nu intră.</dd></div>
+      <div><dt>Își urmărește singur sănătatea</dt><dd>Discuri, temperaturi, erori de memorie și înregistrări lipsă, înainte să pierzi filmări.</dd></div>
+      <div><dt>Pe telefon, în două limbi</dt><dd>O pui pe ecranul principal ca pe o aplicație. Engleză și română, la alegerea fiecăruia.</dd></div>
+    </dl>
+    </section>
+    <div class="limite"><h2>Ce să știi dinainte</h2><ul><li>Funcțiile fără semn merg pe orice calculator cu Ubuntu. Cu cât ai mai multe camere, cu atât ajută mai mult o placă NVIDIA.</li><li>Alte plăci video, de la AMD sau Intel, nu sunt folosite.</li><li>Proiectul are un singur om care îl întreține.</li></ul></div>
+  </div>
+</main>
+<section class="instalare gata">
+  <div class="lat">
+    <h2>Încearcă-l pe calculatorul tău</h2>
+    <p>E gratuit și se instalează cu o singură comandă. Poți începe cu patru camere demonstrative, fără să ai vreuna.</p>
+    <div class="actiuni"><a class="buton" href="/ro/#instalare">Vezi cum se instalează</a><a class="leg" href="https://github.com/sm26449/openvigil/blob/main/docs/ro/manual.md">Citește manualul</a></div>
+  </div>
+</section>
+<footer><div class="lat">
+  <nav class="pagini" aria-label="Pagini"><a href="/ro/functii/">Toate funcțiile</a><a href="/ro/hikvision/">Camere Hikvision</a><a href="/ro/dovezi/">Filmări ca dovadă</a><a href="/ro/cautare/">Căutare în cuvinte simple</a><a href="/ro/fete-si-numere/">Fețe și numere</a><a href="/ro/home-assistant/">Home Assistant</a></nav>
+  <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/ro/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">Ce s-a schimbat</a><a href="https://github.com/sm26449/openvigil/issues">Raportează o problemă</a><!--email_off--><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a><!--/email_off--></nav>
+  <p>Făcut de <a href="https://github.com/sm26449">Stefan Maldaianu</a> împreună cu Claude (Anthropic). Fără legătură cu Hikvision, NVIDIA sau ONVIF.</p>
+</div></footer>
+</body>
+</html>

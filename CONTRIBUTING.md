@@ -1,7 +1,7 @@
 # Contributing
 
 OpenVigil was written for a single installation and is published as is, with the whole history of
-its decisions in `docs/en/manual.md`. Contributions are welcome, with a few simple rules that keep
+its decisions in `docs/en/design-notes.md`. Contributions are welcome, with a few simple rules that keep
 things consistent.
 
 ## Language of the project

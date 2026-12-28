@@ -61,7 +61,7 @@
 <div id="addcam-overlay" class="hidden" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="addcam-title">
   <form id="addcam-form">
     <h2 id="addcam-title">Adaugă camera</h2>
-    <p class="hint">Camera Hikvision accesată direct pe IP (nu prin NVR).</p>
+    <p class="hint">Camera se accesează direct, la adresa ei din rețea.</p>
     <label>Nume <input name="name" placeholder="ex. Poarta" autocomplete="off"></label>
     <label>Producator / protocol
       <select name="vendor" id="addcam-vendor">
@@ -73,6 +73,8 @@
     <label>Port RTSP <input name="port" type="number" value="554" required></label>
     <label>Utilizator <input name="user" value="admin" required autocomplete="off"></label>
     <label>Parola <input name="pass" type="password" required autocomplete="new-password"></label>
+    <label class="inline"><input name="detect" type="checkbox" checked> Pornește detecția: oameni, animale, vehicule</label>
+    <p class="hint">Pe un server fără placă video, pornește-o la câteva camere, nu la toate.</p>
     <div id="addcam-msg"></div>
     <div class="addcam-btns">
       <button type="button" id="addcam-cancel">Anulează</button>
@@ -112,6 +114,24 @@
       <button id="io-close" title="Închide">✕</button></div>
     <div id="io-list"></div>
   </aside>
+  <!-- prima pornire: nicio camera inca (filtreazaLive il arata si ascunde barele) -->
+  <div id="fara-camere" class="fara-camere hidden">
+    <div class="admin-only">
+      <h2>Adaugă prima cameră</h2>
+      <p>După ce o adaugi, apare aici și începe să înregistreze singură.</p>
+      <div class="fc-pasi">
+        <button type="button" id="fc-scan" class="fc-principal">Scanează rețeaua</button>
+        <button type="button" id="fc-add">Scriu eu adresa camerei</button>
+        <button type="button" id="fc-demo">Încearcă fără cameră</button>
+      </div>
+      <p class="hint">Scanarea găsește camerele Hikvision și ONVIF din rețeaua ta; ai nevoie de utilizatorul și parola lor.
+        „Încearcă fără cameră” adaugă patru camere demo, filmate într-o casă desenată; le scoți oricând din Setări → Unelte.</p>
+    </div>
+    <div class="fc-restrans">
+      <h2>Nu ai încă nicio cameră de văzut</h2>
+      <p>Cere administratorului să adauge camere sau să-ți dea acces la ele.</p>
+    </div>
+  </div>
   <div class="live-body">
     <div id="grid" class="grid"></div>
     <aside id="flux" class="flux hidden" aria-label="Fluxul de evenimente de azi">
@@ -700,6 +720,7 @@
       <span id="scan-status"></span>
     </div>
     <div id="scan-results"></div>
+    <label id="scan-detect-l" class="inline hidden"><input id="scan-detect" type="checkbox" checked> Pornește detecția: oameni, animale, vehicule</label>
     <button id="scan-add" class="hidden">Adaugă camerele bifate</button>
   </div>
   <div id="bulk-bar" class="hidden">
@@ -1023,7 +1044,7 @@
       <label>Anunțul redat <select id="s-auto-sound"></select></label>
       <label>Volum <input id="s-auto-vol" type="range" min="1" max="100"></label>
       <label>De câte ori se repetă <input id="s-auto-times" type="number" min="1" max="10"></label>
-      <button id="s-auto-test">Ascultă acum pe găini1</button>
+      <button id="s-auto-test">Ascultă acum</button>
       <span class="s-msg" id="s-msg-auto"></span>
 
       
@@ -1354,7 +1375,7 @@
     <div class="set-card" id="demo-card">
       <h2 data-ic="camera">Mod demo</h2>
       <p class="hint">Patru camere care filmează o casă desenată (fără nicio cameră
-        reală): vezi interfața și înregistrarea pe o instalare goală, faci capturi fără casa
+        reală): vezi interfața, înregistrarea și detecția pe o instalare goală, faci capturi fără casa
         nimănui. Se înregistrează ca orice cameră, deci scoate-le când nu-ți mai trebuie.</p>
       <div class="s-btns">
         <button id="s-demo-add">Adaugă camerele demo</button>

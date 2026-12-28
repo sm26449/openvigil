@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, campInvalid, DET_RO, EV_RO, html, lista, numeCam, raw, selectorSubfile, t, toast } from './00-core.js';
+import { $, campInvalid, DET_RO, EV_RO, html, lista, numeCam, numeGrup, raw, selectorSubfile, t, toast } from './00-core.js';
 import { MOD_ICO, setHash } from './05-navigare.js';
 import { post } from './10-live.js';
 import { wireClips } from './40-evenimente.js';
@@ -502,7 +502,7 @@ async function loadRules() {
     camSel.innerHTML = html`${S.cameras.map((c) =>
       html`<option value="${c.id}">${c.id}. ${c.name}</option>`)}`;
     $('#ru-groups').innerHTML = html`${(d.groups || []).map((g) =>
-      html`<option value="${g}">${g}</option>`)}`;
+      html`<option value="${g}">${numeGrup(g)}</option>`)}`;
     if (!$('#ru-days').children.length) {
       $('#ru-days').innerHTML = html`${(d.zile || []).map((z, i) =>
         html`<label class="inline"><input type="checkbox" value="${i}"> ${z}</label>`)}`;

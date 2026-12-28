@@ -22,20 +22,17 @@ The exact requirements are in the [README](../README.md#requirements).
 ```bash
 git clone https://github.com/sm26449/openvigil.git /opt/openvigil
 cd /opt/openvigil
-cp .env.example .env     # only if you want to change something before the first start
 sudo ./install.sh
 ```
 
-If you skip the `cp` line, the installer creates `.env` itself, with the host's time zone, your user
-and a random database password. **If you create it by hand, set `TZ`, `PUID`, `PGID`, `NVR_LANG=en`
-and your own `PG_PASS`.**
+The installer goes through five steps: Docker, graphics card, configuration, download and start,
+check. On the first run it lists your disks and asks **where to keep the recordings**; press Enter to
+keep them next to the application. From a script, use `sudo ./install.sh --recordings /mnt/disk`.
+Recordings can also be moved later, see [operations.md](operations.md).
 
-The usual reason to edit `.env` first is a separate disk for recordings: set
-`RECORDINGS_DIR=/path/on/the/big/disk`. It can also be moved later, see
-[operations.md](operations.md).
-
-The installer prints its messages in Romanian for now. It has five steps: Docker, graphics card,
-configuration, download and start, check. It ends with the address of the interface.
+It creates `.env` with the host's time zone, your user and a random database password, and ends with
+the address of the interface. Messages are in English, or in Romanian on a Romanian system
+(`--lang en` or `--lang ro` to choose).
 
 On a machine with an NVIDIA card, every `docker compose` command you type later needs
 `-f docker-compose.yml -f docker-compose.gpu.yml`; without them the services restart without the card.
@@ -47,10 +44,13 @@ interface follows your browser's language; you can fix it in **My account**.
 
 ## 4. Add a camera
 
-**No camera at hand?** **Settings → Tools → Demo mode → Add demo cameras** gives you four cameras around a drawn
-house. They record and play back like real ones. Remove them from the same card.
+As long as there is no camera, **Live** shows three buttons: scan the network, enter an address, or try
+it without a camera.
 
-**With real cameras:** open **Cameras** and press **Scan network**. Enter the address range (for example
+**No camera at hand?** **Try it without a camera** gives you four cameras around a drawn house. They
+record, play back and detect like real ones. Remove them in **Settings → Tools → Demo mode**.
+
+**With real cameras:** press **Scan network** (also in **Cameras**). Enter the address range (for example
 `192.168.1.0/24`), the user and the password, press **Scan**, tick what was found and press
 **Add checked cameras**. If the scan finds nothing, use **Add camera** at the top and type the
 address yourself; for anything that is not Hikvision choose *Other manufacturer (ONVIF: stream, snapshot, PTZ, relays)*.
@@ -65,10 +65,11 @@ keep fit on the disk. Change them in **Settings → Recording → How long we ke
 
 After five to ten minutes, open **Recordings**, choose the camera and click on the timeline.
 
-## 6. Turn on detection
+## 6. Detection
 
-Detection is **off for a new camera**. In **Cameras** open the camera and, under *AI detection (on the server)*, press
-the button so that it reads **Detection on**. People, animals and vehicles then show up in **Events**.
+When you add a camera, **Turn on detection: people, animals, vehicles** is ticked. On a server without a
+graphics card, leave it on for a few cameras only. You can change it any time: in **Cameras** open the
+camera and use the button under *AI detection (on the server)*. What is found shows up in **Events**.
 
 Start with one or two cameras and look at the results for a day before you turn on alerts. If
 something fixed is taken for a person, [known-issues.md](known-issues.md) explains what to do.

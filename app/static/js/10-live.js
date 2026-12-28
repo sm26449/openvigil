@@ -139,6 +139,9 @@ function buildLive() {
 function filtreazaLive() {
   const grid = $('#grid');
   renderGroupChips('#live-groups', 'live', filtreazaLive);
+  const gol = !S.cameras.length;                         // prima pornire: pasii in loc de o grila goala
+  $('#fara-camere').classList.toggle('hidden', !gol);
+  $('#live').classList.toggle('gol', gol);
   const shown = S.cameras.filter((c) => matches(c, filt.live));
   $('#status').textContent = shown.length === S.cameras.length
     ? t('{n} camere', { n: S.cameras.length }) : t('{n} din {total} camere', { n: shown.length, total: S.cameras.length });

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Features of OpenVigil, a self-hosted NVR</title>
+<meta name="description" content="Everything the OpenVigil NVR does: recording, playback, detection, faces, plates, alerts, evidence and Home Assistant. Marked where it needs an NVIDIA card or a Hikvision camera.">
+<link rel="canonical" href="https://openvigil.dev/features/">
+<link rel="alternate" hreflang="en" href="https://openvigil.dev/features/">
+<link rel="alternate" hreflang="ro" href="https://openvigil.dev/ro/functii/">
+<link rel="alternate" hreflang="x-default" href="https://openvigil.dev/features/">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/familjen-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#d1a48d">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Everything it does">
+<meta property="og:description" content="Everything the OpenVigil NVR does: recording, playback, detection, faces, plates, alerts, evidence and Home Assistant. Marked where it needs an NVIDIA card or a Hikvision camera.">
+<meta property="og:url" content="https://openvigil.dev/features/">
+<meta property="og:image" content="https://openvigil.dev/img/casa-og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="sari" href="#continut">Skip to content</a>
+<div class="cer scurt">
+  <header class="lat bara">
+    <a class="nume" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="32" cy="32" r="11" fill="currentColor"/></svg>OpenVigil</a>
+    <nav><a href="/features/" aria-current="page">Features</a><a href="/#instalare">Install</a><a href="https://github.com/sm26449/openvigil">Source</a><a href="/ro/functii/" lang="ro" hreflang="ro">Română</a></nav>
+  </header>
+  <div class="lat titlu" id="continut">
+    <h1>Everything it does</h1>
+    <p>No paid tier and no licence per camera: every feature is in the free version. Where one needs special hardware, it says so.</p>
+    <nav class="cuprins" aria-label="Feature groups"><a href="#live">Live view</a><a href="#inregistrare">Recording</a><a href="#redare">Playback</a><a href="#detectie">Detection</a><a href="#recunoastere">Faces, plates and search</a><a href="#alerte">Alerts and rules</a><a href="#dovezi">Evidence</a><a href="#camere">Cameras</a><a href="#conectare">Works with the rest of the house</a><a href="#conturi">Accounts and upkeep</a></nav>
+  </div>
+</div>
+<main class="zi">
+  <div class="lat">
+    <section class="grup" id="live">
+    <h2>Live view</h2>
+    <dl class="lista">
+      <div><dt>All cameras on one screen</dt><dd>Choose the columns, group the cameras and save the layouts you use. Wall mode fills a dedicated monitor.</dd></div>
+      <div><dt>Small stream or full quality</dt><dd>Starts quickly on the small stream and moves to HD when it is ready. You can hold it on either one.</dd></div>
+      <div><dt>What happened since you last looked</dt><dd>A panel next to the picture lists the visits with photos. A summary greets you after a longer absence.</dd></div>
+      <div><dt>Talk through the camera <span class="semn h">Hikvision only</span></dt><dd>Speak from the browser and the camera’s speaker plays it. Listening works on any camera with a microphone.</dd></div>
+      <div><dt>Rotate and zoom</dt><dd>Move cameras that rotate and save positions. Digital zoom works on every camera.</dd></div>
+      <div><dt>Map of the property</dt><dd>Place the cameras on your own plan. After calibration, people and vehicles show up on it as moving dots.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="inregistrare">
+    <h2>Recording</h2>
+    <dl class="lista">
+      <div><dt>Around the clock</dt><dd>The main stream is written as the camera sends it, in 5-minute MP4 files that any player can open.</dd></div>
+      <div><dt>Or only when something moves</dt><dd>Set it for each camera: continuous, on motion or off, and how many days to keep.</dd></div>
+      <div><dt>Room is made in the right order</dt><dd>When the disk fills up, the oldest footage without events goes first. You can preview a cleanup before it runs.</dd></div>
+      <div><dt>A second disk for the long term</dt><dd>Footage with events can move to an archive disk instead of being deleted.</dd></div>
+      <div><dt>Keeps going when a part fails</dt><dd>If the stream server stops, recording connects straight to the camera and returns by itself later.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="redare">
+    <h2>Playback</h2>
+    <dl class="lista">
+      <div><dt>A timeline you can zoom</dt><dd>From 24 hours down to 15 minutes, with every event marked. Click one to land on that second.</dd></div>
+      <div><dt>Several cameras on the same clock</dt><dd>Follow someone from one camera to the next without lining up the times yourself.</dd></div>
+      <div><dt>Half speed to 8×</dt><dd>Go frame by frame or run through an afternoon. 4× and 8× need an NVIDIA card.</dd></div>
+      <div><dt>Search inside a rectangle</dt><dd>Draw around the gate and see everything detected there that day.</dd></div>
+      <div><dt>Heat map and time-lapse</dt><dd>See where people walk over a day or a month, or watch a whole day in about a minute.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="detectie">
+    <h2>Detection</h2>
+    <dl class="lista">
+      <div><dt>People, animals and vehicles</dt><dd>Detection runs on your own computer, around the clock. Without a graphics card it is slower but it works.</dd></div>
+      <div><dt>Follows, not just spots</dt><dd>On the cameras you choose, a visit becomes one story with a duration and a direction, not fifty photos.</dd></div>
+      <div><dt>Zones and counting lines</dt><dd>Leave out the road and the neighbour’s tree. Count what crosses a line.</dd></div>
+      <div><dt>Learns from your answers</dt><dd>Mark a false alert and that spot goes quiet, while people walking past it are still reported.</dd></div>
+      <div><dt>Trains on your own pictures <span class="semn n">Needs an NVIDIA card</span></dt><dd>Correct what it saw, train a new model from the interface and go back if it is not better.</dd></div>
+      <div><dt>Fall alert <span class="semn n">Needs an NVIDIA card</span></dt><dd>Tells you when someone falls and stays down. It is not a medical device.</dd></div>
+      <div><dt>Learn the scene</dt><dd>Learns what a picture normally looks like and points out what is new, even things it has no name for.</dd></div>
+      <div><dt>Fire and smoke in the picture <span class="semn p">On trial</span></dt><dd>Off by default. You have to train the model yourself, and it does not replace a smoke detector.</dd></div>
+      <div><dt>Smoke alarms and breaking glass, by sound <span class="semn p">On trial</span></dt><dd>For cameras with a microphone. It takes notes until you decide to trust it.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="recunoastere">
+    <h2>Faces, plates and search</h2>
+    <dl class="lista">
+      <div><dt><a href="/faces-and-plates/">Faces</a> <span class="semn n">Needs an NVIDIA card</span></dt><dd>Name the people you know. Unknown faces are grouped so that you can name them later.</dd></div>
+      <div><dt>The same person on other cameras</dt><dd>Finds someone by clothes and build when the face is not visible, within the same day.</dd></div>
+      <div><dt>Number plates</dt><dd>Reads plates on the cameras you choose and tells your own cars from the rest.</dd></div>
+      <div><dt><a href="/search/">Search by description</a> <span class="semn n">Needs an NVIDIA card</span></dt><dd>“White car”, “person with a backpack”, or a question about when something happened.</dd></div>
+      <div><dt>Descriptions in words <span class="semn n">Needs an NVIDIA card</span></dt><dd>A model on your computer writes what a person looked like, so you can find them again.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="alerte">
+    <h2>Alerts and rules</h2>
+    <dl class="lista">
+      <div><dt>Telegram, email or phone</dt><dd>Photos arrive on Telegram with buttons to answer. Each person receives only their own cameras on the phone.</dd></div>
+      <div><dt>Home, away and night</dt><dd>The same event can be a note in the log or an alarm. The mode changes by schedule, by phones on the Wi-Fi or by hand.</dd></div>
+      <div><dt>Your own rules</dt><dd>Pick what happened, where and when, then what to do: message, siren, spoken announcement, relay or webhook.</dd></div>
+      <div><dt>Grouped alerts</dt><dd>Similar alerts close together become one card that you answer once.</dd></div>
+      <div><dt>Tells you when it cannot see</dt><dd>A camera that goes down is reported and repeated until it comes back. Hikvision cameras can also report being covered or moved.</dd></div>
+      <div><dt>Daily digest</dt><dd>One message a day with what happened and what is not working.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="dovezi">
+    <h2>Evidence</h2>
+    <dl class="lista">
+      <div><dt>A fingerprint for every recording</dt><dd>Each file gets one shortly after it is written, so a later change can be detected.</dd></div>
+      <div><dt>Gaps shown before you export</dt><dd>You learn that ten seconds are missing before you hand the clip over, not after.</dd></div>
+      <div><dt><a href="/evidence/">A page where anyone can check a clip</a></dt><dd>No account needed. It says whether your server produced the file and whether it has changed since.</dd></div>
+      <div><dt>Case files</dt><dd>Clips from several cameras, notes and fingerprints in one ZIP.</dd></div>
+      <div><dt>Links that expire</dt><dd>Send a clip to someone without an account, for an hour, a day or a week.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="camere">
+    <h2>Cameras</h2>
+    <dl class="lista">
+      <div><dt>Found on your network</dt><dd>The scan lists the cameras it finds. You enter the password and add them.</dd></div>
+      <div><dt><a href="/hikvision/">Hikvision, in depth</a> <span class="semn h">Hikvision only</span></dt><dd>Siren, strobe, talk, relays, stream quality, clock and the camera’s own detections, from one place.</dd></div>
+      <div><dt>Other brands through ONVIF</dt><dd>Live, recording, playback, detection and rotation. So far tested only with a simulated camera.</dd></div>
+      <div><dt>Privacy masks</dt><dd>Black out a window in live view, playback and exports.</dd></div>
+      <div><dt>Noise levels</dt><dd>On cameras with a microphone, measures noise over time and can alert above a limit.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="conectare">
+    <h2>Works with the rest of the house</h2>
+    <dl class="lista">
+      <div><dt><a href="/home-assistant/">Home Assistant</a></dt><dd>Cameras appear by themselves as devices, together with the home, away and night switch.</dd></div>
+      <div><dt>MQTT, webhooks and Node-RED</dt><dd>Every event can start something else.</dd></div>
+      <div><dt>AI assistants (MCP)</dt><dd>Ask Claude or another assistant what happened today. It cannot sound the siren or delete anything.</dd></div>
+      <div><dt>Prometheus and Grafana</dt><dd>Metrics for the cameras, the models and the computer itself.</dd></div>
+    </dl>
+    </section>
+    <section class="grup" id="conturi">
+    <h2>Accounts and upkeep</h2>
+    <dl class="lista">
+      <div><dt>An account for each person</dt><dd>Administrator, operator or viewer, each with their own list of cameras.</dd></div>
+      <div><dt>Two-step sign-in</dt><dd>With any authenticator app. You can sign out devices you no longer use.</dd></div>
+      <div><dt>A record of who did what</dt><dd>Exports, settings, sirens and sign-ins are written down.</dd></div>
+      <div><dt>Encrypted nightly backup</dt><dd>Settings, accounts, events and faces, ready to restore on another computer. Recordings are not included.</dd></div>
+      <div><dt>Watches its own health</dt><dd>Disks, temperatures, memory errors and missing recordings, before they cost you footage.</dd></div>
+      <div><dt>On the phone, in two languages</dt><dd>Add it to the home screen like an app. English and Romanian, chosen by each person.</dd></div>
+    </dl>
+    </section>
+    <div class="limite"><h2>Know before you choose</h2><ul><li>Features without a mark run on any Ubuntu computer. The more cameras you have, the more an NVIDIA card helps.</li><li>Graphics cards from AMD or Intel are not used.</li><li>One person maintains the project.</li></ul></div>
+  </div>
+</main>
+<section class="instalare gata">
+  <div class="lat">
+    <h2>Try it on your own computer</h2>
+    <p>It is free and installs with one command. You can start with four demo cameras before you own any.</p>
+    <div class="actiuni"><a class="buton" href="/#instalare">See how to install it</a><a class="leg" href="https://github.com/sm26449/openvigil/blob/main/docs/en/manual.md">Read the manual</a></div>
+  </div>
+</section>
+<footer><div class="lat">
+  <nav class="pagini" aria-label="Pages"><a href="/features/">Every feature</a><a href="/hikvision/">Hikvision cameras</a><a href="/evidence/">Footage as evidence</a><a href="/search/">Search in plain words</a><a href="/faces-and-plates/">Faces and number plates</a><a href="/home-assistant/">Home Assistant</a></nav>
+  <nav><a href="https://github.com/sm26449/openvigil/blob/main/docs/en/manual.md">Manual</a><a href="https://github.com/sm26449/openvigil/blob/main/CHANGELOG.md">What changed</a><a href="https://github.com/sm26449/openvigil/issues">Report a problem</a><!--email_off--><a href="mailto:stefan@openvigil.dev">stefan@openvigil.dev</a><!--/email_off--></nav>
+  <p>Made by <a href="https://github.com/sm26449">Stefan Maldaianu</a> together with Claude (Anthropic). Not affiliated with Hikvision, NVIDIA or ONVIF.</p>
+</div></footer>
+</body>
+</html>

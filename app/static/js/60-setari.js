@@ -4,7 +4,7 @@
    pe toate; importurile/exporturile sunt verificate de scripts/module_check.py (si in pytest).
    ==================================================================== */
 import { S } from './state.js';
-import { $, ADMIN, campInvalid, DET_RO, esc, fdia, html, LIMBA, lista, ME, numeCam, raw, runJob, selectorSubfile, t, toast } from './00-core.js';
+import { $, ADMIN, campInvalid, DET_RO, esc, fdia, html, LIMBA, lista, ME, numeCam, numeGrup, raw, runJob, selectorSubfile, t, toast } from './00-core.js';
 import { loadCameras, post } from './10-live.js';
 import { hdGoLive } from './20-hd.js';
 import { AL_ICO } from './40-evenimente.js';
@@ -308,7 +308,7 @@ function buildUserScope(u) {
   const groups = [...new Set(S.cameras.map((c) => c.group || 'Altele'))].sort();
   $('#u-groups').innerHTML = html`${groups.map((g) => html`
     <label class="inline"><input type="checkbox" value="${g}"
-      ${u && u.groups && u.groups.includes(g) ? 'checked' : ''}> ${g}</label>`)}`;
+      ${u && u.groups && u.groups.includes(g) ? 'checked' : ''}> ${numeGrup(g)}</label>`)}`;
   const sel = $('#u-cams');
   sel.innerHTML = html`${S.cameras.map((c) => html`
     <option value="${c.id}" ${u && u.cameras && u.cameras.includes(c.id) ? 'selected' : ''}>
